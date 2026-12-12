@@ -411,9 +411,27 @@ class StrongIdUowRuntimeTest {
 
         val actorId = 73L
         val actorName = "ada"
+        val actor = TestActor(actorId, actorName)
         executionContext.current = ExecutionContextSnapshot.builder()
-            .put(TestActorKey, TestActor(actorId, actorName))
+            .put(TestActorKey, actor)
             .build()
+
+        val authenticatedContent = StrongContent.unassigned("authenticated-create")
+        unitOfWork.execute {
+            admitGraph(authenticatedContent)
+            unitOfWork.registerNew(authenticatedContent)
+        }
+        entityManager.clear()
+        val createdAudit = jdbcTemplate.queryForMap(
+            """select "created_by_id", "created_by_name", "updated_by_id", "updated_by_name"
+                from "strong_content" where "id" = ?""",
+            authenticatedContent.id.value,
+        )
+        assertEquals(actorId, (createdAudit["created_by_id"] as? Number)?.toLong())
+        assertEquals(actorName, createdAudit["created_by_name"])
+        assertEquals(actorId, (createdAudit["updated_by_id"] as? Number)?.toLong())
+        assertEquals(actorName, createdAudit["updated_by_name"])
+
         entityManager.clear()
         unitOfWork.execute {
             val loaded = repository.findById(content.id).orElseThrow()
@@ -427,7 +445,7 @@ class StrongIdUowRuntimeTest {
                 from "strong_content" where "id" = ?""",
             content.id.value,
         )
-        assertEquals(listOf(null, TestActor(actorId, actorName)), executionContext.resolvedActors)
+        assertEquals(listOf(null, actor, actor), executionContext.resolvedActors)
         assertEquals(null, audit["created_by_id"])
         assertEquals(null, audit["created_by_name"])
         assertEquals(actorId, (audit["updated_by_id"] as? Number)?.toLong())

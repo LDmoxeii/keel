@@ -50,7 +50,7 @@ schema 表达 persistence surface，不是业务模型的全部。参考项目�
 
 `types.enumManifests` 和 `types.valueObjectManifests` 是相邻类型输入路径。
 
-`design/enums.json` 通过 `types.enumManifests` 管理 Business Enum。参考项目中，`ReleasePolicy` 包含 `IMMEDIATE` 和 `PAID`，`MediaProcessingResultStatus` 包含 `SUCCEEDED` 和 `FAILED`。这些 enum 帮助作者避免裸值漂移，并让 schema marker、domain type 和 generated output 保持一致。
+`design/enums.json` 通过 `types.enumManifests` 管理 Business Enum。参考项目中，`ReleasePolicy` 包含 `IMMEDIATE` 和 `PAID`，`MediaProcessingResultStatus` 包含 `SUCCEEDED` 和 `FAILED`。这些 enum 帮助作者避免裸值漂移，并让 model field type、domain type 和 generated output 保持一致。
 
 `design/value-objects.json` 通过 `types.valueObjectManifests` 管理 Value Object。参考项目中，`MediaProcessingResultSnapshot` 属于 `MediaProcessingTask` 聚合语境，显式声明 `persistence = { kind = "json" }`，并包含 `mediaProcessingTaskId`、`contentId`、`externalTaskId`、`resultStatus`、`assetSha256`、`assetLocation`、`completedAt` 等字段。省略 `persistence` 时只生成纯值，不再隐式采用 JSON。
 

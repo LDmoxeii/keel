@@ -257,7 +257,19 @@ object BuiltInManagedFieldPolicies {
             update = true,
             valueAdapterQualifier = "enrichment.audit-time",
         ),
+        auditDefinition(
+            "enrichment.audit-actor.created-by-id",
+            "enrichment.audit-actor",
+            "created-by-id",
+            update = false,
+        ),
         auditDefinition("enrichment.audit-actor.created-by", "enrichment.audit-actor", "created-by", update = false),
+        auditDefinition(
+            "enrichment.audit-actor.updated-by-id",
+            "enrichment.audit-actor",
+            "updated-by-id",
+            update = true,
+        ),
         auditDefinition("enrichment.audit-actor.updated-by", "enrichment.audit-actor", "updated-by", update = true),
     )
 

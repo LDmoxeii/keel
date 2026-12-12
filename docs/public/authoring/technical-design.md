@@ -67,9 +67,9 @@ Scheduled Reaction 表达定时或轮询触发的 application reaction。参考�
 
 ## Persistence Expectations
 
-persistence design 要服务 Aggregate ownership。schema 可以表达聚合表、ID、引用、enum type marker、JSON-backed value marker 和唯一约束；Repository 负责按聚合读取和 root 删除，Factory 表达 root 创建，外层 Command UoW 自动观察 managed changes 并提交。不要把数据库外键或查询便利性误当作跨聚合可写引用。
+persistence design 要服务 Aggregate ownership。model slice 使用结构化字段 `type`、`references`、`managed`、物理 `column` 和约束声明描述持久化模型，Keel 据此生成 DDL；现有 DDL 或数据库元数据不作为模型输入。Repository 负责按聚合读取和 root 删除，Factory 表达 root 创建，外层 Command UoW 自动观察 managed changes 并提交。不要把数据库外键或查询便利性误当作跨聚合可写引用。
 
-参考项目 schema 中，`content`、`media_processing_task` 和 `paid_publication_task` 都是不带 `@Parent` 或 `@Ignore` 的 Aggregate Root 表；`media_processing_task.result_snapshot` 通过 `@Type=MediaProcessingResultSnapshot;` 指向 JSON-backed Value Object；`release_policy` 通过 `@Type=ReleasePolicy;` 指向 enum manifest。technical design 要确认这些 persistence facts 和模型一致。
+参考项目 model 中，`Content`、`MediaProcessingTask` 和 `PaidPublicationTask` 分别声明为 Aggregate Root；`MediaProcessingTask.resultSnapshot` 的 `type` 指向 JSON-backed Value Object，`Content.releasePolicy` 的 `type` 指向 enum manifest。technical design 要确认这些结构化声明与领域边界一致。
 
 ## Testing Expectations
 

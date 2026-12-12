@@ -1,16 +1,10 @@
 # DB Schema
 
-Physical database schema describes persistence shape. Logical field semantics belong to the model slice; generator behavior is not inferred from database comments.
+The model slice is the source of truth for persistence shape and logical field semantics. Keel derives DDL from the structured model. Existing DDL and database metadata may be inspected, but they are never inputs to model mapping. Generator behavior is not inferred from database comments.
 
-## Physical Schema Facts
+## Model-Declared Persistence Shape
 
-DDL or database metadata can supply the physical facts used for persistence mapping:
-
-- Table and column names, SQL/JDBC types, nullability, and defaults.
-- Primary keys, foreign keys, unique constraints, and indexes.
-- The physical column selected by a model field's optional `column` property.
-
-The model slice declares aggregates, fields, logical types, and field behavior. For example:
+The model slice declares aggregate tables, field types, physical column names, nullability, defaults, references, and constraints. For example:
 
 ```yaml
 contexts:
@@ -43,7 +37,7 @@ aggregates:
       - columns: [authorId, title]
 ```
 
-Unique constraint field names are mapped through each field's physical column name. The model's `id` field identifies aggregate identity; physical schema metadata retains its actual column and constraint evidence.
+Unique constraint field names are mapped through each field's physical column name. The model's `id` field identifies aggregate identity, and the generated DDL reflects its declared field and constraint shape.
 
 ## Field Semantics
 
@@ -69,8 +63,10 @@ Built-in `managed` keys include:
 | `initialization.request-context` | Bind a project-defined value during admission. |
 | `enrichment.audit-time.created-at` | Enrich creation time during persistence stabilization. |
 | `enrichment.audit-time.updated-at` | Enrich update time during persistence stabilization. |
-| `enrichment.audit-actor.created-by` | Enrich the creating actor during persistence stabilization. |
-| `enrichment.audit-actor.updated-by` | Enrich the updating actor during persistence stabilization. |
+| `enrichment.audit-actor.created-by-id` | Enrich the creating actor's numeric ID during persistence stabilization. |
+| `enrichment.audit-actor.created-by` | Enrich the creating actor's name during persistence stabilization. |
+| `enrichment.audit-actor.updated-by-id` | Enrich the updating actor's numeric ID during persistence stabilization. |
+| `enrichment.audit-actor.updated-by` | Enrich the updating actor's name during persistence stabilization. |
 
 ## Managed Policy Resolution
 
