@@ -97,6 +97,18 @@ class ManagedFieldCatalogArtifactPlannerTest {
                                 insert = ManagedValueAuthority.MANAGED_HANDLER,
                                 update = ManagedValueAuthority.MANAGED_HANDLER,
                             ),
+                            managedField(
+                                fieldName = "deletedAt",
+                                columnName = "deleted_at",
+                                fieldType = "java.time.Instant",
+                                policyKey = "enrichment.audit-time.deleted-at",
+                                role = ManagedFieldRole.ENRICHMENT,
+                                lifecycles = setOf(ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT),
+                                qualifier = "enrichment.audit-time",
+                                slot = "deleted-at",
+                                insert = ManagedValueAuthority.NONE,
+                                delete = ManagedValueAuthority.MANAGED_HANDLER,
+                            ),
                         ),
                         writeSurface = ResolvedWriteSurfacePolicy(),
                     )
@@ -110,7 +122,7 @@ class ManagedFieldCatalogArtifactPlannerTest {
         @Suppress("UNCHECKED_CAST")
         val bindings = item.context["bindings"] as List<Map<String, Any?>>
         assertEquals(
-            listOf("createdAt", "id", "revision", "tenantId", "updatedBy"),
+            listOf("createdAt", "deletedAt", "id", "revision", "tenantId", "updatedBy"),
             bindings.map { it["fieldName"] },
         )
 
@@ -125,6 +137,7 @@ class ManagedFieldCatalogArtifactPlannerTest {
         assertNull(tenant["handlerSlotKotlinStringLiteral"])
         assertEquals("MANAGED_HANDLER", tenant["insertAuthority"])
         assertEquals("NONE", tenant["updateAuthority"])
+        assertEquals("NONE", tenant["deleteAuthority"])
 
         val createdAt = bindings.single { it["fieldName"] == "createdAt" }
         assertEquals("java.time.Instant::class", createdAt["targetTypeExpression"])
@@ -142,6 +155,10 @@ class ManagedFieldCatalogArtifactPlannerTest {
         val updatedBy = bindings.single { it["fieldName"] == "updatedBy" }
         assertEquals(true, updatedBy["nullable"])
         assertEquals("MANAGED_HANDLER", updatedBy["updateAuthority"])
+        val deletedAt = bindings.single { it["fieldName"] == "deletedAt" }
+        assertEquals("NONE", deletedAt["insertAuthority"])
+        assertEquals("NONE", deletedAt["updateAuthority"])
+        assertEquals("MANAGED_HANDLER", deletedAt["deleteAuthority"])
         assertTrue(item.outputPath.endsWith("/domain/_share/managed/ManagedFieldCatalogContribution.kt"))
     }
 
@@ -158,6 +175,7 @@ class ManagedFieldCatalogArtifactPlannerTest {
                 FieldModel("revision", "Long", columnName = "revision"),
                 FieldModel("createdAt", "java.time.Instant", columnName = "created_at"),
                 FieldModel("updatedBy", "String", nullable = true, columnName = "updated_by"),
+                FieldModel("deletedAt", "java.time.Instant", columnName = "deleted_at"),
             ),
             idField = id,
         )
@@ -176,6 +194,7 @@ class ManagedFieldCatalogArtifactPlannerTest {
         slot: String? = null,
         insert: ManagedValueAuthority,
         update: ManagedValueAuthority = ManagedValueAuthority.NONE,
+        delete: ManagedValueAuthority = ManagedValueAuthority.NONE,
     ) = ResolvedManagedFieldPolicy(
         fieldName = fieldName,
         columnName = columnName,
@@ -192,6 +211,6 @@ class ManagedFieldCatalogArtifactPlannerTest {
         handlerSlot = slot,
         semanticValueType = fieldType,
         valueAdapterQualifier = null,
-        persistence = PersistenceParticipation(insert, update),
+        persistence = PersistenceParticipation(insert, update, delete),
     )
 }

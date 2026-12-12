@@ -32,6 +32,7 @@ class ManagedFieldPolicyResolverTest {
             columns = listOf(
                 column("id", "Long", primaryKey = true, policyKey = "identifier.assigned"),
                 column("revision", "Long"),
+                column("db_created", "String", policyKey = "database.generated-on-insert"),
             ),
         )
 
@@ -51,6 +52,18 @@ class ManagedFieldPolicyResolverTest {
         val version = policy.fields.single { it.fieldName == "revision" }
         assertEquals("version", version.policyKey)
         assertInstanceOf(ManagedPolicySelectionProvenance.ExactColumnDefault::class.java, version.selection)
+        assertEquals(ManagedValueAuthority.PERSISTENCE_PROVIDER, version.persistence.insert)
+        assertEquals(ManagedValueAuthority.PERSISTENCE_PROVIDER, version.persistence.update)
+        assertEquals(ManagedValueAuthority.PERSISTENCE_PROVIDER, version.persistence.delete)
+        val databaseGenerated = policy.fields.single { it.fieldName == "db_created" }
+        assertEquals(ManagedValueAuthority.DATABASE, databaseGenerated.persistence.insert)
+        assertEquals(ManagedValueAuthority.NONE, databaseGenerated.persistence.update)
+        assertEquals(ManagedValueAuthority.NONE, databaseGenerated.persistence.delete)
+        val persistenceControls = AggregatePersistenceFieldBehaviorInference.infer(listOf(policy))
+            .associateBy { it.fieldName }
+        assertEquals(true, persistenceControls.getValue("revision").updatable)
+        assertEquals(false, persistenceControls.getValue("db_created").insertable)
+        assertEquals(false, persistenceControls.getValue("db_created").updatable)
         assertEquals(listOf("id"), policy.writeSurface.createAllowedFields)
         assertEquals(emptyList<String>(), policy.writeSurface.updateAllowedFields)
     }
@@ -213,6 +226,8 @@ class ManagedFieldPolicyResolverTest {
                 column("created_by_name", "String", policyKey = "enrichment.audit-actor.created-by"),
                 column("updated_by_id", "Long", policyKey = "enrichment.audit-actor.updated-by-id"),
                 column("updated_by_name", "String", policyKey = "enrichment.audit-actor.updated-by"),
+                column("deleted_by_id", "Long", policyKey = "enrichment.audit-actor.deleted-by-id"),
+                column("deleted_by_name", "String", policyKey = "enrichment.audit-actor.deleted-by"),
             ),
         )
 
@@ -229,8 +244,17 @@ class ManagedFieldPolicyResolverTest {
                 "enrichment.audit-actor.created-by" to "created-by",
                 "enrichment.audit-actor.updated-by-id" to "updated-by-id",
                 "enrichment.audit-actor.updated-by" to "updated-by",
+                "enrichment.audit-actor.deleted-by-id" to "deleted-by-id",
+                "enrichment.audit-actor.deleted-by" to "deleted-by",
             ),
-            listOf("created_by_id", "created_by_name", "updated_by_id", "updated_by_name").map { columnName ->
+            listOf(
+                "created_by_id",
+                "created_by_name",
+                "updated_by_id",
+                "updated_by_name",
+                "deleted_by_id",
+                "deleted_by_name",
+            ).map { columnName ->
                 val field = resolved.getValue(columnName)
                 field.policyKey to field.handlerSlot
             },
@@ -241,6 +265,8 @@ class ManagedFieldPolicyResolverTest {
                 "enrichment.audit-actor.created-by",
                 "enrichment.audit-actor.updated-by-id",
                 "enrichment.audit-actor.updated-by",
+                "enrichment.audit-actor.deleted-by-id",
+                "enrichment.audit-actor.deleted-by",
             ),
             BuiltInManagedFieldPolicies.definitions
                 .filter { it.handlerQualifier == "enrichment.audit-actor" }
@@ -251,6 +277,40 @@ class ManagedFieldPolicyResolverTest {
         assertEquals(ManagedValueAuthority.NONE, resolved.getValue("created_by_name").persistence.update)
         assertEquals(ManagedValueAuthority.MANAGED_HANDLER, resolved.getValue("updated_by_id").persistence.update)
         assertEquals(ManagedValueAuthority.MANAGED_HANDLER, resolved.getValue("updated_by_name").persistence.update)
+        assertEquals(ManagedValueAuthority.NONE, resolved.getValue("deleted_by_id").persistence.update)
+        assertEquals(ManagedValueAuthority.NONE, resolved.getValue("deleted_by_name").persistence.update)
+        assertEquals(ManagedValueAuthority.MANAGED_HANDLER, resolved.getValue("deleted_by_id").persistence.delete)
+        assertEquals(ManagedValueAuthority.MANAGED_HANDLER, resolved.getValue("deleted_by_name").persistence.delete)
+    }
+
+    @Test
+    fun `delete audit authority stays separate while JPA permits the controlled delete update`() {
+        val (entity, table) = fixture(
+            listOf(
+                column("id", "Long", primaryKey = true),
+                column("deleted_at", "java.time.Instant", policyKey = "enrichment.audit-time.deleted-at"),
+                column("deleted_by_id", "Long", policyKey = "enrichment.audit-actor.deleted-by-id"),
+                column("deleted_by_name", "String", policyKey = "enrichment.audit-actor.deleted-by"),
+            ),
+        )
+
+        val resolvedEntity = ManagedFieldPolicyResolver.resolve(
+            config(),
+            listOf(entity),
+            listOf(table),
+            emptyList(),
+        ).single()
+        val deletedAt = resolvedEntity.fields.single { it.fieldName == "deletedAt" }
+
+        assertEquals(ManagedValueAuthority.NONE, deletedAt.persistence.insert)
+        assertEquals(ManagedValueAuthority.NONE, deletedAt.persistence.update)
+        assertEquals(ManagedValueAuthority.MANAGED_HANDLER, deletedAt.persistence.delete)
+        assertEquals(
+            true,
+            AggregatePersistenceFieldBehaviorInference.infer(listOf(resolvedEntity))
+                .single { it.fieldName == "deletedAt" }
+                .updatable,
+        )
     }
 
     @Test
@@ -422,6 +482,9 @@ class ManagedFieldPolicyResolverTest {
                     "created_at" -> "createdAt"
                     "created_by" -> "createdBy"
                     "updated_by" -> "updatedBy"
+                    "deleted_at" -> "deletedAt"
+                    "deleted_by_id" -> "deletedById"
+                    "deleted_by_name" -> "deletedByName"
                     "external_value" -> "externalValue"
                     else -> column.name
                 },

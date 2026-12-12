@@ -43,8 +43,30 @@ class JpaAuditActorPersistenceEnricher(
                         }
                         actor?.name
                     }
-                    UPDATED_BY_ID -> actor?.id
-                    UPDATED_BY -> actor?.name
+                    UPDATED_BY_ID -> {
+                        check(entityFields.operation != JpaManagedOperation.DELETE) {
+                            "audit updated-by-id handle must not participate in DELETE"
+                        }
+                        actor?.id
+                    }
+                    UPDATED_BY -> {
+                        check(entityFields.operation != JpaManagedOperation.DELETE) {
+                            "audit updated-by handle must not participate in DELETE"
+                        }
+                        actor?.name
+                    }
+                    DELETED_BY_ID -> {
+                        check(entityFields.operation == JpaManagedOperation.DELETE) {
+                            "audit deleted-by-id handle must only participate in DELETE"
+                        }
+                        actor?.id
+                    }
+                    DELETED_BY -> {
+                        check(entityFields.operation == JpaManagedOperation.DELETE) {
+                            "audit deleted-by handle must only participate in DELETE"
+                        }
+                        actor?.name
+                    }
                     else -> error(
                         "unsupported audit-actor slot '${handle.handlerSlot}' for ${handle.policyKey}",
                     )
@@ -65,5 +87,7 @@ class JpaAuditActorPersistenceEnricher(
         const val CREATED_BY = "created-by"
         const val UPDATED_BY_ID = "updated-by-id"
         const val UPDATED_BY = "updated-by"
+        const val DELETED_BY_ID = "deleted-by-id"
+        const val DELETED_BY = "deleted-by"
     }
 }

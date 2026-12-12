@@ -52,6 +52,40 @@ class JpaAuditTimePersistenceEnricherTest {
         }
     }
 
+    @Test
+    fun `deleted slot is populated only for delete operations`() {
+        val entity = Any()
+        val deletedAt = RecordingHandle(JpaAuditTimePersistenceEnricher.DELETED_AT)
+        val timestamp = Instant.parse("2026-07-31T00:00:00Z")
+
+        JpaAuditTimePersistenceEnricher().enrich(
+            JpaAggregateChange(entity, JpaAggregateRootOperation.DELETE, emptyList()),
+            JpaPersistenceEnrichmentContext(timestamp, ExecutionContextSnapshot.EMPTY),
+            DefaultJpaManagedFieldSet(
+                listOf(JpaManagedEntityFields(entity, JpaManagedOperation.DELETE, listOf(deletedAt))),
+            ),
+        )
+
+        assertEquals(timestamp, deletedAt.value)
+
+        val updateFields = DefaultJpaManagedFieldSet(
+            listOf(
+                JpaManagedEntityFields(
+                    entity,
+                    JpaManagedOperation.UPDATE,
+                    listOf(RecordingHandle(JpaAuditTimePersistenceEnricher.DELETED_AT)),
+                ),
+            ),
+        )
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException::class.java) {
+            JpaAuditTimePersistenceEnricher().enrich(
+                JpaAggregateChange(entity, JpaAggregateRootOperation.NONE, emptyList()),
+                JpaPersistenceEnrichmentContext(timestamp, ExecutionContextSnapshot.EMPTY),
+                updateFields,
+            )
+        }
+    }
+
     private class RecordingHandle(
         override val handlerSlot: String?,
     ) : ManagedFieldHandle {

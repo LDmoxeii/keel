@@ -1607,6 +1607,7 @@ class PebbleArtifactRendererTest {
                         "valueAdapterQualifierKotlinStringLiteral" to null,
                         "insertAuthority" to "FRAMEWORK",
                         "updateAuthority" to "NONE",
+                        "deleteAuthority" to "NONE",
                         "runtimeSupport" to mapOf(
                             "kind" to "APPLICATION_IDENTIFIER",
                             "allocateExpression" to

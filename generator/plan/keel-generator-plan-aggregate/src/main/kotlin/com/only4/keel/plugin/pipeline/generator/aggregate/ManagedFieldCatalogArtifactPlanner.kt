@@ -79,6 +79,7 @@ internal class ManagedFieldCatalogArtifactPlanner : AggregateArtifactFamilyPlann
                         fieldPolicy.valueAdapterQualifier?.toKotlinStringLiteral(),
                     "insertAuthority" to fieldPolicy.persistence.insert.name,
                     "updateAuthority" to fieldPolicy.persistence.update.name,
+                    "deleteAuthority" to fieldPolicy.persistence.delete.name,
                     "runtimeSupport" to runtimeSupport,
                 )
             }

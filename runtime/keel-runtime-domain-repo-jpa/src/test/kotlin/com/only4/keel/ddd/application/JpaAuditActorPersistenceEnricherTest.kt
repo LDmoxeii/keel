@@ -120,6 +120,48 @@ class JpaAuditActorPersistenceEnricherTest {
         assertThrows(IllegalArgumentException::class.java) { JpaAuditActor(1L, " ") }
     }
 
+    @Test
+    fun `delete actor slots use the operation snapshot and reject update participation`() {
+        val root = Any()
+        val deletedById = RecordingHandle(JpaAuditActorPersistenceEnricher.DELETED_BY_ID)
+        val deletedBy = RecordingHandle(JpaAuditActorPersistenceEnricher.DELETED_BY)
+        val enricher = JpaAuditActorPersistenceEnricher { JpaAuditActor(73L, "ada") }
+
+        enricher.enrich(
+            JpaAggregateChange(root, JpaAggregateRootOperation.DELETE, emptyList()),
+            context(),
+            DefaultJpaManagedFieldSet(
+                listOf(
+                    JpaManagedEntityFields(
+                        root,
+                        JpaManagedOperation.DELETE,
+                        listOf(deletedById, deletedBy),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(73L, deletedById.value)
+        assertEquals("ada", deletedBy.value)
+
+        val failure = assertThrows(IllegalStateException::class.java) {
+            enricher.enrich(
+                JpaAggregateChange(root, JpaAggregateRootOperation.NONE, emptyList()),
+                context(),
+                DefaultJpaManagedFieldSet(
+                    listOf(
+                        JpaManagedEntityFields(
+                            root,
+                            JpaManagedOperation.UPDATE,
+                            listOf(RecordingHandle(JpaAuditActorPersistenceEnricher.DELETED_BY)),
+                        ),
+                    ),
+                ),
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("deleted-by"))
+    }
+
     private fun context() = JpaPersistenceEnrichmentContext(
         Instant.EPOCH,
         ExecutionContextSnapshot.EMPTY,
