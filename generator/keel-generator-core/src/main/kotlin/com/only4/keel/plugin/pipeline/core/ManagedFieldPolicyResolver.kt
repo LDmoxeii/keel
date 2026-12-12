@@ -98,8 +98,9 @@ internal object ManagedFieldPolicyResolver {
 
         validateCreationInput(definition)
         validateExplicitValueLifecycle(definition)
-        validateAuthority(definition, insert = true, owner = owned.owner)
-        validateAuthority(definition, insert = false, owner = owned.owner)
+        validateAuthority(definition, operation = "INSERT", owner = owned.owner)
+        validateAuthority(definition, operation = "UPDATE", owner = owned.owner)
+        validateAuthority(definition, operation = "DELETE", owner = owned.owner)
 
         if (definition.role == ManagedFieldRole.IDENTIFIER) {
             require(definition.key.startsWith("identifier.")) {
@@ -164,17 +165,22 @@ internal object ManagedFieldPolicyResolver {
 
     private fun validateAuthority(
         definition: ManagedFieldPolicyDefinition,
-        insert: Boolean,
+        operation: String,
         owner: ManagedPolicyDefinitionOwner,
     ) {
-        val operation = if (insert) "INSERT" else "UPDATE"
-        val authority = if (insert) definition.persistence.insert else definition.persistence.update
+        val authority = when (operation) {
+            "INSERT" -> definition.persistence.insert
+            "UPDATE" -> definition.persistence.update
+            "DELETE" -> definition.persistence.delete
+            else -> error("unsupported persistence operation $operation")
+        }
         val valid = when (authority) {
-            ManagedValueAuthority.CALLER -> insert && ManagedFieldLifecycle.ENTITY_ADMISSION in definition.lifecycles
-            ManagedValueAuthority.FRAMEWORK ->
-                insert && owner == ManagedPolicyDefinitionOwner.BuiltIn &&
+            ManagedValueAuthority.CALLER -> operation == "INSERT" &&
+                ManagedFieldLifecycle.ENTITY_ADMISSION in definition.lifecycles
+            ManagedValueAuthority.FRAMEWORK -> operation == "INSERT" &&
+                owner == ManagedPolicyDefinitionOwner.BuiltIn &&
                     ManagedFieldLifecycle.ENTITY_ADMISSION in definition.lifecycles
-            ManagedValueAuthority.MANAGED_HANDLER -> if (insert) {
+            ManagedValueAuthority.MANAGED_HANDLER -> if (operation == "INSERT") {
                 handlerKind(definition) != null
             } else {
                 ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT in definition.lifecycles
