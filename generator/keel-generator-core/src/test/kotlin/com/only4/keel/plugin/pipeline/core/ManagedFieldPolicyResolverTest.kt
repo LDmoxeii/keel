@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.BuiltInManagedFieldPolicies
 import com.only4.keel.plugin.pipeline.api.DbColumnSnapshot
 import com.only4.keel.plugin.pipeline.api.DbTableSnapshot
 import com.only4.keel.plugin.pipeline.api.EntityModel
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test
 class ManagedFieldPolicyResolverTest {
 
     @Test
-    fun `explicit annotation wins over exact column and identifier defaults`() {
+    fun `explicit model field wins over exact column and identifier defaults`() {
         val (entity, table) = fixture(
             columns = listOf(
                 column("id", "Long", primaryKey = true, policyKey = "identifier.assigned"),
@@ -46,7 +47,7 @@ class ManagedFieldPolicyResolverTest {
 
         val identifier = policy.requireIdentifier()
         assertEquals("identifier.assigned", identifier.policyKey)
-        assertInstanceOf(ManagedPolicySelectionProvenance.ExplicitColumnAnnotation::class.java, identifier.selection)
+        assertInstanceOf(ManagedPolicySelectionProvenance.ExplicitModelField::class.java, identifier.selection)
         val version = policy.fields.single { it.fieldName == "revision" }
         assertEquals("version", version.policyKey)
         assertInstanceOf(ManagedPolicySelectionProvenance.ExactColumnDefault::class.java, version.selection)
@@ -118,7 +119,7 @@ class ManagedFieldPolicyResolverTest {
         }
 
         assertTrue(error.message!!.contains("unresolved managed field policy identifier.external"), error.message)
-        assertTrue(error.message!!.contains("sample.id#comment:@Managed"), error.message)
+        assertTrue(error.message!!.contains("Sample.id.managed"), error.message)
     }
 
     @Test
@@ -201,6 +202,55 @@ class ManagedFieldPolicyResolverTest {
         assertEquals("java.time.LocalDateTime", createdAt.fieldType)
         assertEquals("java.time.Instant", createdAt.semanticValueType)
         assertEquals("enrichment.audit-time", createdAt.valueAdapterQualifier)
+    }
+
+    @Test
+    fun `audit actor ID and name policies resolve to the runtime slots`() {
+        val (entity, table) = fixture(
+            listOf(
+                column("id", "Long", primaryKey = true),
+                column("created_by_id", "Long", policyKey = "enrichment.audit-actor.created-by-id"),
+                column("created_by_name", "String", policyKey = "enrichment.audit-actor.created-by"),
+                column("updated_by_id", "Long", policyKey = "enrichment.audit-actor.updated-by-id"),
+                column("updated_by_name", "String", policyKey = "enrichment.audit-actor.updated-by"),
+            ),
+        )
+
+        val resolved = ManagedFieldPolicyResolver.resolve(
+            config(),
+            listOf(entity),
+            listOf(table),
+            emptyList(),
+        ).single().fields.associateBy { it.columnName }
+
+        assertEquals(
+            listOf(
+                "enrichment.audit-actor.created-by-id" to "created-by-id",
+                "enrichment.audit-actor.created-by" to "created-by",
+                "enrichment.audit-actor.updated-by-id" to "updated-by-id",
+                "enrichment.audit-actor.updated-by" to "updated-by",
+            ),
+            listOf("created_by_id", "created_by_name", "updated_by_id", "updated_by_name").map { columnName ->
+                val field = resolved.getValue(columnName)
+                field.policyKey to field.handlerSlot
+            },
+        )
+        assertEquals(
+            setOf(
+                "enrichment.audit-actor.created-by-id",
+                "enrichment.audit-actor.created-by",
+                "enrichment.audit-actor.updated-by-id",
+                "enrichment.audit-actor.updated-by",
+            ),
+            BuiltInManagedFieldPolicies.definitions
+                .filter { it.handlerQualifier == "enrichment.audit-actor" }
+                .map { it.key }
+                .toSet(),
+        )
+        assertEquals(ManagedValueAuthority.NONE, resolved.getValue("created_by_id").persistence.update)
+        assertEquals(ManagedValueAuthority.NONE, resolved.getValue("created_by_name").persistence.update)
+        assertEquals(ManagedValueAuthority.MANAGED_HANDLER, resolved.getValue("updated_by_id").persistence.update)
+        assertEquals(ManagedValueAuthority.MANAGED_HANDLER, resolved.getValue("updated_by_name").persistence.update)
     }
 
     @Test
@@ -408,7 +458,7 @@ class ManagedFieldPolicyResolverTest {
         kotlinType = kotlinType,
         nullable = false,
         isPrimaryKey = primaryKey,
-        managedPolicyKey = policyKey,
+        managed = policyKey,
     )
 
     private fun definition(

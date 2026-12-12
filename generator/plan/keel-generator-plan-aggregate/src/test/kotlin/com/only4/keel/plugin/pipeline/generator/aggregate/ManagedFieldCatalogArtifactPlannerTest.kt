@@ -181,7 +181,7 @@ class ManagedFieldCatalogArtifactPlannerTest {
         columnName = columnName,
         fieldType = fieldType,
         nullable = nullable,
-        selection = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test"),
+        selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
         definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
         policyKey = policyKey,
         role = role,

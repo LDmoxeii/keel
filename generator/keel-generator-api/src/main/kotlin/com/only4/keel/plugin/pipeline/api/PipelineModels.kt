@@ -45,9 +45,8 @@ data class DbColumnSnapshot(
     val typeBinding: String? = null,
     val enumItems: List<EnumItemModel> = emptyList(),
     val parentRef: Boolean = false,
-    val refAggregate: String? = null,
-    val refId: String? = null,
-    val managedPolicyKey: String? = null,
+    val references: String? = null,
+    val managed: String? = null,
     val jdbcType: Int? = null,
     val columnSize: Int? = null,
 )

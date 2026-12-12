@@ -222,7 +222,7 @@ class ManagedEntityAdmissionTest {
     }
 
     @Test
-    fun `context bound initializer fills absence accepts equality and rejects missing or mismatched context`() {
+    fun `root and owned admission bind tenant and organization without depending on admission order`() {
         var currentContext = tenantContext("tenant-a")
         val binding = ManagedFieldBinding(
             entityType = TenantEntity::class,
@@ -241,22 +241,45 @@ class ManagedEntityAdmissionTest {
             valueAdapterQualifier = null,
             persistence = PersistenceParticipation(ManagedValueAuthority.MANAGED_HANDLER, ManagedValueAuthority.NONE),
         )
+        val organizationBinding = binding.copy(
+            fieldName = "organizationId",
+            persistencePropertyName = "organizationId",
+            columnName = "organization_id",
+            policyKey = "scope.organization",
+            handlerQualifier = "scope.organization",
+        )
         val registry = DefaultManagedFieldRegistry(
-            catalogs = listOf(catalog(binding)),
-            initializers = listOf(TenantContextInitializer),
+            catalogs = listOf(catalog(binding), catalog(organizationBinding)),
+            initializers = listOf(TenantContextInitializer, OrganizationContextInitializer),
         )
         val coordinator = DefaultManagedEntityAdmissionCoordinator(
             registry,
             ExecutionContextAccessor { currentContext },
         )
 
+        val childAdmittedFirst = TenantEntity()
+        coordinator.admit(childAdmittedFirst, ManagedEntityAdmissionKind.OWNED_CHILD)
         val filled = TenantEntity()
         coordinator.admit(filled, ManagedEntityAdmissionKind.AGGREGATE_ROOT)
-        coordinator.admit(TenantEntity("tenant-a"), ManagedEntityAdmissionKind.OWNED_CHILD)
+        val explicitValues = TenantEntity("tenant-a", "organization-a")
+        coordinator.admit(explicitValues, ManagedEntityAdmissionKind.OWNED_CHILD)
 
         assertEquals("tenant-a", filled.tenantId)
+        assertEquals("organization-a", filled.organizationId)
+        assertEquals("tenant-a", childAdmittedFirst.tenantId)
+        assertEquals("organization-a", childAdmittedFirst.organizationId)
+        assertEquals("organization-a", explicitValues.organizationId)
         assertThrows(IllegalStateException::class.java) {
             coordinator.admit(TenantEntity("tenant-b"), ManagedEntityAdmissionKind.OWNED_CHILD)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            coordinator.admit(TenantEntity("tenant-a", "organization-b"), ManagedEntityAdmissionKind.OWNED_CHILD)
+        }
+        currentContext = ExecutionContextSnapshot.builder()
+            .put(TenantContextKey, TenantContext("tenant-a"))
+            .build()
+        assertThrows(IllegalArgumentException::class.java) {
+            coordinator.admit(TenantEntity("tenant-a"), ManagedEntityAdmissionKind.OWNED_CHILD)
         }
         currentContext = ExecutionContextSnapshot.EMPTY
         assertThrows(IllegalArgumentException::class.java) {
@@ -378,6 +401,7 @@ class ManagedEntityAdmissionTest {
     private fun tenantContext(tenantId: String): ExecutionContextSnapshot =
         ExecutionContextSnapshot.builder()
             .put(TenantContextKey, TenantContext(tenantId))
+            .put(OrganizationContextKey, OrganizationContext("organization-a"))
             .build()
 
     private fun identifierBinding(
@@ -422,6 +446,7 @@ class ManagedEntityAdmissionTest {
 
     private class TenantEntity(
         var tenantId: String? = null,
+        var organizationId: String? = null,
     )
 
     private class SoftDeleteEntity(
@@ -429,6 +454,10 @@ class ManagedEntityAdmissionTest {
     )
 
     private data class TenantContext(
+        val id: String,
+    ) : ExecutionContextElement
+
+    private data class OrganizationContext(
         val id: String,
     ) : ExecutionContextElement
 
@@ -465,7 +494,45 @@ class ManagedEntityAdmissionTest {
         }
     }
 
+    private object OrganizationContextInitializer : ManagedEntityInitializer {
+        override val qualifiers = setOf("scope.organization")
+
+        override fun initialize(
+            admission: ManagedEntityAdmissionKind,
+            context: ManagedEntityInitializationContext,
+            fields: ManagedEntityFieldSet,
+        ) {
+            val organization = requireNotNull(context.executionContext[OrganizationContextKey]) {
+                "organization context is required"
+            }
+            fields.forEach { field ->
+                if (field.readTarget() == null) {
+                    field.assignSemantic(organization.id)
+                } else {
+                    check(field.matchesSemantic(organization.id)) {
+                        "organization context does not match managed field"
+                    }
+                }
+            }
+        }
+
+        override fun validate(
+            context: ManagedEntityInitializationContext,
+            fields: ManagedEntityFieldSet,
+        ) {
+            val organization = requireNotNull(context.executionContext[OrganizationContextKey]) {
+                "organization context is required"
+            }
+            fields.forEach { field ->
+                check(field.matchesSemantic(organization.id)) {
+                    "organization context does not match managed field"
+                }
+            }
+        }
+    }
+
     private companion object {
         val TenantContextKey = ExecutionContextKey("tenant", TenantContext::class.java)
+        val OrganizationContextKey = ExecutionContextKey("organization", OrganizationContext::class.java)
     }
 }

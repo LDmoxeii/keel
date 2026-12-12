@@ -81,7 +81,7 @@ import java.sql.Types
 class AggregateArtifactPlannerTest {
 
     @Test
-    fun `ref aggregate uses aggregate own id when a shared ref id has the same name`() {
+    fun `model aggregate references use target aggregate id consistently`() {
         val config = aggregateConfig()
         val model = DefaultCanonicalAssembler().assemble(
             config = config,
@@ -98,7 +98,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "String",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managedPolicyKey = "identifier.uuid7",
+                                    managed = "identifier.uuid7",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 )
@@ -117,7 +117,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "String",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managedPolicyKey = "identifier.uuid7",
+                                    managed = "identifier.uuid7",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 ),
@@ -126,7 +126,7 @@ class AggregateArtifactPlannerTest {
                                     dbType = "VARCHAR",
                                     kotlinType = "String",
                                     nullable = false,
-                                    refAggregate = "Author",
+                                    references = "Author",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 ),
@@ -145,7 +145,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "String",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managedPolicyKey = "identifier.uuid7",
+                                    managed = "identifier.uuid7",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 ),
@@ -154,7 +154,7 @@ class AggregateArtifactPlannerTest {
                                     dbType = "VARCHAR",
                                     kotlinType = "String",
                                     nullable = false,
-                                    refId = "AuthorId",
+                                    references = "Author",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 ),
@@ -203,7 +203,7 @@ class AggregateArtifactPlannerTest {
             },
             {
                 assertEquals(
-                    "com.acme.demo.domain.shared.ids.AuthorId",
+                    "com.acme.demo.domain.aggregates.author.AuthorId",
                     reviewEntityFields.single { it["name"] == "reviewerId" }["typeRef"],
                 )
             },
@@ -215,7 +215,7 @@ class AggregateArtifactPlannerTest {
             },
             {
                 assertEquals(
-                    listOf("com.acme.demo.domain.shared.ids.AuthorId"),
+                    listOf("com.acme.demo.domain.aggregates.author.AuthorId"),
                     reviewFactoryFields.single { it["name"] == "reviewerId" }["typeImports"],
                 )
             },
@@ -1943,7 +1943,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "Long",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managedPolicyKey = "identifier.assigned",
+                                    managed = "identifier.assigned",
                                 ),
                                 DbColumnSnapshot("title", "VARCHAR", "String", false),
                                 DbColumnSnapshot(
@@ -1951,28 +1951,28 @@ class AggregateArtifactPlannerTest {
                                     "BIGINT",
                                     "Long",
                                     false,
-                                    managedPolicyKey = "version",
+                                    managed = "version",
                                 ),
                                 DbColumnSnapshot(
                                     "created_at",
                                     "TIMESTAMP",
                                     "java.time.Instant",
                                     false,
-                                    managedPolicyKey = "enrichment.audit-time.created-at",
+                                    managed = "enrichment.audit-time.created-at",
                                 ),
                                 DbColumnSnapshot(
                                     "updated_at",
                                     "TIMESTAMP",
                                     "java.time.Instant",
                                     false,
-                                    managedPolicyKey = "enrichment.audit-time.updated-at",
+                                    managed = "enrichment.audit-time.updated-at",
                                 ),
                                 DbColumnSnapshot(
                                     "computed_label",
                                     "VARCHAR",
                                     "String",
                                     true,
-                                    managedPolicyKey = "database.generated-always",
+                                    managed = "database.generated-always",
                                 ),
                             ),
                             primaryKey = listOf("id"),
@@ -2034,7 +2034,7 @@ class AggregateArtifactPlannerTest {
                     columnName = "id",
                     fieldType = "Long",
                     nullable = false,
-                    selection = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test"),
+                    selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
                     definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
                     policyKey = "identifier.assigned",
                     role = ManagedFieldRole.IDENTIFIER,
@@ -2055,7 +2055,7 @@ class AggregateArtifactPlannerTest {
                     columnName = "external_ref",
                     fieldType = "String",
                     nullable = false,
-                    selection = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test"),
+                    selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
                     definitionOwner = ManagedPolicyDefinitionOwner.Extension("sample-extension", "external-reference"),
                     policyKey = "initialization.external-reference",
                     role = ManagedFieldRole.INITIALIZATION,
@@ -6866,7 +6866,7 @@ class AggregateArtifactPlannerTest {
         fieldType = fieldType,
         nullable = false,
         selection = when (source) {
-            ManagedSelectionSource.DB_EXPLICIT -> ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test")
+            ManagedSelectionSource.DB_EXPLICIT -> ManagedPolicySelectionProvenance.ExplicitModelField("test")
             ManagedSelectionSource.DSL_DEFAULT -> ManagedPolicySelectionProvenance.IdentifierDefault("test")
             ManagedSelectionSource.NONE -> ManagedPolicySelectionProvenance.ExactColumnDefault("test")
         },
