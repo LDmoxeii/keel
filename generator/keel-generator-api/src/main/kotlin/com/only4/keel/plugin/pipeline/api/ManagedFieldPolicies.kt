@@ -98,7 +98,7 @@ interface ManagedFieldPolicyProvider : PipelineContribution {
 }
 
 sealed interface ManagedPolicySelectionProvenance {
-    data class ExplicitColumnAnnotation(val sourceLocation: String) : ManagedPolicySelectionProvenance
+    data class ExplicitModelField(val sourceLocation: String) : ManagedPolicySelectionProvenance
 
     data class ExactColumnDefault(val configurationPath: String) : ManagedPolicySelectionProvenance
 

@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test
 class ManagedFieldPolicyResolverTest {
 
     @Test
-    fun `explicit annotation wins over exact column and identifier defaults`() {
+    fun `explicit model field wins over exact column and identifier defaults`() {
         val (entity, table) = fixture(
             columns = listOf(
                 column("id", "Long", primaryKey = true, policyKey = "identifier.assigned"),
@@ -46,7 +46,7 @@ class ManagedFieldPolicyResolverTest {
 
         val identifier = policy.requireIdentifier()
         assertEquals("identifier.assigned", identifier.policyKey)
-        assertInstanceOf(ManagedPolicySelectionProvenance.ExplicitColumnAnnotation::class.java, identifier.selection)
+        assertInstanceOf(ManagedPolicySelectionProvenance.ExplicitModelField::class.java, identifier.selection)
         val version = policy.fields.single { it.fieldName == "revision" }
         assertEquals("version", version.policyKey)
         assertInstanceOf(ManagedPolicySelectionProvenance.ExactColumnDefault::class.java, version.selection)
@@ -118,7 +118,7 @@ class ManagedFieldPolicyResolverTest {
         }
 
         assertTrue(error.message!!.contains("unresolved managed field policy identifier.external"), error.message)
-        assertTrue(error.message!!.contains("sample.id#comment:@Managed"), error.message)
+        assertTrue(error.message!!.contains("Sample.id.managed"), error.message)
     }
 
     @Test
@@ -408,7 +408,7 @@ class ManagedFieldPolicyResolverTest {
         kotlinType = kotlinType,
         nullable = false,
         isPrimaryKey = primaryKey,
-        managedPolicyKey = policyKey,
+        managed = policyKey,
     )
 
     private fun definition(

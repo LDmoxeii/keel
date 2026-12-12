@@ -21,14 +21,13 @@ generator input projection 是把已经形成的业务意图、模型和技术�
 
 schema 表达 persistence surface，不是业务模型的全部。参考项目中：
 
-- `content` 表未声明 `@Parent` 或 `@Ignore`，承载 `Content` 聚合根。
-- `media_processing_task` 表未声明 `@Parent` 或 `@Ignore`，承载 `MediaProcessingTask` 聚合根。
-- `paid_publication_task` 表未声明 `@Parent` 或 `@Ignore`，承载 paid publication 的持久化协调状态。
-- `content.release_policy` 使用 `@Type=ReleasePolicy;`，连接 enum manifest。
-- `media_processing_task.result_snapshot` 使用 `@Type=MediaProcessingResultSnapshot;`，连接 JSON-backed Value Object。
-- `media_processing_task.content_id` 和 `paid_publication_task.content_id` 使用 `@RefAggregate=Content;`，表达跨聚合引用事实。
+- model 中的 `Content`、`MediaProcessingTask` 和 `PaidPublicationTask` aggregate 分别映射到 `content`、`media_processing_task` 和 `paid_publication_task` 表。
+- model field `content.releasePolicy` 声明 `type: "ReleasePolicy"`，连接 enum manifest。
+- model field `mediaProcessingTask.resultSnapshot` 声明 `type: "MediaProcessingResultSnapshot"`，连接 JSON-backed Value Object。
+- model field `mediaProcessingTask.contentId` 和 `paidPublicationTask.contentId` 声明 `references: "Content"`，表达跨聚合引用事实。
+- 字段的托管策略通过 model field 的 `managed` 声明；数据库注释保持描述用途，不承载机器可解释的标记。
 
-schema 可以帮助 generator 理解字段、类型和 persistence mapping，但不能替代 Aggregate 行为。表之间存在外键，也不表示一个 Aggregate 可以直接修改另一个 Aggregate。
+物理 schema 声明列、主键、外键和约束；model field 声明逻辑类型、引用和托管策略。schema 可以帮助 generator 理解字段和 persistence mapping，但不能替代 Aggregate 行为。表之间存在外键，也不表示一个 Aggregate 可以直接修改另一个 Aggregate。
 
 ## design/design.json
 

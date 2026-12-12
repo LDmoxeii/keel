@@ -58,11 +58,11 @@ class PipelineModelsTest {
             kotlinType = "Long",
             nullable = false,
             parentRef = true,
-            managedPolicyKey = "scope.tenant",
+            managed = "scope.tenant",
         )
 
         assertTrue(column.parentRef)
-        assertEquals("scope.tenant", column.managedPolicyKey)
+        assertEquals("scope.tenant", column.managed)
     }
 
     @Test
@@ -79,10 +79,10 @@ class PipelineModelsTest {
             kotlinType = "String",
             nullable = false,
             isPrimaryKey = true,
-            managedPolicyKey = "identifier.uuid7",
+            managed = "identifier.uuid7",
         )
 
-        assertEquals("identifier.uuid7", column.managedPolicyKey)
+        assertEquals("identifier.uuid7", column.managed)
     }
 
     @Test

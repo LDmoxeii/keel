@@ -6,12 +6,16 @@ import com.only4.keel.ddd.application.JpaPersistenceEnricher
 import com.only4.keel.ddd.application.JpaPersistenceEnrichmentContext
 import com.only4.keel.ddd.application.JpaEntityChange
 import com.only4.keel.ddd.application.JpaEntityChangeType
+import com.only4.keel.ddd.application.JpaAuditActor
+import com.only4.keel.ddd.application.JpaAuditActorPersistenceEnricher
 import com.only4.keel.ddd.application.JpaQueryExecution
 import com.only4.keel.ddd.core.domain.aggregate.AggregateFactory
 import com.only4.keel.ddd.core.domain.aggregate.AggregatePayload
 import com.only4.keel.ddd.core.domain.aggregate.impl.DefaultAggregateFactorySupervisor
 import com.only4.keel.ddd.core.domain.event.DomainEventManager
 import com.only4.keel.ddd.core.application.context.ExecutionContextAccessor
+import com.only4.keel.ddd.core.application.context.ExecutionContextElement
+import com.only4.keel.ddd.core.application.context.ExecutionContextKey
 import com.only4.keel.ddd.core.application.context.ExecutionContextSnapshot
 import com.only4.keel.ddd.core.application.invocation.InvocationKind
 import com.only4.keel.ddd.core.application.invocation.InvocationScopeAccessor
@@ -34,6 +38,7 @@ import jakarta.persistence.EntityManager
 import org.hibernate.Hibernate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -45,6 +50,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
@@ -81,12 +87,20 @@ class StrongIdUowRuntimeTest {
     lateinit var auditEnricher: RecordingJpaAuditEnricher
 
     @Autowired
+    lateinit var executionContext: MutableTestExecutionContext
+
+    @Autowired
+    lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
     lateinit var domainEvents: RecordingDomainEventManager
 
     @BeforeEach
     fun reset() {
         JpaUnitOfWork.reset()
         auditEnricher.reset()
+        executionContext.current = ExecutionContextSnapshot.EMPTY
+        executionContext.resolvedActors.clear()
         domainEvents.reset()
     }
 
@@ -388,6 +402,39 @@ class StrongIdUowRuntimeTest {
     }
 
     @Test
+    fun `anonymous create and authenticated update write audit actor ID and name`() {
+        val content = StrongContent.unassigned("anonymous-create")
+        unitOfWork.execute {
+            admitGraph(content)
+            unitOfWork.registerNew(content)
+        }
+
+        val actorId = 73L
+        val actorName = "ada"
+        executionContext.current = ExecutionContextSnapshot.builder()
+            .put(TestActorKey, TestActor(actorId, actorName))
+            .build()
+        entityManager.clear()
+        unitOfWork.execute {
+            val loaded = repository.findById(content.id).orElseThrow()
+            unitOfWork.observeRepositoryLoad(loaded)
+            loaded.rename("authenticated-update")
+        }
+
+        entityManager.clear()
+        val audit = jdbcTemplate.queryForMap(
+            """select "created_by_id", "created_by_name", "updated_by_id", "updated_by_name"
+                from "strong_content" where "id" = ?""",
+            content.id.value,
+        )
+        assertEquals(listOf(null, TestActor(actorId, actorName)), executionContext.resolvedActors)
+        assertEquals(null, audit["created_by_id"])
+        assertEquals(null, audit["created_by_name"])
+        assertEquals(actorId, (audit["updated_by_id"] as? Number)?.toLong())
+        assertEquals(actorName, audit["updated_by_name"])
+    }
+
+    @Test
     fun `clean loaded aggregate does not invoke persistence enrichment`() {
         val content = repository.saveAndFlush(
             StrongContent(
@@ -399,6 +446,10 @@ class StrongIdUowRuntimeTest {
         )
         entityManager.clear()
         auditEnricher.reset()
+        executionContext.current = ExecutionContextSnapshot.builder()
+            .put(TestActorKey, TestActor(73L, "ada"))
+            .build()
+        executionContext.resolvedActors.clear()
 
         unitOfWork.execute {
             val loaded = repository.findById(content.id).orElseThrow()
@@ -407,6 +458,45 @@ class StrongIdUowRuntimeTest {
         }
 
         assertTrue(auditEnricher.seen.isEmpty())
+        assertTrue(executionContext.resolvedActors.isEmpty())
+        val audit = jdbcTemplate.queryForMap(
+            """select "updated_by_id", "updated_by_name"
+                from "strong_content" where "id" = ?""",
+            content.id.value,
+        )
+        assertNull(audit["updated_by_id"])
+        assertNull(audit["updated_by_name"])
+    }
+
+    @Test
+    fun `child-only update does not write root audit fields`() {
+        val content = StrongContent.unassigned("child-only-audit").also {
+            it.items += StrongContentItem.unassigned("before")
+        }
+        unitOfWork.execute {
+            admitGraph(content)
+            unitOfWork.registerNew(content)
+        }
+        executionContext.current = ExecutionContextSnapshot.builder()
+            .put(TestActorKey, TestActor(73L, "ada"))
+            .build()
+        executionContext.resolvedActors.clear()
+        entityManager.clear()
+
+        unitOfWork.execute {
+            val loaded = repository.findById(content.id).orElseThrow()
+            unitOfWork.observeRepositoryLoad(loaded)
+            loaded.items.single().relabel("after")
+        }
+
+        assertTrue(executionContext.resolvedActors.isEmpty())
+        val audit = jdbcTemplate.queryForMap(
+            """select "updated_by_id", "updated_by_name"
+                from "strong_content" where "id" = ?""",
+            content.id.value,
+        )
+        assertNull(audit["updated_by_id"])
+        assertNull(audit["updated_by_name"])
     }
 
     @Test
@@ -664,6 +754,30 @@ class StrongIdUowRuntimeTest {
                     StrongAuthorId::class,
                     OtherQualifierJpaEnricher.QUALIFIER,
                 ),
+                actorAuditBinding(
+                    "createdById",
+                    JpaAuditActorPersistenceEnricher.CREATED_BY_ID,
+                    Long::class,
+                    update = false,
+                ),
+                actorAuditBinding(
+                    "createdByName",
+                    JpaAuditActorPersistenceEnricher.CREATED_BY,
+                    String::class,
+                    update = false,
+                ),
+                actorAuditBinding(
+                    "updatedById",
+                    JpaAuditActorPersistenceEnricher.UPDATED_BY_ID,
+                    Long::class,
+                    update = true,
+                ),
+                actorAuditBinding(
+                    "updatedByName",
+                    JpaAuditActorPersistenceEnricher.UPDATED_BY,
+                    String::class,
+                    update = true,
+                ),
             )
         }
 
@@ -677,10 +791,13 @@ class StrongIdUowRuntimeTest {
         ): ManagedFieldRegistry = DefaultManagedFieldRegistry(listOf(catalog), initializers)
 
         @Bean
-        fun managedEntityAdmissionCoordinator(registry: ManagedFieldRegistry): ManagedEntityAdmissionCoordinator =
+        fun managedEntityAdmissionCoordinator(
+            registry: ManagedFieldRegistry,
+            executionContextAccessor: ExecutionContextAccessor,
+        ): ManagedEntityAdmissionCoordinator =
             DefaultManagedEntityAdmissionCoordinator(
                 registry,
-                ExecutionContextAccessor { ExecutionContextSnapshot.EMPTY },
+                executionContextAccessor,
             )
 
         @Bean
@@ -689,11 +806,13 @@ class StrongIdUowRuntimeTest {
             managedFieldRegistry: ManagedFieldRegistry,
             managedEntityAdmissionCoordinator: ManagedEntityAdmissionCoordinator,
             persistenceEnrichers: List<JpaPersistenceEnricher>,
+            executionContextAccessor: ExecutionContextAccessor,
         ): JpaUnitOfWork = JpaUnitOfWork(
             domainEventManager = domainEventManager,
             managedFieldRegistry = managedFieldRegistry,
             managedEntityAdmissionCoordinator = managedEntityAdmissionCoordinator,
             persistenceEnrichers = persistenceEnrichers,
+            executionContextAccessor = executionContextAccessor,
         )
 
         @Bean
@@ -701,6 +820,20 @@ class StrongIdUowRuntimeTest {
 
         @Bean
         fun auditEnricher(): RecordingJpaAuditEnricher = RecordingJpaAuditEnricher()
+
+        @Bean
+        fun executionContextState(): MutableTestExecutionContext = MutableTestExecutionContext()
+
+        @Bean
+        fun executionContextAccessor(
+            executionContext: MutableTestExecutionContext,
+        ): ExecutionContextAccessor = ExecutionContextAccessor { executionContext.current }
+
+        @Bean
+        fun actorAuditEnricher(
+            executionContext: MutableTestExecutionContext,
+        ): JpaAuditActorPersistenceEnricher =
+            JpaAuditActorPersistenceEnricher(executionContext::resolveActor)
 
         @Bean
         fun otherQualifierJpaEnricher(): OtherQualifierJpaEnricher = OtherQualifierJpaEnricher()
@@ -728,6 +861,32 @@ class StrongIdUowRuntimeTest {
             persistence = PersistenceParticipation(
                 ManagedValueAuthority.MANAGED_HANDLER,
                 ManagedValueAuthority.MANAGED_HANDLER,
+            ),
+        )
+
+        private fun actorAuditBinding(
+            fieldName: String,
+            slot: String,
+            targetType: kotlin.reflect.KClass<*>,
+            update: Boolean,
+        ): ManagedFieldBinding = ManagedFieldBinding(
+            entityType = StrongContent::class,
+            fieldName = fieldName,
+            persistencePropertyName = fieldName,
+            columnName = fieldName,
+            targetType = targetType,
+            nullable = true,
+            policyKey = "enrichment.audit-actor.$slot",
+            role = ManagedFieldRole.ENRICHMENT,
+            explicitValue = ManagedExplicitValuePolicy.OVERWRITE,
+            lifecycles = setOf(ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT),
+            handlerQualifier = JpaAuditActorPersistenceEnricher.QUALIFIER,
+            handlerSlot = slot,
+            semanticValueType = targetType,
+            valueAdapterQualifier = null,
+            persistence = PersistenceParticipation(
+                ManagedValueAuthority.MANAGED_HANDLER,
+                if (update) ManagedValueAuthority.MANAGED_HANDLER else ManagedValueAuthority.NONE,
             ),
         )
 
@@ -770,6 +929,26 @@ class StrongIdUowRuntimeTest {
                 ),
             )
         }
+    }
+}
+
+data class TestActor(
+    val id: Long,
+    val name: String,
+) : ExecutionContextElement
+
+private val TestActorKey = ExecutionContextKey("test-actor", TestActor::class.java)
+
+class MutableTestExecutionContext {
+    @Volatile
+    var current: ExecutionContextSnapshot = ExecutionContextSnapshot.EMPTY
+
+    val resolvedActors = mutableListOf<TestActor?>()
+
+    fun resolveActor(snapshot: ExecutionContextSnapshot): JpaAuditActor? {
+        val actor = snapshot[TestActorKey]
+        resolvedActors += actor
+        return actor?.let { JpaAuditActor(it.id, it.name) }
     }
 }
 

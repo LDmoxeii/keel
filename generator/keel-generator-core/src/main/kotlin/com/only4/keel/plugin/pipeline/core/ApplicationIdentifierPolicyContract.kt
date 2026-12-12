@@ -16,8 +16,8 @@ internal object ApplicationIdentifierPolicyContract {
         }
         tables.forEach { table ->
             table.columns.forEach { column ->
-                column.managedPolicyKey?.let { policy ->
-                    rejectRetired(policy, "${table.tableName}.${column.name}#comment:@Managed")
+                column.managed?.let { policy ->
+                    rejectRetired(policy, "${table.tableName}.${column.name}.managed")
                 }
             }
         }

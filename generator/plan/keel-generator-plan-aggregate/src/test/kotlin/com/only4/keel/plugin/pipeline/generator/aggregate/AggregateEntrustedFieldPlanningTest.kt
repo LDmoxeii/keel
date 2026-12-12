@@ -246,7 +246,7 @@ class AggregateEntrustedFieldPlanningTest {
         columnName = columnName,
         fieldType = fieldType,
         nullable = false,
-        selection = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test"),
+        selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
         definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
         policyKey = policyKey,
         role = role,
