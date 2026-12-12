@@ -49,6 +49,106 @@ class ExecutionContextTest {
     }
 
     @Test
+    fun `mediator execution context derives snapshots and restores scopes`() {
+        val manager = DefaultExecutionContextManager()
+        val tenantKey = ExecutionContextKey("tenant", Tenant::class.java)
+        val traceKey = ExecutionContextKey("trace", Trace::class.java)
+        val original = ExecutionContextSnapshot.builder()
+            .put(actorKey, Actor("alice"))
+            .put(tenantKey, Tenant("tenant-a"))
+            .put(traceKey, Trace("trace-1"))
+            .build()
+        val contexts = MediatorExecutionContext(manager, manager)
+        val outer = manager.install(original)
+
+        try {
+            assertSame(original, contexts.current())
+
+            val actorRemoved = contexts.derive { remove(actorKey) }
+            assertEquals(null, actorRemoved[actorKey])
+            assertEquals("tenant-a", actorRemoved[tenantKey]?.id)
+            assertEquals("trace-1", actorRemoved[traceKey]?.value)
+
+            val tenantReplaced = contexts.derive { replace(tenantKey, Tenant("tenant-b")) }
+            assertEquals("alice", tenantReplaced[actorKey]?.name)
+            assertEquals("tenant-b", tenantReplaced[tenantKey]?.id)
+            assertEquals("trace-1", tenantReplaced[traceKey]?.value)
+
+            val emptyBased = contexts.fromEmpty {
+                put(actorKey, Actor("bob"))
+            }
+            assertEquals(setOf(actorKey), emptyBased.entries().map { it.first }.toSet())
+
+            assertEquals(
+                "tenant-b",
+                contexts.withDerived(
+                    configure = { replace(tenantKey, Tenant("tenant-b")) },
+                    block = { contexts.current()[tenantKey]?.id },
+                ),
+            )
+            assertSame(original, contexts.current())
+
+            contexts.withDerived(
+                configure = { replace(tenantKey, Tenant("tenant-b")) },
+                block = {
+                    val nestedSnapshot = contexts.current()
+                    contexts.withEmpty(
+                        configure = { put(actorKey, Actor("bob")) },
+                        block = { assertEquals("bob", contexts.current()[actorKey]?.name) },
+                    )
+                    assertSame(nestedSnapshot, contexts.current())
+                },
+            )
+            assertSame(original, contexts.current())
+
+            val failure = IllegalStateException("nested failure")
+            assertSame(
+                failure,
+                assertThrows<IllegalStateException> {
+                    contexts.withDerived(
+                        configure = { remove(actorKey) },
+                        block = { throw failure },
+                    )
+                },
+            )
+            assertSame(original, contexts.current())
+
+            val explicit = contexts.install(emptyBased)
+            assertSame(emptyBased, contexts.current())
+            explicit.close()
+            assertSame(original, contexts.current())
+        } finally {
+            outer.close()
+        }
+        assertSame(ExecutionContextSnapshot.EMPTY, manager.current())
+    }
+
+    @Test
+    fun `empty execution context scope excludes current values and restores nested scope`() {
+        val manager = DefaultExecutionContextManager()
+        val tenantKey = ExecutionContextKey("tenant", Tenant::class.java)
+        val original = ExecutionContextSnapshot.builder()
+            .put(actorKey, Actor("alice"))
+            .put(tenantKey, Tenant("tenant-a"))
+            .build()
+        val contexts = MediatorExecutionContext(manager, manager)
+        val outer = manager.install(original)
+
+        try {
+            contexts.withEmpty(
+                configure = { put(actorKey, Actor("bob")) },
+                block = {
+                    assertEquals("bob", contexts.current()[actorKey]?.name)
+                    assertEquals(null, contexts.current()[tenantKey])
+                },
+            )
+            assertSame(original, contexts.current())
+        } finally {
+            outer.close()
+        }
+    }
+
+    @Test
     fun `codec registry uses current version and distinguishes reliable from external unknown elements`() {
         val registry = ExecutionContextCodecRegistry(
             listOf(
@@ -123,6 +223,8 @@ class ExecutionContextTest {
     }
 
     private data class Actor(val name: String) : ExecutionContextElement
+
+    private data class Tenant(val id: String) : ExecutionContextElement
 
     private data class Trace(val value: String) : ExecutionContextElement
 

@@ -1,5 +1,8 @@
 package com.only4.keel.ddd.core
 
+import com.only4.keel.ddd.core.application.context.ExecutionContextAccessor
+import com.only4.keel.ddd.core.application.context.ExecutionContextScopeManager
+import com.only4.keel.ddd.core.application.context.MediatorExecutionContext
 import com.only4.keel.ddd.core.domain.id.IdentifierGenerator
 import org.springframework.context.ApplicationContext
 
@@ -18,6 +21,12 @@ object MediatorSupport {
 
     val identifiers: IdentifierGenerator
         get() = identifierSlot.get()
+
+    val executionContext: MediatorExecutionContext
+        get() = MediatorExecutionContext(
+            ioc.getBean(ExecutionContextAccessor::class.java),
+            ioc.getBean(ExecutionContextScopeManager::class.java),
+        )
 
     fun configure(applicationContext: ApplicationContext) {
         iocSlot.configure(applicationContext)

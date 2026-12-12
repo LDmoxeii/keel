@@ -2,6 +2,7 @@ package com.only4.keel.ddd.core
 
 import com.only4.keel.ddd.core.application.capability.CapabilitySupervisor
 import com.only4.keel.ddd.core.application.command.CommandSupervisor
+import com.only4.keel.ddd.core.application.context.MediatorExecutionContext
 import com.only4.keel.ddd.core.application.event.IntegrationEventSupervisor
 import com.only4.keel.ddd.core.application.endpoint.EndpointSupervisor
 import com.only4.keel.ddd.core.application.query.QuerySupervisor
@@ -22,6 +23,10 @@ class Mediator private constructor() {
         @JvmStatic
         val ioc: ApplicationContext
             get() = MediatorSupport.ioc
+
+        @JvmStatic
+        val executionContext: MediatorExecutionContext
+            get() = MediatorSupport.executionContext
 
         @JvmStatic
         @get:JvmName("getIdentifierGenerator")
