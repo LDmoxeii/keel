@@ -234,12 +234,12 @@ class OwnedRelationCardinalityInferenceTest {
         nullable = nullable,
         isPrimaryKey = primaryKey,
         parentRef = parentRef,
-        managedPolicyKey = managedRole?.name?.lowercase(),
+        managed = managedRole?.name?.lowercase(),
     )
 
     private fun infer(binding: OwnedParentBinding): OwnedRelationCardinality {
         val managedFields = binding.childTable.columns.mapNotNull { column ->
-            val role = when (column.managedPolicyKey) {
+            val role = when (column.managed) {
                 "scope" -> ManagedFieldRole.SCOPE
                 "soft_delete" -> ManagedFieldRole.SOFT_DELETE
                 "version" -> ManagedFieldRole.VERSION
@@ -251,9 +251,9 @@ class OwnedRelationCardinalityInferenceTest {
                 columnName = column.name,
                 fieldType = column.kotlinType,
                 nullable = column.nullable,
-                selection = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test"),
+                selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
                 definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
-                policyKey = column.managedPolicyKey!!,
+                policyKey = column.managed!!,
                 role = role,
                 creationInput = ManagedCreationInputPolicy.OMIT,
                 explicitValue = ManagedExplicitValuePolicy.FORBID,

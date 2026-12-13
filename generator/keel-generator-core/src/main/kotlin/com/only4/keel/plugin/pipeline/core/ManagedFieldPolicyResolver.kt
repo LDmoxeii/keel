@@ -98,8 +98,9 @@ internal object ManagedFieldPolicyResolver {
 
         validateCreationInput(definition)
         validateExplicitValueLifecycle(definition)
-        validateAuthority(definition, insert = true, owner = owned.owner)
-        validateAuthority(definition, insert = false, owner = owned.owner)
+        validateAuthority(definition, operation = "INSERT", owner = owned.owner)
+        validateAuthority(definition, operation = "UPDATE", owner = owned.owner)
+        validateAuthority(definition, operation = "DELETE", owner = owned.owner)
 
         if (definition.role == ManagedFieldRole.IDENTIFIER) {
             require(definition.key.startsWith("identifier.")) {
@@ -164,17 +165,22 @@ internal object ManagedFieldPolicyResolver {
 
     private fun validateAuthority(
         definition: ManagedFieldPolicyDefinition,
-        insert: Boolean,
+        operation: String,
         owner: ManagedPolicyDefinitionOwner,
     ) {
-        val operation = if (insert) "INSERT" else "UPDATE"
-        val authority = if (insert) definition.persistence.insert else definition.persistence.update
+        val authority = when (operation) {
+            "INSERT" -> definition.persistence.insert
+            "UPDATE" -> definition.persistence.update
+            "DELETE" -> definition.persistence.delete
+            else -> error("unsupported persistence operation $operation")
+        }
         val valid = when (authority) {
-            ManagedValueAuthority.CALLER -> insert && ManagedFieldLifecycle.ENTITY_ADMISSION in definition.lifecycles
-            ManagedValueAuthority.FRAMEWORK ->
-                insert && owner == ManagedPolicyDefinitionOwner.BuiltIn &&
+            ManagedValueAuthority.CALLER -> operation == "INSERT" &&
+                ManagedFieldLifecycle.ENTITY_ADMISSION in definition.lifecycles
+            ManagedValueAuthority.FRAMEWORK -> operation == "INSERT" &&
+                owner == ManagedPolicyDefinitionOwner.BuiltIn &&
                     ManagedFieldLifecycle.ENTITY_ADMISSION in definition.lifecycles
-            ManagedValueAuthority.MANAGED_HANDLER -> if (insert) {
+            ManagedValueAuthority.MANAGED_HANDLER -> if (operation == "INSERT") {
                 handlerKind(definition) != null
             } else {
                 ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT in definition.lifecycles
@@ -202,17 +208,25 @@ internal object ManagedFieldPolicyResolver {
         val fieldByColumn = entity.fields.associateBy { (it.columnName ?: it.name).lowercase(Locale.ROOT) }
         val columnDefaults = normalizeColumnDefaults(config)
         val fields = table.columns.mapNotNull { column ->
-            val selection = selectPolicy(config, table, column, columnDefaults) ?: return@mapNotNull null
+            val field = fieldByColumn[column.name.lowercase(Locale.ROOT)]
+            val selection = selectPolicy(
+                config = config,
+                table = table,
+                column = column,
+                columnDefaults = columnDefaults,
+                sourceFieldPath = field?.let { "${entity.name}.${it.name}.managed" }
+                    ?: "${entity.name}.${column.name}.managed",
+            ) ?: return@mapNotNull null
             val owned = definitions[selection.key] ?: throw IllegalArgumentException(
                 "unresolved managed field policy ${selection.key} for ${table.tableName}.${column.name} " +
                     "selected from ${describeSelection(selection.provenance)}",
             )
-            val field = requireNotNull(fieldByColumn[column.name.lowercase(Locale.ROOT)]) {
+            val resolvedField = requireNotNull(field) {
                 "missing canonical entity field identity for ${entity.packageName}.${entity.name}.${column.name}"
             }
-            val targetFieldType = resolvedTargetFieldType(config, field)
+            val targetFieldType = resolvedTargetFieldType(config, resolvedField)
             validateSchemaCompatibility(config, entity, table, column, targetFieldType, owned.definition)
-            resolveField(field.name, targetFieldType, field.nullable, column, selection.provenance, owned)
+            resolveField(resolvedField.name, targetFieldType, resolvedField.nullable, column, selection.provenance, owned)
         }
 
         val identifier = fields.filter { it.role == ManagedFieldRole.IDENTIFIER }
@@ -253,13 +267,12 @@ internal object ManagedFieldPolicyResolver {
         table: DbTableSnapshot,
         column: DbColumnSnapshot,
         columnDefaults: Map<String, Pair<String, String>>,
+        sourceFieldPath: String,
     ): PolicySelection? {
-        column.managedPolicyKey?.let { key ->
+        column.managed?.let { key ->
             return PolicySelection(
                 key = key,
-                provenance = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation(
-                    "${table.tableName}.${column.name}#comment:@Managed",
-                ),
+                provenance = ManagedPolicySelectionProvenance.ExplicitModelField(sourceFieldPath),
             )
         }
         columnDefaults[column.name.lowercase(Locale.ROOT)]?.let { (key, path) ->
@@ -456,7 +469,7 @@ internal object ManagedFieldPolicyResolver {
     }
 
     private fun describeSelection(provenance: ManagedPolicySelectionProvenance): String = when (provenance) {
-        is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation -> provenance.sourceLocation
+        is ManagedPolicySelectionProvenance.ExplicitModelField -> provenance.sourceLocation
         is ManagedPolicySelectionProvenance.ExactColumnDefault -> provenance.configurationPath
         is ManagedPolicySelectionProvenance.IdentifierDefault -> provenance.configurationPath
     }

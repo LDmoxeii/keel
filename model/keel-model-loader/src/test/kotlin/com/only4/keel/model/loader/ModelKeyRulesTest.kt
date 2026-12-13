@@ -125,6 +125,52 @@ class ModelKeyRulesTest {
     }
 
     @Test
+    fun standardPageRoundTripsWithoutDuplicatingExpandedFields() {
+        TestModels.write(
+            tempDir, "slice.model.yaml",
+            """
+            project: { name: demo }
+            contexts: { demo: {} }
+            operations:
+              Orders: { kind: query, context: demo, pageElement: string }
+            endpoints:
+              Orders: { transport: http, method: POST, path: /orders, context: demo, pageElement: string }
+            """,
+        )
+        val model = TestModels.loadDir(tempDir)
+        val yaml = model.canonicalYaml()
+        TestModels.write(tempDir, "slice.model.yaml", yaml)
+        val reloaded = TestModels.loadDir(tempDir)
+        assertEquals(yaml, reloaded.canonicalYaml())
+        assertEquals(true, reloaded.operations.getValue("Orders").paging)
+        assertEquals(listOf("pageNum", "pageSize"), reloaded.endpoints.getValue("Orders").input.keys.toList())
+        assertEquals(model.operations.getValue("Orders").output, reloaded.endpoints.getValue("Orders").output)
+    }
+
+    @Test
+    fun standardPageRejectsAmbiguousShapes() {
+        for (definition in listOf(
+            "kind: command",
+            "kind: query, paging: false",
+            "kind: query, input: { pageSize: { type: int } }",
+            "kind: query, output: { cursor: { type: string } }",
+        )) {
+            TestModels.write(
+                tempDir, "slice.model.yaml",
+                """
+                project: { name: demo }
+                contexts: { demo: {} }
+                operations:
+                  Orders: { context: demo, pageElement: string, $definition }
+                """,
+            )
+            TestModels.assertModelError(
+                ErrorCode.MODEL_SHAPE, "slice.model.yaml", "operations.Orders.pageElement",
+            ) { TestModels.loadDir(tempDir) }
+        }
+    }
+
+    @Test
     fun pagingIsRejectedOnCommand() {
         TestModels.write(
             tempDir, "slice.model.yaml",

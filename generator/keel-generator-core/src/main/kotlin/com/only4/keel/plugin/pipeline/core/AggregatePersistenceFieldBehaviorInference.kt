@@ -19,7 +19,8 @@ internal object AggregatePersistenceFieldBehaviorInference {
                 }
                 val version = (field.role == ManagedFieldRole.VERSION).takeIf { it }
                 val insertable = field.persistence.insert.isJpaWritable()
-                val updatable = field.persistence.update.isJpaWritable()
+                val updatable = field.persistence.update.isJpaWritable() ||
+                    field.persistence.delete.isJpaWritable()
                 AggregatePersistenceFieldControl(
                     entityName = entity.entityName,
                     entityPackageName = entity.entityPackageName,

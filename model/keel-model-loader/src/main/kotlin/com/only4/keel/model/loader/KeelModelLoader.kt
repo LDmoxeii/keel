@@ -369,14 +369,22 @@ object KeelModelLoader {
                     "期望 paging 仅用于 query；实际 kind=${kind.wire}",
                 )
             }
+            val input = buildValueFields(node.get("input"), "$path.input", file, typeKinds, aggregateNames)
+            val element = optionalText(node, "pageElement")
+            val output = if (element != null) {
+                standardPage(element, kind == OperationKind.QUERY, input, node, file, path, typeKinds)
+            } else {
+                buildValueFields(node.get("output"), "$path.output", file, typeKinds, aggregateNames)
+            }
             operations[name] = OperationSpec(
                 name = name,
                 kind = kind,
                 context = contextName,
                 description = optionalText(node, "description"),
-                paging = paging,
-                input = buildValueFields(node.get("input"), "$path.input", file, typeKinds, aggregateNames),
-                output = buildValueFields(node.get("output"), "$path.output", file, typeKinds, aggregateNames),
+                paging = paging || element != null,
+                input = input,
+                output = output,
+                pageElement = element,
             )
         }
 
@@ -479,6 +487,13 @@ object KeelModelLoader {
                     "期望 入口声明 context；实际 缺少",
                 )
             }
+            val input = buildValueFields(node.get("input"), "$path.input", file, typeKinds)
+            val element = optionalText(node, "pageElement")
+            val output = if (element != null) {
+                standardPage(element, transport == Transport.HTTP, input, node, file, path, typeKinds)
+            } else {
+                buildValueFields(node.get("output"), "$path.output", file, typeKinds)
+            }
             endpoints[name] = EndpointSpec(
                 name = name,
                 transport = transport,
@@ -488,8 +503,9 @@ object KeelModelLoader {
                 event = optionalText(node, "event"),
                 operationId = optionalText(node, "operationId"),
                 description = optionalText(node, "description"),
-                input = buildValueFields(node.get("input"), "$path.input", file, typeKinds),
-                output = buildValueFields(node.get("output"), "$path.output", file, typeKinds),
+                input = if (element == null) input else standardPageParameters + input,
+                output = output,
+                pageElement = element,
             )
         }
 
@@ -607,6 +623,31 @@ object KeelModelLoader {
             references = references,
             onDelete = onDelete,
             defaultValue = optionalText(node, "default"),
+        )
+    }
+
+    private fun standardPage(
+        element: String,
+        supported: Boolean,
+        input: Map<String, ValueFieldSpec>,
+        node: JsonNode,
+        file: String,
+        path: String,
+        typeKinds: Map<String, TypeKind>,
+    ): Map<String, ValueFieldSpec> {
+        if (!supported || node.has("output") || node.get("paging")?.asBoolean() == false ||
+            standardPageParameters.keys.any { it in input }
+        ) {
+            throw ModelException(
+                ErrorCode.MODEL_SHAPE, file, "$path.pageElement",
+                "pageElement 仅用于 query 或 HTTP 入口，不与 output、paging: false 或手写分页参数并用",
+            )
+        }
+        val items = FieldType.ListOf(FieldType.Named(element))
+        resolveValueType(items, "$path.pageElement", file, typeKinds)
+        return standardPageParameters + mapOf(
+            "totalCount" to ValueFieldSpec("totalCount", FieldType.Named("long"), required = true),
+            "items" to ValueFieldSpec("items", items, required = true),
         )
     }
 

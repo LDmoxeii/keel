@@ -1,0 +1,141 @@
+schema: comet.native.v4
+name: execution-context
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/keel-managed-field-lifecycle/execution-context
+  target_branch: feature/keel-managed-field-lifecycle
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A1
+    source: brief.md
+    text: 上下文可读、派生并只删除 Actor/替换租户或从空开始，其他值按所选行为保留。
+    result: passed
+    reason:
+      text: 审阅 MediatorExecutionContext 及
+        ExecutionContextTest/MediatorTest：可读取当前类型化快照、派生并删除 Actor
+        或替换租户且其他值保留，也可从空快照构建；对应测试通过。
+      truncated: false
+  - id: A2
+    source: brief.md
+    text: 嵌套和抛错恢复，显式句柄关闭还原，UoW 快照、现有传播和必需值校验不变。
+    result: passed
+    reason:
+      text: 嵌套作用域、异常与显式句柄关闭均验证恢复外层快照；完整 core 与 JPA 仓储测试重跑成功，现有上下文传播、UoW 快照和必需值校验未回归。
+      truncated: false
+builder_handoff:
+  candidate_id: fff616fa62c5b49b62c32d3859f8faf193d767ba
+  identity_provider: skill-coordinated
+  builder_execution_ref: /root/managed_execution_context
+  iteration: 1
+  summary:
+    text: 完成执行上下文托管入口：支持读取当前快照、从当前快照派生、从空快照构建、临时 scope 与显式可关闭句柄；补充 A1/A2
+      语义及恢复测试，保持现有传播、UoW 快照与必需值校验。未删除旧协议。
+    truncated: false
+  addressed_acceptance_ids:
+    - A1
+    - A2
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-13T01:05:58+08:00
+blockers: []
+verification:
+  candidate_id: fff616fa62c5b49b62c32d3859f8faf193d767ba
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a2680b-c3e6-7362-928e-6955f09047a8
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: :runtime:keel-runtime-core:test
+        truncated: false
+      result: passed
+      note:
+        text: Builder 报告
+          ExecutionContextTest、MediatorTest、DefaultApplicationSupervisorsTest、ManagedEntityAdmissionTest
+          通过；在 execution-context child worktree 执行。
+        truncated: false
+      acceptance_ids:
+        - A1
+        - A2
+    - name:
+        text: :runtime:keel-runtime-domain-repo-jpa:test
+        truncated: false
+      result: passed
+      note:
+        text: Builder 报告 JpaUnitOfWorkTest 通过；在 execution-context child worktree 执行。
+        truncated: false
+      acceptance_ids:
+        - A2
+    - name:
+        text: git diff --check
+        truncated: false
+      result: passed
+      note:
+        text: Builder 报告候选提交前通过，提交后 child worktree 干净。
+        truncated: false
+      acceptance_ids:
+        - A1
+        - A2
+    - name:
+        text: ./gradlew.bat :runtime:keel-runtime-core:test
+          :runtime:keel-runtime-domain-repo-jpa:test
+        truncated: false
+      result: passed
+      note:
+        text: Verifier 在候选提交 `fff616fa62c5b49b62c32d3859f8faf193d767ba` 的
+          execution-context child worktree 独立重跑，BUILD SUCCESSFUL in 17s；20
+          actionable tasks，2 executed、18 up-to-date。
+        truncated: false
+      acceptance_ids:
+        - A1
+        - A2
+      reason:
+        text: Verifier 独立确认 Builder 报告并覆盖 A1/A2 及 UoW/传播回归。
+        truncated: false
+  summary:
+    text: 独立对照原始请求、中文 brief 与正式目标规格后，A1/A2
+      实现范围和用户授权一致，没有发现遗漏或未授权缩减。Mediator.executionContext
+      提供快照读取、派生、空快照构建、显式安装和作用域 API；代码与测试覆盖 Actor
+      移除、租户替换、空上下文不继承、嵌套、异常、句柄关闭恢复。核心与 JPA 仓储模块重跑通过，现有传播、UoW 快照和必需值回归保持通过。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-13T01:05:58+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-13T01:05:58+08:00

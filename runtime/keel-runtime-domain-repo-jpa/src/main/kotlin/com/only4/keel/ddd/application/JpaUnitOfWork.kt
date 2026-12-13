@@ -497,11 +497,27 @@ open class JpaUnitOfWork(
         }
 
         val results = FlushResult()
-        pendingEntries.forEach { entry ->
-            context.trackedRoots.add(entry.entity)
-            when (entry.kind) {
-                UnitOfWorkEntryKind.CREATE -> applyCreate(entry.entity, results)
-                UnitOfWorkEntryKind.REMOVE -> applyRemove(entry.entity, results)
+        if (hasManagedRootDeleteFields(aggregateChanges)) {
+            pendingEntries.filter { it.kind == UnitOfWorkEntryKind.CREATE }.forEach { entry ->
+                context.trackedRoots.add(entry.entity)
+                applyCreate(entry.entity, results)
+            }
+            if (results.needsFlush || entityManager.unwrap(Session::class.java).isDirty) {
+                flushProvider(context)
+                results.refreshList.forEach { entityManager.refresh(it) }
+                results.refreshList.clear()
+            }
+            pendingEntries.filter { it.kind == UnitOfWorkEntryKind.REMOVE }.forEach { entry ->
+                context.trackedRoots.add(entry.entity)
+                applyRemove(entry.entity, results)
+            }
+        } else {
+            pendingEntries.forEach { entry ->
+                context.trackedRoots.add(entry.entity)
+                when (entry.kind) {
+                    UnitOfWorkEntryKind.CREATE -> applyCreate(entry.entity, results)
+                    UnitOfWorkEntryKind.REMOVE -> applyRemove(entry.entity, results)
+                }
             }
         }
 
@@ -509,6 +525,13 @@ open class JpaUnitOfWork(
         val providerDirty = entityManager.unwrap(Session::class.java).isDirty
         if (!results.needsFlush && !providerDirty) return false
 
+        flushProvider(context)
+        results.refreshList.forEach { entityManager.refresh(it) }
+        advanceRepositoryBaseline(context, results)
+        return true
+    }
+
+    private fun flushProvider(context: JpaUnitOfWorkContext) {
         context.phase = JpaUnitOfWorkPhase.PROVIDER_FLUSH
         checkLimit(
             context = context,
@@ -516,11 +539,18 @@ open class JpaUnitOfWork(
             limitName = "Provider flushes",
         )
         entityManager.flush()
-        results.refreshList.forEach { entityManager.refresh(it) }
-        advanceRepositoryBaseline(context, results)
         context.flushCount++
-        return true
     }
+
+    private fun hasManagedRootDeleteFields(aggregateChanges: List<JpaAggregateChange>): Boolean =
+        persistenceEnrichers.any { enricher ->
+            aggregateChanges.any { change ->
+                change.rootOperation == JpaAggregateRootOperation.DELETE &&
+                    managedFieldsFor(change, enricher.qualifiers).any { entityFields ->
+                        entityFields.operation == JpaManagedOperation.DELETE && entityFields.handles.isNotEmpty()
+                    }
+            }
+        }
 
     private fun enrichPersistenceCandidates(
         aggregateChanges: List<JpaAggregateChange>,
@@ -584,7 +614,15 @@ open class JpaUnitOfWork(
             val operation = when (entityChange.type) {
                 JpaEntityChangeType.CREATE -> JpaManagedOperation.CREATE
                 JpaEntityChangeType.UPDATE -> JpaManagedOperation.UPDATE
-                JpaEntityChangeType.DELETE -> return@mapNotNull null
+                JpaEntityChangeType.DELETE -> {
+                    if (
+                        change.rootOperation != JpaAggregateRootOperation.DELETE ||
+                        entityChange.entity !== change.root
+                    ) {
+                        return@mapNotNull null
+                    }
+                    JpaManagedOperation.DELETE
+                }
             }
             val entityType = persistentEntityClass(entityChange.entity).kotlin
             val allowedBindings = managedFieldRegistry
@@ -596,6 +634,8 @@ open class JpaUnitOfWork(
                             binding.persistence.insert == ManagedValueAuthority.MANAGED_HANDLER
                         JpaManagedOperation.UPDATE ->
                             binding.persistence.update == ManagedValueAuthority.MANAGED_HANDLER
+                        JpaManagedOperation.DELETE ->
+                            binding.persistence.delete == ManagedValueAuthority.MANAGED_HANDLER
                     }
                 }
             if (allowedBindings.isEmpty()) return@mapNotNull null

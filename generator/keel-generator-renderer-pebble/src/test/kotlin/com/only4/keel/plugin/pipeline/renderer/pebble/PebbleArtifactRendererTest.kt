@@ -1535,6 +1535,34 @@ class PebbleArtifactRendererTest {
     }
 
     @Test
+    fun `empty internal operations use singleton requests and only command drops response`() {
+        for ((family, contract) in mapOf("command" to "Command<Unit>", "capability" to "CapabilityCall<Response>")) {
+            val content = renderTemplate(
+                templateId = "design/$family.kt.peb",
+                outputPath = "demo/Operation.kt",
+                context = mapOf(
+                    "packageName" to "demo",
+                    "typeName" to "Operation",
+                    "imports" to emptyList<String>(),
+                    "fields" to emptyList<Any>(),
+                    "nestedTypes" to emptyList<Any>(),
+                    "resultFields" to emptyList<Any>(),
+                    "resultNestedTypes" to emptyList<Any>(),
+                ),
+            )
+            assertReadableKotlin(content)
+            assertTrue(content.contains("data object Request : $contract"))
+            if (family == "command") {
+                assertTrue(content.contains("CommandHandler<Request, Unit>"))
+                assertTrue(content.contains("handle(command: Request): Unit"))
+                assertFalse(content.contains("Response"))
+            } else {
+                assertTrue(content.contains("data object Response"))
+            }
+        }
+    }
+
+    @Test
     fun `design command template renders strong id request field imports`() {
         val content = renderTemplate(
             templateId = "design/command.kt.peb",
@@ -1619,6 +1647,7 @@ class PebbleArtifactRendererTest {
             "valueAdapterQualifierKotlinStringLiteral" to null,
             "insertAuthority" to "FRAMEWORK",
             "updateAuthority" to "NONE",
+            "deleteAuthority" to "NONE",
         )
         fun render(vararg supports: Map<String, Any?>?) = renderTemplate(
             templateId = "aggregate/managed_field_catalog.kt.peb",
@@ -4271,7 +4300,7 @@ class PebbleArtifactRendererTest {
         val content = rendered.single().content
         assertTrue(content.contains("object FindOrderQry"))
         assertTrue(content.contains("import com.only4.keel.ddd.core.application.query.Query"))
-        assertTrue(content.contains("class Request : Query<Response>"))
+        assertTrue(content.contains("data object Request : Query<Response>"))
         assertTrue(content.contains("data object Response"))
     }
 

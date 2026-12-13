@@ -345,6 +345,22 @@ open class StrongContent protected constructor() {
     open lateinit var title: String
         protected set
 
+    @Column(name = "`created_by_id`")
+    open var createdById: Long? = null
+        protected set
+
+    @Column(name = "`created_by_name`")
+    open var createdByName: String? = null
+        protected set
+
+    @Column(name = "`updated_by_id`")
+    open var updatedById: Long? = null
+        protected set
+
+    @Column(name = "`updated_by_name`")
+    open var updatedByName: String? = null
+        protected set
+
     @Embedded
     @AttributeOverride(name = "value", column = Column(name = "`author_id`", nullable = false, updatable = true, length = 36))
     open lateinit var authorId: StrongAuthorId

@@ -155,6 +155,7 @@
         "paging": { "type": "boolean" },
         "description": { "type": "string" },
         "input": { "$ref": "#/definitions/valueFields" },
+        "pageElement": { "$ref": "#/definitions/logicalName" },
         "output": { "$ref": "#/definitions/valueFields" }
       }
     },
@@ -197,6 +198,7 @@
         "operationId": { "$ref": "#/definitions/contractId" },
         "description": { "type": "string" },
         "input": { "$ref": "#/definitions/valueFields" },
+        "pageElement": { "$ref": "#/definitions/logicalName" },
         "output": { "$ref": "#/definitions/valueFields" }
       }
     },

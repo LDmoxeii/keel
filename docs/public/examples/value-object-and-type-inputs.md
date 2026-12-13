@@ -14,7 +14,7 @@
 
 Value Object 输出位于 domain module 的 checked-in source。`MediaProcessingResultSnapshot.kt` 是纯 data class；JSON persistence 由独立的 build-owned `MediaProcessingResultSnapshotJsonAttributeConverter` 承担，不把 Jackson/JPA 放回 value type，也不承载业务发布决策。
 
-持久化锚点在 schema 中：`media_processing_task.result_snapshot` 带有 `@Type=MediaProcessingResultSnapshot;` 类型标记。媒体处理成功后，`MarkMediaProcessingSucceededCmd` 写入结果快照，`MediaProcessingResultSnapshotTest` 检查 type output 与转换行为。
+持久化锚点由结构化 model 中的字段类型声明，例如 `MediaProcessingTask.resultSnapshot` 使用 `type: MediaProcessingResultSnapshot`。Keel 根据该字段声明生成持久化映射和 DDL；DDL 不反向定义模型类型。媒体处理成功后，`MarkMediaProcessingSucceededCmd` 写入结果快照，`MediaProcessingResultSnapshotTest` 检查 type output 与转换行为。
 
 ## ReleasePolicy
 
@@ -39,7 +39,7 @@ Value Object 输出位于 domain module 的 checked-in source。`MediaProcessing
 这三个类型可以沿着同一条证据链阅读：
 
 1. `design/value-objects.json` 和 `design/enums.json` 给出 type input manifest。
-2. `cap4k-reference-content-studio-start/src/main/resources/db/schema/content-studio-schema.sql` 给出字段类型标记和 persistence surface。
+2. model slice 声明 aggregate、字段类型和 persistence surface；`type: MediaProcessingResultSnapshot` 将字段连接到 JSON-backed Value Object。
 3. 运行 README generation 命令后，本地 `build/keel/plan.json` 记录 value object、enum 和相关 Kotlin 输出的 generator plan。
 4. `MediaProcessingResultSnapshot.kt`、`ReleasePolicy`、`MediaProcessingResultStatus` 展示实际生成结果。
 5. `MediaProcessingResultSnapshotTest`、`ContentStudioDesignContractTest` 和 `PublishContentCommandContractTest` 提供静态合同和行为证据。

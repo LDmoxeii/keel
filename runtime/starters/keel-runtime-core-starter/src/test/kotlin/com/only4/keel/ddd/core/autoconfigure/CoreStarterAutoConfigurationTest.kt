@@ -60,6 +60,8 @@ class CoreStarterAutoConfigurationTest {
         .withBean(TestUnitOfWork::class.java)
         .withBean(TestQueryExecution::class.java)
         .withBean(TestQueryHandler::class.java)
+        .withBean(FirstHandler::class.java)
+        .withBean(SecondHandler::class.java)
         .withBean(TestCapabilityHandler::class.java)
         .withBean(TestEndpointHandler::class.java)
         .withBean(TestEventListener::class.java)
@@ -81,6 +83,8 @@ class CoreStarterAutoConfigurationTest {
             )
             assertEquals("command:ok", Mediator.commands.send(TestCommand("ok")))
             assertEquals("query:ok", Mediator.queries.ask(TestQuery("ok")))
+            assertEquals("first", Mediator.queries.ask(First.Request))
+            assertEquals("second", Mediator.queries.ask(Second.Request))
             assertEquals("query:async", Mediator.queries.askAsync(TestQuery("async")).toCompletableFuture().get())
             assertEquals("capability:ok", Mediator.capabilities.call(TestCapability("ok")))
             assertEquals(
@@ -316,6 +320,17 @@ class CoreStarterAutoConfigurationTest {
 
     class TestCommandHandler : CommandHandler<TestCommand, String> {
         override fun handle(command: TestCommand): String = "command:${command.value}"
+    }
+
+    object First { data object Request : Query<String> }
+    object Second { data object Request : Query<String> }
+
+    class FirstHandler : QueryHandler<First.Request, String> {
+        override fun handle(query: First.Request) = "first"
+    }
+
+    class SecondHandler : QueryHandler<Second.Request, String> {
+        override fun handle(query: Second.Request) = "second"
     }
 
     data class TestQuery(val value: String) : Query<String>
