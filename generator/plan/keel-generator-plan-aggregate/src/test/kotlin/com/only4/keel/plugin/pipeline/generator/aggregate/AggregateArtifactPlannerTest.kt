@@ -300,8 +300,11 @@ class AggregateArtifactPlannerTest {
             )
         )
 
+        val shared = plan.single { it.templateId == "aggregate/entity.kt.peb" }
+        assertEquals(ArtifactOutputKind.CHECKED_IN_SOURCE, shared.outputKind)
+        assertEquals("SHARED", shared.ownership.name)
+        assertTrue(shared.outputPath.contains("/src/main/kotlin/"))
         val generatedItems = listOf(
-            plan.single { it.templateId == "aggregate/entity.kt.peb" },
             plan.single { it.templateId == "aggregate/schema.kt.peb" },
             plan.single { it.templateId == "aggregate/repository.kt.peb" },
             plan.single { it.templateId == "aggregate/enum.kt.peb" && it.context["typeName"] == "VideoPostVisibility" },
@@ -1219,7 +1222,7 @@ class AggregateArtifactPlannerTest {
 
         assertFalse(plan.any { it.templateId == "aggregate/schema_base.kt.peb" })
         assertEquals(
-            "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/model/user_message/UserMessage.kt",
+            "demo-domain/src/main/kotlin/com/acme/demo/domain/model/user_message/UserMessage.kt",
             entityItem.outputPath,
         )
         assertEquals(
@@ -3236,7 +3239,7 @@ class AggregateArtifactPlannerTest {
             planItems.first { it.templateId == "aggregate/schema.kt.peb" }.context.containsKey("repositorySupportQuerydsl"),
         )
         assertEquals(
-            "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPost.kt",
+            "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPost.kt",
             planItems.first { it.templateId == "aggregate/entity.kt.peb" }.outputPath,
         )
         val entityContext = planItems.first { it.templateId == "aggregate/entity.kt.peb" }.context
@@ -3328,7 +3331,7 @@ class AggregateArtifactPlannerTest {
         val planItems = planAggregate(aggregateConfig(), model)
 
         assertTrue(planItems.any {
-            it.outputPath == "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/aggregates/video/VideoFile.kt"
+            it.outputPath == "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video/VideoFile.kt"
         })
         assertTrue(planItems.any {
             it.outputPath == "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/_share/meta/video/SVideoFile.kt"

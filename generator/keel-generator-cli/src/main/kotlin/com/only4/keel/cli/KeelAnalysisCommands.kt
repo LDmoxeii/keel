@@ -113,7 +113,17 @@ fun verifyProject(
             drift += VerificationDrift(extra, 1, "extra-element", "not declared by the model", "unmanaged file")
         }
     if (drift.isEmpty()) {
-        drift += compareVerificationIr(projectDir, expected.filterKeys { it.endsWith(".kt") }, verbose, err)
+        val entities = plan.planItems.filter { it.templateId == "aggregate/entity.kt.peb" }
+            .mapTo(mutableSetOf()) { it.outputPath }
+        // Never let a project template serve as evidence of its own mappings.
+        val official = if (entities.isEmpty() || loaded.config.templates.overrideDirs.isEmpty()) expected else {
+            val defaults = loaded.config.copy(templates = loaded.config.templates.copy(overrideDirs = emptyList()))
+            KeelRenderer(projectDir).plan(defaults, plugins).renderedArtifacts.associateBy { it.outputPath }
+        }
+        val baseline = expected.filterKeys { it.endsWith(".kt") }.mapValues { (path, artifact) ->
+            if (path in entities) official.getValue(path) else artifact
+        }
+        drift += compareVerificationIr(projectDir, baseline, verbose, err, entities)
     }
     return VerificationReport(drift.distinct().sortedWith(
         compareBy(VerificationDrift::path, VerificationDrift::line, VerificationDrift::kind, VerificationDrift::expected),

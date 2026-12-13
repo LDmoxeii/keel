@@ -243,7 +243,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             val fields = table.columns
                 .filterNot { it.parentRef }
                 .map { column ->
-                    val fieldName = lowerCamelIdentifier(column.name)
+                    val fieldName = column.fieldName ?: lowerCamelIdentifier(column.name)
                     val resolvedType = resolveReferenceType(
                         tableName = table.tableName,
                         column = column,

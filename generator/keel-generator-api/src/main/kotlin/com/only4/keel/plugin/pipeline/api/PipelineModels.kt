@@ -49,6 +49,8 @@ data class DbColumnSnapshot(
     val allocation: String? = null,
     val jdbcType: Int? = null,
     val columnSize: Int? = null,
+    /** Stable model identity, independent of the physical column name. */
+    val fieldName: String? = null,
 )
 
 /**

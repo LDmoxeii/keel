@@ -299,15 +299,15 @@ class KeelRegenerationTest {
     }
 
     @Test
-    fun `generated source is overwritten and absent from lock`() {
+    fun `shared entity follows model and keeps local edits outside generated roots`() {
         val projectDir = copyFixture()
         initGit(projectDir)
         assertEquals(0, update(projectDir).exit)
         assertFalse(Files.walk(projectDir.resolve("adapter")).use { files ->
             files.anyMatch { it.fileName.toString().endsWith("HttpBinding.kt") }
         })
-        val entity = projectDir.resolve("domain/build/generated/keel/main/kotlin/com/example/regen/domain/aggregates/order/Order.kt")
-        Files.writeString(entity, "// tampered\n")
+        val entity = projectDir.resolve("domain/src/main/kotlin/com/example/regen/domain/aggregates/order/Order.kt")
+        Files.writeString(entity, Files.readString(entity) + "// local\n")
 
         val orderModel = projectDir.resolve("model/order.model.yaml")
         Files.writeString(
@@ -323,6 +323,7 @@ class KeelRegenerationTest {
         val result = update(projectDir)
         assertEquals(0, result.exit, result.err)
         assertTrue(Files.readString(entity).contains("var note: String?"))
+        assertTrue(Files.readString(entity).contains("// local"))
         assertFalse(KeelLockCodec.read(projectDir.resolve("keel.lock"))!!.outputs.any { it.path.contains("build/generated") })
     }
 
@@ -1226,6 +1227,130 @@ class KeelRegenerationTest {
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))
         git(project, "add", "keel.lock")
         git(project, "commit", "-m", "historical lock")
+    }
+
+    @Test
+    fun sharedEntityTemplateModelAndCleanReplay() {
+        val dir = copyFixture()
+        enableOverrideDir(dir)
+        val template = dir.resolve("codegen/templates/aggregate/entity.kt.peb")
+        Files.createDirectories(template.parent)
+        val source = requireNotNull(javaClass.getResource("/presets/ddd-default/aggregate/entity.kt.peb")).readText()
+            .replace("\r\n", "\n")
+        fun company(version: String) {
+            Files.writeString(template, source.replace(") {\n{% for field in scalarFields", ") : Base$version() {\n{% for field in scalarFields")
+                .replace("class {{ typeName }}", "@Company(\"$version\")\nclass {{ typeName }}"))
+        }
+        company("A")
+        Files.writeString(dir.resolve(".gitattributes"), "* text eol=lf\n")
+        Files.writeString(dir.resolve(".gitignore"), "build/\n.gradle/\n")
+        Files.walk(dir).use { files ->
+            files.filter { it.toString().endsWith(".yaml") }.forEach {
+                Files.writeString(it, Files.readString(it).replace("\r\n", "\n"))
+            }
+        }
+        initGit(dir)
+        fun regenerate() {
+            val result = update(dir)
+            assertEquals(0, result.exit, result.err)
+        }
+        regenerate()
+        val path = "domain/src/main/kotlin/com/example/regen/domain/aggregates/order/Order.kt"
+        val order = dir.resolve(path)
+        val local = Files.readString(order).replace("BaseA()", "BaseA(), Local")
+            .replace("@Company", "@Manual\n@Company")
+            .replace("@Column(name = \"code\"", "@field:[A B]\n    @field:Check(\n        \"keep\"\n    )\n    @Column(name = \"code\"")
+            .replace("import jakarta.persistence.Column", "import company.Check\nimport jakarta.persistence.Column")
+            .trimEnd().removeSuffix("}") + "    val tech = 42\n    fun act() = code\n}\n"
+        assertTrue(local.contains("BaseA(), Local") && local.contains("@field:Check"), local)
+        Files.writeString(order, local.replace("\n", "\r\n"))
+        git(dir, "add", "-A")
+        git(dir, "commit", "-m", "shared baseline")
+        val replay = tempDir.resolve("other")
+        git(dir, "clone", ".", replay.toString())
+        company("B")
+        regenerate()
+        val model = dir.resolve("model/order.model.yaml")
+        Files.writeString(model, Files.readString(model).replace("      code: { type: string, max: 64",
+            "      prefix: { type: string }\n      code: { type: string, column: business_code, max: 64"))
+        regenerate()
+        company("C")
+        Files.writeString(model, Files.readString(model).replace("business_code", "public_code"))
+        regenerate()
+        val text = Files.readString(order)
+        assertFalse(text.replace("\r\n", "").contains('\n'))
+        val lf = text.replace("\r\n", "\n")
+        for (fragment in listOf("BaseC(), Local", "@field:[A B]", "@Manual", "@Company(\"C\")", "val tech", "fun act()",
+                "import company.Check", "@field:Check(\n        \"keep\"\n    )")) {
+            assertEquals(2, lf.split(fragment).size, lf)
+        }
+        assertTrue(lf.indexOf("var prefix") < lf.indexOf("@field:Check") &&
+            lf.indexOf("@field:Check") < lf.indexOf("name = \"public_code\"") &&
+            lf.indexOf("name = \"public_code\"") < lf.indexOf("var code"), lf)
+        for (input in listOf(template, model)) Files.writeString(replay.resolve(dir.relativize(input)), Files.readString(input))
+        val result = update(replay)
+        assertEquals(0, result.exit, result.err)
+        assertEquals(lf, Files.readString(replay.resolve(path)).replace("\r\n", "\n"))
+        val lock = Files.readString(dir.resolve("keel.lock"))
+        Files.writeString(model, Files.readString(model).replace("      code: { type: string, column: public_code", "      other: { type: string, column: public_code")
+            .replace("columns: [code]", "columns: [other]"))
+        assertEquals(3, update(dir).exit)
+        assertTrue(Files.readString(order).contains("Order.code"))
+        assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
+        assertTrue(accept(dir).exit != 0)
+        Files.writeString(order, Files.readString(order).replace("\r\n", "\n").substringAfter("=======\n").substringBefore(">>>>>>>"))
+        val accepted = accept(dir)
+        assertEquals(0, accepted.exit, accepted.err)
+    }
+
+    @Test
+    fun sharedEntityMigratesFromGeneratedV2WithGradleAndCli() {
+        val dir = templateProject()
+        for (module in listOf("domain", "adapter", "application", "contract")) Files.createDirectories(dir.resolve(module))
+        Files.writeString(dir.resolve("settings.gradle.kts"), """include("domain", "adapter", "application", "contract")""")
+        initGit(dir)
+        fun gradle(task: String) = FunctionalFixtureSupport.runner(
+            dir, task, "--offline", "--max-workers=2", "--no-configuration-cache",
+        ).apply {
+            withPluginClasspath(listOf(java.io.File(System.getProperty("keel.plugin.jar"))) + pluginClasspath.filter { it.isFile })
+        }
+        gradle("keelUpdate").build()
+        val lock = dir.resolve("keel.lock")
+        val path = "domain/src/main/kotlin/com/example/regen/domain/aggregates/order/Order.kt"
+        val order = dir.resolve(path)
+        val stale = dir.resolve(path.replace("src/main", "build/generated/keel/main"))
+        Files.createDirectories(stale.parent)
+        Files.move(order, stale)
+        val snapshot = tempDir.resolve("historical")
+        KeelRenderer(dir).render(KeelConfigLoader.load(dir).config, emptyList(), snapshot)
+        Files.delete(snapshot.resolve(path))
+        val store = tempDir.resolve("store")
+        installStoredGenerator(store, "0.0.1", snapshot)
+        useGeneratorHome(dir, store)
+        val current = KeelLockCodec.read(lock)!!
+        KeelLockCodec.write(lock, current.copy(outputs = current.outputs.filterNot { it.path == path }))
+        commitStoredBaseline(dir)
+        val before = Files.readString(lock)
+        Files.writeString(order, "// not managed")
+        val occupied = update(dir)
+        assertTrue(occupied.err.contains("UNMANAGED_PATH_OCCUPIED"), occupied.err)
+        assertEquals("// not managed", Files.readString(order))
+        Files.delete(order)
+        val preview = update(dir, "--dry-run")
+        assertEquals(0, preview.exit, preview.err)
+        assertFalse(Files.exists(order))
+        assertEquals(before, Files.readString(lock))
+        gradle("keelUpdate").build()
+        assertEquals(Files.readString(stale), Files.readString(order))
+        assertTrue(path in KeelLockCodec.read(lock)!!.outputsByPath)
+        gradle("keelGenerateSources").build()
+        assertFalse(Files.exists(stale))
+        assertTrue(Files.exists(order))
+        Files.delete(order)
+        val result = update(dir)
+        assertEquals(0, result.exit, result.err)
+        assertFalse(Files.exists(order))
+        assertTrue(path in KeelLockCodec.read(lock)!!.suppressed)
     }
 
     private fun enableOverrideDir(projectDir: Path) {

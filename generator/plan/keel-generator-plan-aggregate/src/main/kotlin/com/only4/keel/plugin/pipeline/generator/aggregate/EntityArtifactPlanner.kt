@@ -135,7 +135,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                 (field["typeImports"] as? List<*>)?.filterIsInstance<String>().orEmpty()
             }
             val scalarImports = relationPlan.imports + scalarTypeImports
-            generatedKotlinArtifact(
+            checkedInKotlinArtifact(
                 config = config,
                 artifactLayout = artifactLayout,
                 moduleRole = "domain",
