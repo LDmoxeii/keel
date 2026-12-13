@@ -4,6 +4,12 @@ Testing by layer 的目标是让测试责任和 Clean Architecture 边界一致�
 
 测试不是只证明文件存在。一个 Command、Aggregate、Subscriber 或 Endpoint published contract 可以由 generation 提供，但业务状态如何推进、何时拒绝、如何 no-op、如何恢复、如何转换外部协议，仍需要用测试或审查证据覆盖。Controller、Endpoint Provider Handler 与 transport binding 不由 framework generator 代写这些决策。
 
+## Spring 测试上下文隔离
+
+同一 JVM 的静态 `Mediator` 只能绑定一个活跃的 IoC provider。默认 `@SpringBootTest` 与独立的 `@SpringBootTest(webEnvironment = RANDOM_PORT)` Web/JPA 测试可能因 Spring 缓存而同时保留不同的 `ApplicationContext`，即使测试顺序执行，第二次绑定也会失败。
+
+配置相同时优先复用上下文。确需不同上下文时，确保前一个已关闭，或仅在 `start` 模块受影响的 Gradle `Test` 任务内设置 `forkEvery = 1`，按测试类隔离 JVM。无需让所有模块或普通单元测试都分进程。
+
 ## Domain Layer Tests
 
 Domain layer tests 应直接覆盖业务不变量和状态变化。重点是 Aggregate behavior、Factory 创建规则、Value Object 语义、Domain Service 决策和 Domain Event 触发条件。它们应尽量脱离 HTTP、Spring Boot、capability-handler 和 persistence implementation。

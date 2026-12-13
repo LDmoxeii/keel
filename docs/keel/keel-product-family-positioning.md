@@ -166,9 +166,7 @@ aggregates:
   WebsiteCustomer:
     table: website_customer
     fields:
-      id:        { type: uuid, managed: identifier.uuid7 }
-      tenantId:  { type: long, managed: scope.tenant }
-      rootOrgId: { type: long, managed: initialization.request-context, required: true }
+      id: { type: uuid }
       companyName: { type: string, max: 255, required: true }
 
 operations:
@@ -210,13 +208,13 @@ endpoints:
 
 endpoint 不声明"调用哪个操作"：一个入口可能先做几次查询收集信息、再发一个命令，调谁是 handler 体里的事（D-026）。模型存的是对外契约（路径、方法、契约标识、线格式），不是调用图。
 
-模型表达的只有**领域事实**：字段与约束、托管策略、ID 策略、租户/组织范围、命令/查询/能力、领域事件与集成事件、读模型、endpoint 与对外契约标识、上下文划分。少一个，投影就会缺一块。
+模型表达的只有**领域事实**：字段与约束、主键分配责任、命令/查询/能力、领域事件与集成事件、读模型、endpoint 与对外契约标识、上下文划分。少一个，投影就会缺一块。
 
 事件是唯一与聚合真绑定的东西：`aggregate` 必填且唯一，因为事件由聚合抛出。命令、查询、能力都不声明依赖哪些聚合——那是 handler 体的事实。
 
 事件有方向。**发出去的**才是 `events`（`kind: integration`，必须带 `eventName`）；**外部发进来的**是入口，写在 `endpoints` 里用 `transport: event`——它不由我们的聚合抛出，逼它挂聚合只会造出假事实。
 
-`managed` 只写策略键，不写填充时机；键是否存在由生成阶段查"内置 + 插件贡献"的策略目录，模型层只校验键格式——策略集合本身是可扩展的。
+公司模板引入原生审计、版本和租户映射；项目负责值来源、授权和隔离。模型只在主键上用 `allocation` 指定分配责任。
 
 三种东西刻意不进模型：
 
@@ -345,7 +343,7 @@ project/
 
 | 缺口 | 症结 | 方向 |
 |---|---|---|
-| 托管字段退化为可空 | 加载兑现点缺失 | 创建与加载都物化，和应用侧 ID 同阶段 |
+| 技术列混入业务输入 | 把公司约定误作业务字段 | 在项目模板和原生映射中实现 |
 | 上下文双源 | 运行时有两套上下文 | `ExecutionContext` 唯一，only-engine 做适配 |
 | 契约未建模 | 契约是 endpoint 投影，模型里没有独立表达 | 由生成器投影产出，不新增模型键 |
 | 依赖基线未固定 | 新建工程靠人记得加依赖 | `keel new` 的 archetype 提供完整基线；模型与 `keel.yaml` 都不记录（D-050） |
@@ -475,7 +473,7 @@ Supervisor（一个 change + `children.yaml`）的能力是 child 逐个 verify�
 | D-029 | 不建通用 `.codegen/` 目录；状态以工具命名落在单个 `keel.lock` | 已确认 |
 | D-030 | 更新前置条件：允许未提交输入；非首次接纳必须能验证唯一纯 Base，不能验证时不写盘 | 已确认 |
 | D-031 | `keel check` 做漂移检测供 CI；冲突标记由 `keel accept` + pre-commit 双道拦截 | 已确认 |
-| D-032 | 产物分 `owned` / `shared` 两类，默认 `shared`，`owned` 需显式声明 | 已确认 |
+| D-032 | 入库源码按计划区分 `SHARED`、`ANNOTATED` 和 `OWNED` | 已确认 |
 | D-033 | 合并引擎用 `git merge-file --diff3`，不用 `git apply -3` | 已确认 |
 | D-034 | lock 只在零冲突时推进；解决冲突后由 `keel accept` 显式确认 | 已确认 |
 | D-035 | 生成器必须提供独立 CLI，任意历史版本可渲染；构建插件只是壳 | 已确认（C3 已实现入口形态） |

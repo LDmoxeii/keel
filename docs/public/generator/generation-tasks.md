@@ -95,9 +95,10 @@ keelAnalysisPlan -> keelAnalysisGenerate
 三方合并优先使用 `build/keel/regeneration/pending/` 中校验通过的纯生成快照。快照不可用时，只有工作区输入指纹与锁相符才能自重放；否则使用当前 HEAD 中的锁和匹配输入重放，需提供精确的生成器和插件。无法验证时报 `BASELINE_UNAVAILABLE`，恢复匹配的锁和输入后重试。只有工作区和 HEAD 都没有锁时才首次接纳，保留已有文件。按所有权处理：
 
 - `SHARED`：Base、磁盘现状、当前渲染结果三方合并；手写逻辑保留，真实冲突以 `<<<<<<<` 标记写回文件。
+- `ANNOTATED`：Endpoint、Query、Capability 的消息声明只允许添加注解和安全导入，不能修改载荷或操作身份。
 - `OWNED`：生成器可更新，未预期的手改报 `OWNED_FILE_DRIFT`，不覆盖、不合并。
 
-对 `SHARED` 的 Kotlin 源码，若手写和生成两侧都只新增普通显式导入，且没有不同包的同名导入，Keel 会把可识别的导入块合并、去重并稳定排序。删除或替换导入、别名、星号及无法无损处理的注释仍走文本三方合并。正文冲突不会被导入合并掩盖，工作区的 CRLF 换行会保留。
+对 `SHARED` Kotlin 源码及允许增强的 `ANNOTATED` 消息，若手写和生成两侧都只新增普通显式导入，且没有不同包的同名导入，Keel 会把可识别的导入块合并、去重并稳定排序。删除或替换导入、别名、星号及无法无损处理的注释仍走文本三方合并。正文冲突不会被导入合并掩盖，工作区的 CRLF 换行会保留。
 
 模型扩展的规范化内容参与 `model.digest`。文件位置只用于诊断，等价拆分、改名或调换切片不改变身份。仅声明模型贡献时，v2 的 `extensions` 才写入可选 `modelAddons`，按 `extension`、`contribution` 排序且不重复。有效扩展身份为原 `extensions.digest` 与这些 ID 对按长度分帧后的 SHA-256；未声明时直接使用原摘要。CLI、Gradle 和 evidence 使用同一个 `generation.fingerprint`，其余四项仍是生成器坐标、版本、配置摘要、模型摘要。只读规划会报告未安装的贡献；若当前声明或锁中记录的模型贡献未加载，update 和 accept 会拒绝写入。移除制品时，先保持贡献已安装，删除相应声明并执行 update；手改过的源码仍按受管删除规则保留。
 
@@ -105,7 +106,7 @@ keelAnalysisPlan -> keelAnalysisGenerate
 
 ## keelAccept
 
-`keelAccept` 是冲突解决后的显式确认。它重新渲染当前模型，确认产物中不再有冲突标记且 `OWNED` 文件与 lock 一致，然后把 `keel.lock` 推进到已渲染的生成指纹与最终源码哈希。存在未解决冲突，或输入指纹既不匹配有效快照也不匹配可重放的 HEAD 时拒绝推进。输入已变时先执行 update。
+`keelAccept` 是冲突解决后的显式确认。它重新渲染当前模型，确认产物中不再有冲突标记、`ANNOTATED` 增强未改变契约结构且 `OWNED` 文件与 lock 一致，然后把 `keel.lock` 推进到已渲染的生成指纹与最终源码哈希。存在未解决冲突，或输入指纹既不匹配有效快照也不匹配可重放的 HEAD 时拒绝推进。输入已变时先执行 update。
 
 ## Checked-In Source Vs Generated Outputs
 
@@ -136,7 +137,7 @@ keelAnalysisPlan -> keelAnalysisGenerate
 
 ## Analysis Task Boundary
 
-`keelAnalysisPlan` 和 `keelAnalysisGenerate` 不属于 ordinary source generation。它们使用 `sources.ir-analysis.options.inputDirs`、source id `ir-analysis`，并 route 到 generator id `flow`。
+`keelAnalysisPlan` 和 `keelAnalysisGenerate` 不属于 ordinary source generation。它们使用 `analysis.inputDirs`、source id `ir-analysis`，并 route 到 generator id `flow`。
 
 analysis tasks 读取 compiler analysis output root：
 
@@ -154,7 +155,7 @@ analysis evidence 详见 [Analysis Evidence](analysis-evidence.md) 和 [Analysis
 
 - 先读 plan，再 materialize output。
 - 先区分 checked-in skeleton、build-owned generated source 与 generated resource，再决定在哪里写业务逻辑或装配 metadata。
-- 确认首次落地固定 `SKIP`，并对再生成的 `SHARED` 合并结果与 build-owned output 的 `conflictPolicy` 分别审查。
+- 确认首次落地固定 `SKIP`，并对再生成的 `SHARED` 合并结果、`ANNOTATED` 的受限增强与 build-owned output 的 `conflictPolicy` 分别审查。
 - 先理解 analysis tasks 的观察边界，再把 flow evidence 用于 verification。
 
 public docs 把任务名解释成 authoring loop 中的证据和 ownership 节点，而不是把它们当作线性命令清单。

@@ -53,9 +53,9 @@ DB/schema 是 persistence surface 输入。它可以表达：
 - 哪些 table 对应 Aggregate Root 或 Entity。
 - primary key、foreign key、unique constraint 和 column type。
 - 物理字段如何映射到 model field，以及主键和约束如何约束该映射。
-- model field 的 `type`、`references` 和 `managed`：例如引用目标、Strong ID/Value Object 类型，以及由策略管理的字段。
+- model field 的 `type`、`references` 和主键专属的 `allocation`：声明业务类型、引用目标与身份分配。
 
-引用关系和托管策略写在 model field 上；数据库注释只作为描述文本，不是机器输入。普通 `description` 即使含有旧标记样式的文字，也不会改变字段语义。schema 能帮助 generator 生成 aggregate family、repository、factory、Strong ID、mapping 和 persistence adapter 相关结构。它不能替代 Aggregate 行为，也不能把外键关系变成跨聚合直接修改权限。
+引用关系和主键分配写在 model field 上；数据库注释只作为描述文本，不是机器输入。普通 `description` 即使含有旧标记样式的文字，也不会改变字段语义。schema 能帮助 generator 生成 aggregate family、repository、factory、Strong ID、mapping 和 persistence adapter 相关结构。它不能替代 Aggregate 行为，也不能把外键关系变成跨聚合直接修改权限。
 
 物理 schema 的列、键、外键和约束边界见 [DB Schema](../reference/db-schema.md)。
 
@@ -80,13 +80,13 @@ DB/schema 是 persistence surface 输入。它可以表达：
 
 `types.enumManifests` 用来声明 Business Enum。除既有 `value` / `name` / `desc` shape 外，可通过有序 `fields` 显式声明类型化 constructor properties；每个 item 必须提供所有声明属性，nullable 属性也要显式写 `null`，且 schema 不提供默认值。首版支持 `String`、`Boolean`、`Byte`、`Short`、`Int`、`Long`、`Float`、`Double`、`BigInteger`、`BigDecimal` 和 canonical enum constant reference，不支持集合、Value Object 或 raw Kotlin expression。
 
-manifest Business Enum 由 `keelGenerate` 首次物化到 domain `src/main/kotlin`，plan ownership 为 `CHECKED_IN_SOURCE`、conflict policy 为 `SKIP`。作者可在 checked-in enum 中增加领域逻辑；后续 manifest 变化不会覆盖既有文件。它是 ordinary authoring source；`keelGenerateSources` 可以读取 manifest 以解析其他 build-owned artifacts 的类型，但不会物化或覆盖 Business Enum。基础 `value`、`description`、`valueOfOrNull` 和 nested `Converter` API 保持不变。
+manifest Business Enum 由 `keelGenerate` 首次物化到 domain `src/main/kotlin`，plan ownership 为 `CHECKED_IN_SOURCE`、conflict policy 为 `SKIP`。作者可在 checked-in enum 中增加领域逻辑；再次 `keelGenerate` 跳过已有文件，`keelUpdate` 按共享源码合并。它是 ordinary authoring source；`keelGenerateSources` 可以读取 manifest 以解析其他 build-owned artifacts 的类型，但不会物化或覆盖 Business Enum。基础 `value`、`description`、`valueOfOrNull` 和 nested `Converter` API 保持不变。
 
 如果一个类型缺少值语义，不应为了生成方便放进 value-object manifest。如果一个 enum 实际隐藏复杂 policy，应回到 domain modeling 设计 policy，而不是把 enum 当作全部业务规则。
 
 ## Source Analysis Inputs
 
-analysis generation 使用独立输入面，不和普通 source generation 混在一起。DSL selection 是 `sources.ir-analysis.inputDirs`。
+analysis generation 使用独立输入面，不和普通 source generation 混在一起。DSL selection 是 `analysis.inputDirs`。
 
 compiler analysis output root 是 `build/cap4k-code-analysis`。analysis generator 读取的必要 IR 文件包括：
 
@@ -122,7 +122,7 @@ compiler analysis output root 是 `build/cap4k-code-analysis`。analysis generat
 - `capability` 或 `integration_event` 没有清晰 published language。
 - `types.valueObjectManifests` 的类型没有值对象语义。
 - `types.enumManifests` 把复杂规则压成枚举值。
-- `sources.ir-analysis.inputDirs` 指向的 IR 输出不完整，缺少 `nodes.json`、`rels.json` 或 `aggregate-elements.json`；没有 Aggregate element 时后者也必须为 `[]`。
+- `analysis.inputDirs` 指向的 IR 输出不完整，缺少 `nodes.json`、`rels.json` 或 `aggregate-elements.json`；没有 Aggregate element 时后者也必须为 `[]`。
 - plan 中的 module placement 不能被 Gradle extension 和 architecture 解释。
 
 输入审查的目标是让 generator 读取正确事实。缺少事实时，先修正模型、schema、design JSON 或 manifests，再进入 plan review。

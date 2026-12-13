@@ -1,6 +1,6 @@
 # Outputs
 
-Keel 的 output ownership 由 `outputKind`、output root、template 和 conflict policy 共同表达。决定在哪里写 handwritten logic 前，先读 `plan.json`。
+先查 `plan.json` 的 `outputKind`、模块和实际路径，再看 `conflictPolicy` 与入库源码的 `ownership`。模块归属不等于可编辑性。
 
 ## Output Kinds
 
@@ -12,16 +12,13 @@ Keel 的 output ownership 由 `outputKind`、output root、template 和 conflict
 | `OUTPUT_ARTIFACT` | artifact-specific root | non-source artifact output kind；具体使用情况以 `plan.json` 为准。 |
 
 ## Checked-In Source
+`keelGenerate` 首次落地，已有源码固定 `SKIP`。`keelUpdate` 使用纯生成基线同步模型与模板变化，不能以删除受管文件代替更新。
 
-`CHECKED_IN_SOURCE` 通常用于 stable skeletons 和 type sources：
+- `SHARED`：根与子实体、工厂、清单业务枚举、Command 和手写处理器做三方合并。模型业务属性直接声明在具体实体。预设普通业务字段 `private set`，ID 和需维护的关联保留 `internal set`。在实体中写业务方法；可选公开无参 `onCreate` / `onDeleted` 优先于已有扩展，每次只调用一种，异常外抛。迁移扩展时同步修改调用方并移除重复实现；不生成独立行为文件。
+- `ANNOTATED`：Endpoint、Query、Capability 消息及嵌套请求、结果仅允许添加类和属性注解与安全显式导入。操作身份、标记接口、字段、顺序、类型、可空性和默认值由模型决定。不要让公开契约依赖具体传输实现。
+- `OWNED`：手改漂移不覆盖。增强目标删除、改名或竞争时解决冲突后再接纳；接纳不替代结构核验。
 
-- Command / Query skeletons。
-- Subscriber / Capability / handler surfaces。
-- Domain Event, Value Object, enum, factory, behavior、repository adapter skeletons。
-
-conflict policy 固定为 `SKIP`。Keel 只承诺第一次 materialization，不承诺 checked-in file 在后续 generation 中追平最新 template，也不提供 merge、patch 或 managed-section refresh。需要重建时，由项目作者基于版本控制自行删除、生成和审查。
-
-Factory、Behavior、Command、Query、Capability、Endpoint contract、Event、Value Object 以及 owned-child `*Creation` 都遵循这条 checked-in contract。它们生成后可以承载手写语义，但不会被 generator 覆盖。
+[公司统一映射](db-schema.md)放入项目模板，个性化接口、注解、额外属性与方法可留在实体源码。项目父类不能代替具体类中的业务声明。
 
 ## Generated Source
 
@@ -32,6 +29,8 @@ Factory、Behavior、Command、Query、Capability、Endpoint contract、Event、
 ```
 
 这个 root 由 build 拥有。source generation 会在完整重建前清理受控的 `build/generated/keel/main/kotlin` root，再 materialize 当前计划，因此已经移除的 projection 不会留下 stale source。典型 conflict policy 是 `OVERWRITE`。不要把它作为长期 handwritten business area。
+
+强 ID、身份元数据、标准仓储、`S*`、独立转换器、字段派生的局部枚举、自动 HTTP 绑定与 RPC 基础设施由构建重建，不进入 `keel.lock`。模型唯一键落实在入库实体的 `@Table(uniqueConstraints = …)` 与模型 DDL 中，不另生成 `Unique*` 类。清单枚举及其嵌套 `Converter` 则随入库源码维护。
 
 显式 JSON persistence projection 产生的 `<ValueObjectName>JsonAttributeConverter` 属于这里；Value Object class 本身仍留在 checked-in domain source。
 
@@ -61,7 +60,7 @@ Generated resource root：
 
 | Situation | 正确读法 |
 | --- | --- |
-| file is under `src/main/kotlin` | 它是 first-materialized checked-in source；确认 `outputKind` 和 `templateId` 后直接按项目源码管理，后续 generation 会 SKIP。 |
+| file is under `src/main/kotlin` | 它是 first-materialized checked-in source；确认 `outputKind` 和 `templateId` 后直接按项目源码管理，首次生成跳过已有文件，再生成按 `ownership` 处理。 |
 | file is under `build/generated/keel/main/kotlin` | build owns it；改 input、template 或 source skeleton，不手改 generated source。 |
 | file is under `build/generated/keel/main/resources` | build owns it；改 input、template 或 generator configuration，不手改 generated resource。 |
 | skeleton has empty handler body | 它可能是 intended handwritten slot；不要只因空实现而删除。 |

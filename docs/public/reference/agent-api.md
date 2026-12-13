@@ -2,6 +2,8 @@
 
 `keelAgentSnapshot` 是 Keel 的只读、Gradle-first agent inspection surface。它不替代 `keelPlan`、generation 或 analysis mutation tasks，也不连接数据库等 live external source。
 
+计划只证明模型预期，`ownership` 仅解释入库源码的更新权限；分析器观察到的声明不是 Hibernate 建表或写入证明。项目附加列须另做集成验证。
+
 ## Output
 
 默认输出目录是 `build/keel/agent/`：
@@ -13,7 +15,7 @@
 | `project.json` | repository、module、base package 与 public task shape。 |
 | `capabilities.json` | provider descriptor 派生的 supported catalog 与当前 project effective view。 |
 | `inputs.json` | configured input、local path/readability、external-I/O safety、脱敏 identity 与显式 plan task。 |
-| `ownership.json` | 既有 plan 中的 output kind、conflict policy、managed roots 与 freshness。 |
+| `ownership.json` | 既有 plan 中的 output kind、入库源码 `ownership`（`shared`、`annotated`、`owned`）、conflict policy、managed roots 与 freshness。 |
 | `runtime.json` | v3 静态 Runtime capability/provider facts、Event Handler contract、runtime/provider boundaries 与已加载 extension contribution 概要。 |
 | `analysis.json` | v3 Analyzer 分区事实：`graph` 与 `drift` 各自的 requested/status/count/source/freshness/output/diagnostic。 |
 | `diagnostics.json` | 稳定 diagnostic identity、level、stage、path、message 与 actionable hint。 |
