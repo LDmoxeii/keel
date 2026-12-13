@@ -36,61 +36,37 @@ class KeelUpdateEngine(
         val config = loaded.config
         val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
         val modelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
-        val configDigest = Digests.sha256(Files.readAllBytes(projectDir.resolve(KeelConfigLoader.FILE_NAME)))
         val lockPath = projectDir.resolve(config.regeneration.lockFile)
-        val lock = KeelLockCodec.read(lockPath)
+        val working = KeelLockCodec.read(lockPath)
         val theirs = renderTheirs(config)
-
-        if (lock == null) {
-            return adopt(config, theirs, modelDigest, configDigest, lockPath)
+        val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars)
+        val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
+        val committed by lazy { replay.committed() }
+        val lock = working ?: committed ?: return adopt(identity, theirs, lockPath)
+        val pending = try {
+            working?.let { Pending(projectDir).read(it) }
+        } catch (failure: KeelPreconditionException) {
+            err.println(failure.message)
+            null
         }
-
-        val dirty = Git.dirtyPaths(projectDir, KeelConfigLoader.FILE_NAME, "model", "codegen")
-        if (dirty.isNotEmpty()) {
-            throw KeelPreconditionException(
-                "keel update: 期望 keel.yaml、model/、codegen/ 无未提交改动；实际\n" +
-                    dirty.joinToString("\n") { line -> "  $line" },
+        val replayLock = if (pending == null && working?.fingerprint != identity.fingerprint) {
+            committed ?: throw KeelPreconditionException(
+                "BASELINE_UNAVAILABLE: no valid pending, working inputs changed, missing HEAD lock; restore matching inputs and lock",
             )
+        } else null
+        val base = when {
+            pending != null -> pending.tree
+            replayLock != null -> replay.replay(replayLock, generatorHome(config))
+            else -> theirs.mapValues { it.value.content }
         }
-        if (!Git.commitExists(projectDir, lock.modelCommit)) {
-            throw KeelPreconditionException(
-                "$lockPath: model.commit: 期望 存在的 commit；实际 未找到 ${lock.modelCommit}",
-            )
-        }
-        val head = Git.headCommit(projectDir)
-        if (lock.modelCommit == head &&
-            lock.modelDigest == modelDigest &&
-            lock.configDigest == configDigest &&
-            lock.generatorVersion == currentVersion
-        ) {
-            return handleNoModelChange(lock, theirs, lockPath)
-        }
-
-        val baseOut = Files.createTempDirectory(projectDir.resolve("build").also { Files.createDirectories(it) }, "keel-theirs-base-")
-        val base = try {
-            BaselineRenderer(projectDir).render(
-                commit = lock.modelCommit,
-                generatorVersion = lock.generatorVersion,
-                currentVersion = currentVersion,
-                generatorHome = generatorHome(config),
-                outDir = baseOut,
-                extensionJars = pluginJars,
-            )
-        } finally {
-            baseOut.toFile().deleteRecursively()
-        }
-
-        return applyRegeneration(config, lock, base, theirs, modelDigest, configDigest, lockPath)
+        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.conflict == true, replayLock?.outputsByPath)
     }
 
     private fun adopt(
-        config: ProjectConfig,
+        identity: KeelLock,
         theirs: Map<String, TheirsArtifact>,
-        modelDigest: String,
-        configDigest: String,
         lockPath: Path,
     ): Int {
-        val head = Git.headCommit(projectDir)
         val writes = mutableListOf<String>()
         val kept = mutableListOf<String>()
         theirs.toSortedMap().forEach { (path, artifact) ->
@@ -109,19 +85,8 @@ class KeelUpdateEngine(
             writeGeneratedArtifacts()
             val outputs = theirs.keys.sorted().filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
                 .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-            KeelLockCodec.write(
-                lockPath,
-                KeelLock(
-                    generatorCoordinate = KeelLockCodec.DEFAULT_GENERATOR_COORDINATE,
-                    generatorVersion = currentVersion,
-                    configFile = KeelConfigLoader.FILE_NAME,
-                    configDigest = configDigest,
-                    modelCommit = head,
-                    modelDigest = modelDigest,
-                    outputs = outputs,
-                    suppressed = emptyList(),
-                ),
-            )
+            Pending(projectDir).publish(null, identity, theirs.mapValues { it.value.content })
+            KeelLockCodec.write(lockPath, identity.copy(outputs = outputs))
         }
         if (verbose || dryRun) {
             writes.forEach { path -> out.println("create $path") }
@@ -129,51 +94,24 @@ class KeelUpdateEngine(
         }
         out.println(
             if (dryRun) "would adopt ${kept.size} existing and create ${writes.size} files"
-            else "adopted ${kept.size} existing and created ${writes.size} files; wrote $lockPath",
+            else "adopted ${kept.size} existing and created ${writes.size} files; wrote $lockPath; commit with inputs and sources",
         )
         return 0
     }
 
-    /**
-     * 模型没变也必须检查“用户删掉了受管文件”：把缺失路径记入 `suppressed`，
-     * 否则下一次模型变化会把用户主动删除的文件重新造出来。
-     */
-    private fun handleNoModelChange(
-        lock: KeelLock,
-        theirs: Map<String, TheirsArtifact>,
-        lockPath: Path,
-    ): Int {
-        val missing = lock.outputs.map { output -> output.path }
-            .filter { path -> !Files.isRegularFile(projectDir.resolve(path)) }
-        if (missing.isEmpty()) {
-            out.println("no model change")
-            return 0
-        }
-        val suppressed = (lock.suppressed + missing).distinct().sorted()
-        val outputs = theirs.keys.sorted()
-            .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
-            .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        if (!dryRun) {
-            writeGeneratedArtifacts()
-            KeelLockCodec.write(
-                lockPath,
-                lock.copy(outputs = outputs, suppressed = suppressed),
-            )
-        }
-        missing.forEach { path -> out.println("suppress $path") }
-        return 0
-    }
-
     private fun applyRegeneration(
-        config: ProjectConfig,
+        identity: KeelLock,
         lock: KeelLock,
         base: Map<String, String>,
         theirs: Map<String, TheirsArtifact>,
-        modelDigest: String,
-        configDigest: String,
         lockPath: Path,
+        continuingConflict: Boolean,
+        replayedOutputs: Map<String, String>?,
     ): Int {
         val lockOutputs = lock.outputsByPath
+        // A conflict writes additions and removals but leaves the lock behind. Conversely,
+        // an older HEAD replay supplies merge content, not ownership of paths since removed.
+        val managed = if (continuingConflict) base.keys else lockOutputs.keys
         val suppressed = lock.suppressed.toMutableSet()
         val unmanaged = mutableListOf<String>()
         val ownedDrift = mutableListOf<String>()
@@ -183,16 +121,17 @@ class KeelUpdateEngine(
         val deletes = mutableListOf<String>()
         val skipped = mutableListOf<String>()
 
-        val staging = Files.createTempDirectory(projectDir.resolve("build").also { Files.createDirectories(it) }, "keel-merge-")
+        val staging = Files.createTempDirectory("keel-merge-")
         try {
-            // 删除集合只看 lock 记录过的路径：Base 是旧模型的全量渲染树，
-            // 其中包含不进 lock 的 GENERATED_SOURCE，不能拿它判定“模板已移除”。
-            for (path in lockOutputs.keys.minus(theirs.keys).sorted()) {
+            for (path in (managed - theirs.keys - suppressed).sorted()) {
                 val target = projectDir.resolve(path)
                 if (!Files.isRegularFile(target)) {
                     continue
                 }
-                if (Digests.sha256File(target) == lockOutputs.getValue(path)) {
+                if (ConflictMarkerScanner.hasMarkers(target)) {
+                    throw KeelConflictException("unresolved conflict markers: $path")
+                }
+                if (Files.readString(target).toLf() == base[path]?.toLf()) {
                     deletes += path
                 } else {
                     retainedDeletions += path
@@ -204,11 +143,9 @@ class KeelUpdateEngine(
                 val baseContent = base[path]
                 val target = projectDir.resolve(path)
                 val exists = Files.isRegularFile(target)
-                val diskSha = if (exists) Digests.sha256File(target) else null
-                val diskNormalizedSha = if (exists) {
-                    Digests.sha256(Files.readString(target, Charsets.UTF_8).replace("\r\n", "\n"))
-                } else {
-                    null
+                if (!exists && Files.exists(target)) {
+                    unmanaged += path
+                    continue
                 }
                 val recorded = lockOutputs[path]
                 val baseSha = baseContent?.let(Digests::sha256)
@@ -216,7 +153,7 @@ class KeelUpdateEngine(
 
                 if (!exists) {
                     // 用户主动删掉的受管文件不复活；其它情况按新增产物写出。
-                    if (recorded != null || path in suppressed) {
+                    if (path in managed || path in suppressed) {
                         suppressed += path
                     } else {
                         writes += path to artifact.content
@@ -224,21 +161,34 @@ class KeelUpdateEngine(
                     continue
                 }
 
+                if (path in suppressed || path !in managed) {
+                    unmanaged += path
+                    continue
+                }
+                val disk = Files.readString(target)
+                if (ConflictMarkerScanner.hasMarkers(disk)) {
+                    throw KeelConflictException("unresolved conflict markers: $path")
+                }
                 if (artifact.ownership == ArtifactOwnership.OWNED) {
+                    val diskSha = Digests.sha256File(target)
                     when {
-                        diskSha != recorded -> ownedDrift += path
-                        // 生成结果与上次一致：没有需要同步的内容，保留磁盘现状，
-                        // 否则收养后的第一次 update 会把纯投影文件整体改写一遍。
-                        baseSha == theirsSha -> skipped += path
+                        diskSha != recorded && !(continuingConflict && diskSha == baseSha) -> ownedDrift += path
+                        diskSha == theirsSha -> skipped += path
+                        // Preserve adopted bytes only if the replayed baseline also records them.
+                        // After losing pending B, HEAD A may equal Theirs while disk still contains B.
+                        baseSha == theirsSha && (replayedOutputs == null || replayedOutputs[path] == diskSha) -> skipped += path
                         else -> writes += path to artifact.content
                     }
                     continue
                 }
 
+                val diskNormalizedSha = Digests.sha256(disk.toLf())
                 when {
-                    baseContent == null && recorded == null && diskNormalizedSha != theirsSha -> unmanaged += path
                     // 磁盘等于 Base：没有手改，直接换成本次生成结果。
-                    diskNormalizedSha == baseSha -> writes += path to artifact.content
+                    diskNormalizedSha == baseSha && baseSha != theirsSha -> {
+                        val content = if (disk.contains("\r\n")) artifact.content.toLf().replace("\n", "\r\n") else artifact.content
+                        writes += path to content
+                    }
                     // 磁盘等于本次生成结果：已经对齐，不需要动。
                     diskNormalizedSha == theirsSha -> skipped += path
                     // Base 等于本次生成结果：生成内容没变，保留手改。
@@ -263,10 +213,6 @@ class KeelUpdateEngine(
             retainedDeletions.forEach { path -> out.println("keep $path") }
             suppressed.sorted().forEach { path -> out.println("suppress $path") }
         }
-        if (dryRun) {
-            out.println("would write ${writes.size}, delete ${deletes.size}, skip ${skipped.size}; lock unchanged")
-            return 0
-        }
         if (unmanaged.isNotEmpty()) {
             throw KeelConflictException(
                 "UNMANAGED_PATH_OCCUPIED\n" + unmanaged.joinToString("\n") { path -> "  $path" },
@@ -278,6 +224,10 @@ class KeelUpdateEngine(
             )
         }
 
+        if (dryRun) {
+            out.println("would write ${writes.size}, delete ${deletes.size}, skip ${skipped.size}; lock unchanged")
+            return 0
+        }
         deletes.forEach { path -> Files.deleteIfExists(projectDir.resolve(path)) }
         writes.forEach { (path, content) ->
             val target = projectDir.resolve(path)
@@ -286,32 +236,20 @@ class KeelUpdateEngine(
         }
         writeGeneratedArtifacts()
 
+        Pending(projectDir).publish(lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty())
         if (conflicts.isNotEmpty()) {
             err.println("conflicts (${conflicts.size}):")
             conflicts.forEach { path -> err.println("  $path") }
-            err.println("resolve conflict markers, then run keel accept; keel.lock unchanged")
+            err.println("resolve conflict markers, then run keel accept or keel update; keel.lock unchanged")
             return 3
         }
 
-        val head = Git.headCommit(projectDir)
         val outputs = theirs.keys.sorted()
             .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
             .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        KeelLockCodec.write(
-            lockPath,
-            KeelLock(
-                generatorCoordinate = KeelLockCodec.DEFAULT_GENERATOR_COORDINATE,
-                generatorVersion = currentVersion,
-                configFile = KeelConfigLoader.FILE_NAME,
-                configDigest = configDigest,
-                modelCommit = head,
-                modelDigest = modelDigest,
-                outputs = outputs,
-                suppressed = suppressed.sorted(),
-            ),
-        )
+        KeelLockCodec.write(lockPath, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))
         out.println(
-            "updated ${writes.size} files, deleted ${deletes.size}, suppressed ${suppressed.size}; wrote $lockPath",
+            "updated ${writes.size} files, deleted ${deletes.size}, suppressed ${suppressed.size}; wrote $lockPath; commit with inputs and sources",
         )
         return 0
     }
@@ -348,7 +286,9 @@ class KeelUpdateEngine(
         return result.renderedArtifacts
             .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
             .associate { artifact -> artifact.outputPath to TheirsArtifact(artifact.content, artifact.ownership) }
-            .toSortedMap()
+            .toSortedMap().also { tree ->
+                tree.keys.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
+            }
     }
 
     private fun writeGeneratedArtifacts() {
