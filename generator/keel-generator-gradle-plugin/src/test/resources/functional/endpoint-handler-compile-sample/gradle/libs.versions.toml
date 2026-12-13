@@ -4,6 +4,7 @@ kotlin = "2.2.20"
 spring-boot = "3.5.6"
 
 [libraries]
+keel-runtime-endpoint-http = { module = "io.github.ldmoxeii:keel-runtime-endpoint-http", version.ref = "keel" }
 keel-runtime-core = { module = "io.github.ldmoxeii:keel-runtime-core", version.ref = "keel" }
 keel-contract-api = { module = "io.github.ldmoxeii:keel-contract-api", version.ref = "keel" }
 

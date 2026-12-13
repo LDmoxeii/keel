@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.GeneratorConfig
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
@@ -158,7 +159,9 @@ object KeelRunnerAssembly {
             includePlanItem = if (generatedSourcesOnly) {
                 { item -> item.outputKind in GeneratedSourcePaths.generatedOutputKinds }
             } else {
-                { true }
+                // Only the generated-source lane owns route cleanup, including the last removed route.
+                // Authoring render/update must not write a second, unmanaged copy of the registration.
+                { item -> item.generatorId != "endpoint" || item.outputKind != ArtifactOutputKind.GENERATED_SOURCE }
             },
             artifactAddons = runtime.artifactAddons,
             managedFieldPolicies = runtime.managedFieldPolicies,

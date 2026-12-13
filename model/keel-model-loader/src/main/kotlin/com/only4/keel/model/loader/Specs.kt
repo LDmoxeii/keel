@@ -179,6 +179,7 @@ data class EndpointSpec(
     val input: Map<String, ValueFieldSpec> = emptyMap(),
     val output: Map<String, ValueFieldSpec> = emptyMap(),
     val pageElement: String? = null,
+    val noResponseBody: Boolean = false,
 ) {
     /** 生效的契约标识：显式声明优先，否则按逻辑名派生。 */
     val resolvedOperationId: String get() = operationId ?: deriveOperationId(name)

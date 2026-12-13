@@ -57,6 +57,31 @@ class OperationIdTest {
     }
 
     @Test
+    fun explicitBodylessHttpResponseSurvivesCanonicalizationAndRejectsPayloads() {
+        val yaml = """
+            project: { name: save }
+            contexts: { demo: {} }
+            endpoints:
+              Save:
+                transport: http
+                context: demo
+                method: POST
+                path: /save
+                responseBody: none
+        """.trimIndent()
+        TestModels.write(tempDir, "save.model.yaml", yaml)
+        val model = TestModels.loadDir(tempDir)
+        assertEquals(true, model.endpoints.getValue("Save").noResponseBody)
+        val canonical = TestModels.parseYaml(model.canonicalYaml())
+        assertEquals("none", canonical["endpoints"]["Save"]["responseBody"].asText())
+
+        TestModels.write(tempDir, "save.model.yaml", yaml + "\n    output: { success: { type: boolean } }")
+        TestModels.assertModelError(ErrorCode.MODEL_SHAPE, "save.model.yaml", "endpoints.Save.responseBody") {
+            TestModels.loadDir(tempDir)
+        }
+    }
+
+    @Test
     fun invalidOperationIdFails() {
         TestModels.write(
             tempDir, "bad-id.model.yaml",
