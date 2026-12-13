@@ -1,9 +1,7 @@
 package com.only4.keel.regeneration
 
-import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
-import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -34,7 +32,7 @@ internal class BaselineRenderer(
     }
 
     fun replay(lock: KeelLock, generatorHome: Path): Map<String, String> = withTree { workspace ->
-        fun fingerprint(checkout: Boolean): String {
+        fun restore(checkout: Boolean): GenerationInputs {
             if (checkout) extract(workspace, listOf("keel.yaml"), checkout = true)
             val loaded = KeelConfigLoader.load(workspace)
             val modelDir = loaded.yamlTree.path("model").path("dir").asText("model").trim().replace('\\', '/')
@@ -51,23 +49,22 @@ internal class BaselineRenderer(
                 if (files.exitCode != 0) unavailable(files.output)
                 extract(workspace, files.output.split('\u0000').filter { it in batch }, checkout)
             }
-            val model = KeelModelLoader.load(loaded.yamlTree, workspace)
-            return generationIdentity(
-                workspace, lock.generatorVersion, Digests.canonicalModelDigest(model.canonicalYaml()), extensionJars, model,
-                dirs, lock.templateIds,
-            ).fingerprint
+            return GenerationInputs(loaded, extensionJars)
         }
         // A checkout with autocrlf=true may have rendered CRLF bytes before Git normalized them.
         // Only use the checkout representation when it independently proves the complete identity.
-        var actual = fingerprint(checkout = false)
+        var inputs = restore(checkout = false)
+        fun fingerprint() = inputs.identity(lock.generatorVersion, lock.templateIds).fingerprint
+        var actual = fingerprint()
         if (actual != lock.fingerprint) {
-            actual = fingerprint(checkout = true)
+            inputs = restore(checkout = true)
+            actual = fingerprint()
         }
         if (actual != lock.fingerprint) {
-            unavailable("HEAD expected ${lock.fingerprint}, got ${actual}; restore extensions/plugins ${lock.extensionsDigest}")
+            unavailable("HEAD expected ${lock.fingerprint}, got $actual; restore extensions/plugins ${lock.extensionsDigest}")
         }
         if (lock.generatorVersion == currentVersion) {
-            KeelRenderer(workspace).plan(KeelConfigLoader.load(workspace).config, extensionJars).renderedArtifacts
+            inputs.plan.renderedArtifacts
                 .filter { it.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
                 .associate { it.outputPath to it.content }
         } else {

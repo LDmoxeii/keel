@@ -1,13 +1,11 @@
 package com.only4.keel.regeneration
 
-import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.api.RenderedArtifact
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
-import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,24 +29,20 @@ class KeelUpdateEngine(
     private val err: PrintStream,
 ) {
     private val merger = ThreeWayMerger()
-    private var generatedArtifacts: List<RenderedArtifact> = emptyList()
 
     fun run(): Int {
         val loaded = KeelConfigLoader.load(projectDir)
         val config = loaded.config
-        val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
-        val modelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
+        val inputs = GenerationInputs(loaded, pluginJars)
         val lockPath = projectDir.resolve(config.regeneration.lockFile)
         val working = KeelLockCodec.read(lockPath)
-        val plan = KeelRenderer(projectDir).plan(config, pluginJars)
-        val theirs = renderTheirs(plan)
+        val plan = inputs.plan
+        val outputs = plannedOutputs(plan)
+        val theirs = outputs.sources
         theirs.entries.firstOrNull { ConflictMarkerScanner.hasMarkers(it.value.content) }?.let {
             throw KeelConflictException("conflict markers in rendered source: ${it.key}")
         }
-        val identity = generationIdentity(
-            projectDir, currentVersion, modelDigest, pluginJars, model,
-            config.templates.overrideDirs, plan.planItems.map { it.templateId },
-        )
+        val identity = inputs.identity(currentVersion)
         val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
         val committed by lazy { replay.committed() }
         val lock = working ?: committed
@@ -64,9 +58,9 @@ class KeelUpdateEngine(
             projectDir,
             theirs.keys + lock?.outputs.orEmpty().map { it.path } + conflict?.tree.orEmpty().keys,
             config.regeneration.lockFile,
-            generatedArtifacts.map { it.outputPath },
+            outputs.generated.map { it.outputPath },
         )
-        if (lock == null) return adopt(identity, theirs, lockPath)
+        if (lock == null) return adopt(identity, outputs, lockPath)
         val replayLock = if (pending == null && working?.fingerprint != identity.fingerprint) {
             committed ?: throw KeelPreconditionException(
                 "BASELINE_UNAVAILABLE: no valid pending, working inputs changed, missing HEAD lock; restore matching inputs and lock",
@@ -77,14 +71,15 @@ class KeelUpdateEngine(
             replayLock != null -> replay.replay(replayLock, generatorHome(config))
             else -> theirs.mapValues { it.value.content }
         }
-        return applyRegeneration(identity, lock, base, theirs, lockPath, conflict, replayLock?.outputsByPath)
+        return applyRegeneration(identity, lock, base, outputs, lockPath, conflict, replayLock?.outputsByPath)
     }
 
     private fun adopt(
         identity: KeelLock,
-        theirs: Map<String, TheirsArtifact>,
+        planned: PlannedOutputs,
         lockPath: Path,
     ): Int {
+        val theirs = planned.sources
         val (kept, writes) = theirs.keys.partition { Files.exists(projectDir.resolve(it)) }
         if (!dryRun) {
             for (path in writes) {
@@ -92,7 +87,7 @@ class KeelUpdateEngine(
                 Files.createDirectories(target.parent)
                 Files.writeString(target, theirs.getValue(path).content)
             }
-            writeGeneratedArtifacts()
+            writeGeneratedArtifacts(planned.generated)
             val outputs = theirs.keys.sorted().filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
                 .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
             Pending(projectDir).publish(null, identity, theirs.mapValues { it.value.content })
@@ -113,11 +108,12 @@ class KeelUpdateEngine(
         identity: KeelLock,
         lock: KeelLock,
         base: Map<String, String>,
-        theirs: Map<String, TheirsArtifact>,
+        planned: PlannedOutputs,
         lockPath: Path,
         conflict: Snapshot?,
         replayedOutputs: Map<String, String>?,
     ): Int {
+        val theirs = planned.sources
         val lockOutputs = lock.outputsByPath
         // A conflict writes additions and removals but leaves the lock behind. Conversely,
         // an older HEAD replay supplies merge content, not ownership of paths since removed.
@@ -248,7 +244,7 @@ class KeelUpdateEngine(
             Files.createDirectories(target.parent)
             Files.writeString(target, content)
         }
-        writeGeneratedArtifacts()
+        writeGeneratedArtifacts(planned.generated)
 
         Pending(projectDir).publish(lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty(), retainedOwned)
         if (conflicts.isNotEmpty()) {
@@ -296,21 +292,27 @@ class KeelUpdateEngine(
 
     private fun String.toLf(): String = replace("\r\n", "\n")
 
-    private fun renderTheirs(result: PipelineResult): Map<String, TheirsArtifact> {
+    private data class PlannedOutputs(
+        val sources: Map<String, TheirsArtifact>,
+        val generated: List<RenderedArtifact>,
+    )
+
+    private fun plannedOutputs(result: PipelineResult): PlannedOutputs {
         val endpoints = result.publicMessagePaths()
-        generatedArtifacts = result.renderedArtifacts
-            .filter { artifact -> artifact.outputKind != ArtifactOutputKind.CHECKED_IN_SOURCE }
-        return result.renderedArtifacts
-            .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
+        val (checkedIn, generated) = result.renderedArtifacts.partition {
+            it.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE
+        }
+        val sources = checkedIn
             .associate { artifact ->
                 artifact.outputPath to TheirsArtifact(artifact.content, artifact.ownership, artifact.outputPath in endpoints)
             }
             .toSortedMap().also { tree ->
                 tree.keys.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
             }
+        return PlannedOutputs(sources, generated)
     }
 
-    private fun writeGeneratedArtifacts() {
+    private fun writeGeneratedArtifacts(generatedArtifacts: List<RenderedArtifact>) {
         generatedArtifacts.forEach { artifact ->
             val target = projectDir.resolve(artifact.outputPath)
             Files.createDirectories(target.parent)

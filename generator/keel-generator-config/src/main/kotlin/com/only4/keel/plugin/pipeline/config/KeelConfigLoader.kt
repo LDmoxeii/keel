@@ -121,7 +121,7 @@ object KeelConfigLoader {
     fun parse(projectDir: Path, content: String): KeelProjectConfig {
         val rootDir = projectDir.toAbsolutePath().normalize()
         val tree = readTree(content)
-        return KeelProjectConfig(rootDir, buildConfig(tree, rootDir), tree)
+        return KeelProjectConfig(rootDir, buildConfig(tree, rootDir), tree, content)
     }
 
     private fun readTree(content: String): JsonNode {

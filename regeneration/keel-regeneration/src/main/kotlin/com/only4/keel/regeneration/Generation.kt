@@ -1,9 +1,9 @@
 package com.only4.keel.regeneration
 
-import com.only4.keel.model.loader.KeelModel
+import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.api.PipelineResult
-import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.plugin.pipeline.config.KeelProjectConfig
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
 import com.only4.keel.plugin.pipeline.core.safeTemplateId
@@ -89,68 +89,74 @@ internal fun overrideCandidates(root: Path, dirs: List<String>, ids: List<String
     }
 }
 
-fun generationIdentity(
-    root: Path,
-    version: String,
-    modelDigest: String,
-    plugins: List<Path>,
-    model: KeelModel? = null,
-    overrideDirs: List<String> = KeelConfigLoader.load(root).config.templates.overrideDirs,
-    templateIds: List<String>? = null,
-): KeelLock {
-    val fields = mutableListOf<String>()
-    val inputs = model?.extensions.orEmpty()
-    val codegen = root.resolve("codegen")
-    if (!Files.notExists(codegen)) {
-        Files.walk(codegen).use { paths ->
-            paths.filter { Files.isRegularFile(it) }
-                .map { root.relativize(it).toString().replace('\\', '/') }
-                .filter { path -> path.split('/').none { it in excludedCodegenDirs } }
-                .sorted().forEach { path ->
-                    fields.addAll(listOf("file", path, Digests.sha256File(root.resolve(path))))
+/** 一次调用只解析一次模型。历史基线先按锁内模板核实身份，不能提前运行当前生成器。 */
+class GenerationInputs(private val loaded: KeelProjectConfig, private val plugins: List<Path>) {
+    private val model = KeelModelLoader.load(loaded.yamlTree, loaded.projectDir)
+    private val renderer = KeelRenderer(loaded.projectDir, model)
+    val plan: PipelineResult by lazy { renderer.plan(loaded.config, plugins) }
+
+    fun planWithDefaultTemplates(): PipelineResult {
+        val defaults = loaded.config.templates.copy(overrideDirs = emptyList())
+        return renderer.plan(loaded.config.copy(templates = defaults), plugins)
+    }
+
+    fun identity(version: String): KeelLock = identity(version, plan.planItems.map { it.templateId })
+
+    internal fun identity(version: String, templateIds: List<String>): KeelLock {
+        val root = loaded.projectDir
+        val overrideDirs = loaded.config.templates.overrideDirs
+        val inputs = model.extensions
+        val fields = mutableListOf<String>()
+        val codegen = root.resolve("codegen")
+        if (!Files.notExists(codegen)) {
+            Files.walk(codegen).use { paths ->
+                paths.filter { Files.isRegularFile(it) }
+                    .map { root.relativize(it).toString().replace('\\', '/') }
+                    .filter { path -> path.split('/').none { it in excludedCodegenDirs } }
+                    .sorted().forEach { path ->
+                        fields.addAll(listOf("file", path, Digests.sha256File(root.resolve(path))))
+                    }
+            }
+        }
+        // Probe only planned names missed by the codegen walk. An excluded segment can
+        // occur in either the override root or the template ID (addons/foo/build/...).
+        val codegenRoot = codegen.toAbsolutePath().normalize()
+        val hasUnscannedRoot = overrideDirs.any { dir ->
+            val path = Path.of(dir)
+            !path.startsWith(codegenRoot) || codegenRoot.relativize(path).any { it.toString() in excludedCodegenDirs }
+        }
+        val ids = if (overrideDirs.isNotEmpty()) {
+            templateIds.distinct().filter { id ->
+                hasUnscannedRoot || id.split('/').any { it in excludedCodegenDirs }
+            }.sorted()
+        } else emptyList()
+        if (hasUnscannedRoot || ids.isNotEmpty()) {
+            fields.add("template-overrides")
+            overrideCandidates(root, overrideDirs, ids).forEachIndexed { index, candidates ->
+                fields.addAll(listOf("template", ids[index]))
+                val selected = candidates.firstOrNull { Files.exists(root.resolve(it)) }
+                if (selected != null) {
+                    fields.addAll(listOf("override", selected, Digests.sha256File(root.resolve(selected))))
                 }
-        }
-    }
-    // Probe only planned names missed by the codegen walk. An excluded segment can
-    // occur in either the override root or the template ID (addons/foo/build/...).
-    val codegenRoot = codegen.toAbsolutePath().normalize()
-    val hasUnscannedRoot = overrideDirs.any { dir ->
-        val path = Path.of(dir)
-        !path.startsWith(codegenRoot) || codegenRoot.relativize(path).any { it.toString() in excludedCodegenDirs }
-    }
-    val ids = if (overrideDirs.isNotEmpty()) {
-        val planned = templateIds ?: KeelRenderer(root).plan(KeelConfigLoader.load(root).config, plugins)
-            .planItems.map { it.templateId }
-        planned.distinct().filter { id ->
-            hasUnscannedRoot || id.split('/').any { it in excludedCodegenDirs }
-        }.sorted()
-    } else emptyList()
-    if (hasUnscannedRoot || ids.isNotEmpty()) {
-        fields.add("template-overrides")
-        overrideCandidates(root, overrideDirs, ids).forEachIndexed { index, candidates ->
-            fields.addAll(listOf("template", ids[index]))
-            val selected = candidates.firstOrNull { Files.exists(root.resolve(it)) }
-            if (selected != null) {
-                fields.addAll(listOf("override", selected, Digests.sha256File(root.resolve(selected))))
             }
         }
-    }
-    if (plugins.isNotEmpty()) {
-        plugins.map(Digests::sha256File).toSortedSet().forEach { fields.addAll(listOf("plugin", it)) }
-        val parent = PipelineExtensionLoader::class.java.classLoader
-        PipelineExtensionLoader.classLoader(plugins.map(Path::toFile), parent).use { loader ->
-            PipelineExtensionLoader.load(loader).providers.map { it.descriptor }.sortedBy { it.id }.forEach {
-                fields.addAll(listOf("extension", it.id, it.spiVersion.toString()))
+        if (plugins.isNotEmpty()) {
+            plugins.map(Digests::sha256File).toSortedSet().forEach { fields.addAll(listOf("plugin", it)) }
+            val parent = PipelineExtensionLoader::class.java.classLoader
+            PipelineExtensionLoader.classLoader(plugins.map(Path::toFile), parent).use { loader ->
+                PipelineExtensionLoader.load(loader).providers.map { it.descriptor }.sortedBy { it.id }.forEach {
+                    fields.addAll(listOf("extension", it.id, it.spiVersion.toString()))
+                }
             }
         }
+        return KeelLock(
+            KeelLockCodec.DEFAULT_GENERATOR_COORDINATE, version, "keel.yaml",
+            Digests.sha256(loaded.yamlText), generationDigest(fields), Digests.canonicalModelDigest(model.canonicalYaml()),
+            emptyList(), emptyList(),
+            inputs.map { ArtifactAddonId(it.extensionId, it.contributionId) }.distinct().sortedWith(addonOrder),
+            ids,
+        )
     }
-    return KeelLock(
-        KeelLockCodec.DEFAULT_GENERATOR_COORDINATE, version, "keel.yaml",
-        Digests.sha256File(root.resolve("keel.yaml")), generationDigest(fields), modelDigest,
-        emptyList(), emptyList(),
-        inputs.map { ArtifactAddonId(it.extensionId, it.contributionId) }.distinct().sortedWith(addonOrder),
-        ids,
-    )
 }
 
 // A declaration disappearing only proves removal when its provider is still present.

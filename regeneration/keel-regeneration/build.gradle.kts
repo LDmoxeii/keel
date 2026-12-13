@@ -6,7 +6,7 @@ dependencies {
     api(project(":generator:keel-generator-api"))
     api(project(":model:keel-model-loader"))
     implementation(project(":generator:keel-generator-core"))
-    implementation(project(":generator:keel-generator-config"))
+    api(project(":generator:keel-generator-config"))
     implementation(libs.jackson.dataformat.yaml)
     implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.20")
 

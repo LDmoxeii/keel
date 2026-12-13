@@ -1,10 +1,8 @@
 package com.only4.keel.regeneration
 
-import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
-import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import java.io.PrintStream
 import java.nio.file.Files
 
@@ -24,8 +22,8 @@ class KeelAcceptEngine(
         val lockPath = projectDir.resolve(loaded.config.regeneration.lockFile)
         val lock = KeelLockCodec.read(lockPath)
             ?: throw KeelPreconditionException("$lockPath: 期望 存在的 lock；实际 未找到")
-        val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
-        val plan = KeelRenderer(projectDir).plan(loaded.config, pluginJars)
+        val inputs = GenerationInputs(loaded, pluginJars)
+        val plan = inputs.plan
         val artifacts = plan.renderedArtifacts
             .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
             .associateBy { artifact -> artifact.outputPath }
@@ -38,10 +36,7 @@ class KeelAcceptEngine(
             .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
             .sorted()
             .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        val identity = generationIdentity(
-            projectDir, currentVersion, Digests.canonicalModelDigest(model.canonicalYaml()), pluginJars, model,
-            loaded.config.templates.overrideDirs, plan.planItems.map { it.templateId },
-        )
+        val identity = inputs.identity(currentVersion)
         val pending = try {
             Pending(projectDir).read(lock)
         } catch (failure: KeelPreconditionException) {

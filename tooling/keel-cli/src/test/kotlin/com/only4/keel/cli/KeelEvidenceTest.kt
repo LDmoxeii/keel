@@ -2,8 +2,7 @@ package com.only4.keel.cli
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
-import com.only4.keel.plugin.pipeline.core.KeelRenderer
-import com.only4.keel.regeneration.generationIdentity
+import com.only4.keel.regeneration.GenerationInputs
 import com.only4.keel.regeneration.Digests
 import com.only4.keel.regeneration.KeelLockCodec
 import com.only4.keel.model.loader.KeelModelLoader
@@ -19,6 +18,32 @@ import java.nio.file.Path
 
 class KeelEvidenceTest {
     @Test
+    fun planAndLockUseTheSameConfigurationAndModelUntilNextInvocation(@TempDir project: Path) {
+        CliTestSupport.copyParityFixture(project)
+        val loaded = KeelConfigLoader.load(project)
+        val before = GenerationInputs(loaded, emptyList())
+        val originalDigest = Digests.sha256File(project.resolve("keel.yaml"))
+        val originalModel = KeelModelLoader.load(loaded.yamlTree, project)
+        Files.writeString(project.resolve("model/extra.model.yaml"), """
+            operations:
+              ExtraOrder:
+                kind: command
+                context: order.submit
+                input:
+                  orderId: { type: long, required: true }
+        """.trimIndent())
+        Files.writeString(project.resolve("keel.yaml"), "\n# next invocation\n", java.nio.file.StandardOpenOption.APPEND)
+
+        val lock = before.identity("test")
+        assertEquals(originalDigest, lock.configDigest)
+        assertEquals(Digests.canonicalModelDigest(originalModel.canonicalYaml()), lock.modelDigest)
+        val next = GenerationInputs(KeelConfigLoader.load(project), emptyList())
+        assertTrue(next.identity("test").modelDigest != lock.modelDigest)
+        assertTrue(next.identity("test").configDigest != lock.configDigest)
+        assertEquals(before.plan.planItems.size + 1, next.plan.planItems.size)
+    }
+
+    @Test
     fun evidenceSeparatesCurrentModelFromLockedGenerationUntilUpdate(@TempDir project: Path) {
         CliTestSupport.copyParityFixture(project)
         val source = project.resolve("model/extra.model.yaml")
@@ -32,10 +57,9 @@ class KeelEvidenceTest {
         """.trimIndent())
         fun lockCurrentModel() {
             val loaded = KeelConfigLoader.load(project)
-            val model = KeelModelLoader.load(loaded.yamlTree, project)
             KeelLockCodec.write(
                 project.resolve(loaded.config.regeneration.lockFile),
-                generationIdentity(project, "test", Digests.canonicalModelDigest(model.canonicalYaml()), emptyList()),
+                GenerationInputs(loaded, emptyList()).identity("test"),
             )
         }
         fun read(layer: String): com.fasterxml.jackson.databind.JsonNode {
@@ -94,16 +118,17 @@ class KeelEvidenceTest {
                   orderId: { type: long, required: true }
             """.trimIndent(),
         )
-        val config = KeelConfigLoader.load(project).config
-        val plan = KeelRenderer(project).plan(config)
+        val loaded = KeelConfigLoader.load(project)
+        val inputs = GenerationInputs(loaded, emptyList())
+        val plan = inputs.plan
         val paths = plan.planItems.map { it.outputPath }
         val submitPath = paths.single { it.endsWith("/SubmitOrderCmd.kt") }
         val otherPath = paths.single { it.endsWith("/SubmitOrderExtraCmd.kt") }
         val unlockedPath = paths.single { it.endsWith("/FindOrderQryHandler.kt") }
         val stalePath = submitPath.replace("/SubmitOrderCmd.kt", "/OldSubmitOrderCmd.kt")
         KeelLockCodec.write(
-            project.resolve(config.regeneration.lockFile),
-            generationIdentity(project, "test", Digests.sha256("model"), emptyList()).copy(
+            project.resolve(loaded.config.regeneration.lockFile),
+            inputs.identity("test").copy(
                 outputs = (paths - unlockedPath + stalePath).filterNot { "build" in it.split('/') }
                     .map { LockOutput(it, Digests.sha256(it)) },
             ),
@@ -119,7 +144,7 @@ class KeelEvidenceTest {
             }
             assertTrue(output.size() <= 8192)
             val evidence = ObjectMapper().readTree(output.toByteArray())
-            assertEquals(KeelLockCodec.read(project.resolve(config.regeneration.lockFile))!!.fingerprint, evidence["generationFingerprint"].asText())
+            assertEquals(KeelLockCodec.read(project.resolve(loaded.config.regeneration.lockFile))!!.fingerprint, evidence["generationFingerprint"].asText())
             return evidence.get("generatedPaths").map { it.asText() }
         }
 

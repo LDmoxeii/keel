@@ -9,9 +9,8 @@ import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
-import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.regeneration.ConflictMarkerScanner
-import com.only4.keel.regeneration.Digests
+import com.only4.keel.regeneration.GenerationInputs
 import com.only4.keel.regeneration.KeelLock
 import com.only4.keel.regeneration.KeelLockCodec
 import com.only4.keel.regeneration.KeelLockException
@@ -56,7 +55,7 @@ fun verifyProject(
 ): VerificationReport {
     val projectDir = project.toAbsolutePath().normalize()
     val loaded = KeelConfigLoader.load(projectDir)
-    val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
+    val inputs = GenerationInputs(loaded, plugins)
     val lockPath = projectDir.resolve(loaded.config.regeneration.lockFile)
     val lock = KeelLockCodec.read(lockPath)
         ?: throw KeelPreconditionException("$lockPath: keel.lock 不存在；请先执行 keel update")
@@ -74,17 +73,14 @@ fun verifyProject(
             "keel verify requires generator ${lock.generatorVersion}; current generator is $runningVersion",
         )
     }
-    val plan = KeelRenderer(projectDir).plan(loaded.config, plugins)
+    val plan = inputs.plan
     plan.warnings.forEach(err::println)
     val expected = plan.renderedArtifacts
         .filter { it.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE && it.outputPath !in lock.suppressed }
         .associateBy { it.outputPath }
     val drift = mutableListOf<VerificationDrift>()
-    val currentModelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
-    val identity = com.only4.keel.regeneration.generationIdentity(
-        projectDir, runningVersion, currentModelDigest, plugins, model,
-        loaded.config.templates.overrideDirs, plan.planItems.map { it.templateId },
-    )
+    val identity = inputs.identity(runningVersion)
+    val currentModelDigest = identity.modelDigest
     if (identity.fingerprint != lock.fingerprint) {
         drift += VerificationDrift("generation", 1, "signature-mismatch", lock.fingerprint, identity.fingerprint)
     }
@@ -121,8 +117,7 @@ fun verifyProject(
         val contracts = expected.filterValues { it.ownership == ArtifactOwnership.ANNOTATED }.keys
         // Never let a project template serve as evidence of its own mappings or message structure.
         val official = if ((entities.isEmpty() && contracts.isEmpty()) || loaded.config.templates.overrideDirs.isEmpty()) expected else {
-            val defaults = loaded.config.copy(templates = loaded.config.templates.copy(overrideDirs = emptyList()))
-            KeelRenderer(projectDir).plan(defaults, plugins).renderedArtifacts.associateBy { it.outputPath }
+            inputs.planWithDefaultTemplates().renderedArtifacts.associateBy { it.outputPath }
         }
         val baseline = expected.filterKeys { it.endsWith(".kt") }.mapValues { (path, artifact) ->
             if (path in entities || path in contracts) official.getValue(path) else artifact

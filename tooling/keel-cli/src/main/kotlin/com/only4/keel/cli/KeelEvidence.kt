@@ -60,7 +60,7 @@ internal fun evidenceCommand(arguments: List<String>, out: PrintStream): Int {
                 ?: throw KeelLockException("${parsed.element}: evidence element 不存在")
             val fields = item.fields
             val references = item.references
-            val plan = KeelRenderer(parsed.projectDir).plan(loaded.config, parsed.pluginJars)
+            val plan = KeelRenderer(parsed.projectDir, model).plan(loaded.config, parsed.pluginJars)
             val lockedPaths = lock.outputsByPath.keys
             val paths = plan.planItems.asSequence()
                 .filter { it.origin == item.origin && it.outputPath in lockedPaths }

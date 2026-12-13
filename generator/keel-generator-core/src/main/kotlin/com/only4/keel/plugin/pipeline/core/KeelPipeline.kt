@@ -111,6 +111,7 @@ object KeelRunnerAssembly {
         generatedSourcesOnly: Boolean,
         analysis: Boolean,
         outDir: Path = projectDir,
+        model: KeelModel? = null,
         transformPlanItem: ((ArtifactPlanItem) -> ArtifactPlanItem)? = null,
     ): PipelineRunner {
         val resolvedConfig = config
@@ -145,7 +146,7 @@ object KeelRunnerAssembly {
             sources = if (analysis) {
                 KeelPipeline.analysisSourceProviders()
             } else {
-                KeelPipeline.authoringSourceProviders(KeelModelLoader.load(projectDir))
+                KeelPipeline.authoringSourceProviders(model ?: KeelModelLoader.load(projectDir))
             },
             generators = if (analysis) {
                 KeelPipeline.analysisGeneratorProviders()
@@ -172,7 +173,7 @@ object KeelRunnerAssembly {
 /**
  * 共享渲染门面：`keel render` 与 Gradle `keel*` 任务只在这里进入流水线。
  */
-class KeelRenderer(private val projectDir: Path) {
+class KeelRenderer(private val projectDir: Path, private val model: KeelModel? = null) {
 
     fun render(
         config: ProjectConfig,
@@ -254,6 +255,7 @@ class KeelRenderer(private val projectDir: Path) {
         generatedSourcesOnly = generatedSourcesOnly,
         analysis = analysis,
         outDir = outDir,
+        model = model,
     ).run(config)
 }
 

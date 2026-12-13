@@ -160,7 +160,7 @@ private fun render(arguments: List<String>, out: PrintStream, err: PrintStream):
     val ddl = DdlRenderer.render(model)
 
     Files.createDirectories(outDir)
-    val result = KeelRenderer(projectDir).render(loaded.config, parsed.pluginJars, outDir)
+    val result = KeelRenderer(projectDir, model).render(loaded.config, parsed.pluginJars, outDir)
     result.warnings.forEach(err::println)
     val schema = outDir.resolve("build/keel/views/schema.sql")
     Files.createDirectories(schema.parent)
