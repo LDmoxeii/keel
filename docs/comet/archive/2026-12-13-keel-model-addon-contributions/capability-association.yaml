@@ -1,0 +1,19 @@
+schema: comet.capability-association.v1
+status: explicit
+workflow: native
+capability: addon-packaging
+current_spec: docs/comet/specs/addon-packaging/spec.md
+current_hash: b390b0125fdd5aeaf53983c0af1e56d2bc49fbc334fc632a309b3cc8fbfea50e
+confidence: high
+query: 现在comet有两个change在进行中，然后D:\code\only-workplace\qifu-website\issue.md有很多体验过程中发现的问题，现在我觉得有必要通过
+  comet-native 进行处理一下。
+  我想要决策前置，能不能一次性把所有change都决策出来，然后后面由你来处理补位呢，例如我们先把决策处理好change写好，把执行顺序处理好，然后后面根据每个前置change的执行情况优化后继change，如果没有遇到必须要我决策的地方就接续执行change直到全部change完成，可以吗
+  现在没有用户，唯一的使用方就是D:\code\only-workplace\qifu-website，不要考虑兼容性。生成式 HTTP
+  的迁移策略不需要考虑兼容性。Q9 1-3都授权。
+  创建后能用（ID、租户归属）、写入时补齐（审计）、持久化层维护（版本、删除标记、数据库生成值）。其实我想要做的是允许在各个时机托管字段。这些只是托管字段的用例而已。你需要深挖实际需求，不要局限在我发现的问题上面，要有宏观思维，框架思维。
+  D3 A D4 A，现在没有别的需要决策的了吗 可以，你写出来。
+reason: 用户显式指定能力，已直接核对当前总 Spec 路径。
+historical_sources: []
+evidence:
+  - source: docs/comet/specs/addon-packaging/spec.md
+    kind: native-spec
