@@ -54,6 +54,9 @@ class KeelAcceptEngine(
             null
         }
         val replayedOutputs = if (pending?.fingerprint != identity.fingerprint) {
+            if (pending?.conflict == true) {
+                throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: resolve the conflict and run keel update first")
+            }
             val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
             val committed = replay.committed()
             if (committed?.fingerprint != identity.fingerprint) {
@@ -70,9 +73,8 @@ class KeelAcceptEngine(
             val path = output.path
             if (path in suppressed || path !in managed) throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
             if (artifacts.getValue(path).ownership == ArtifactOwnership.OWNED) {
-                val generatedDuringConflict = conflict?.fingerprint == identity.fingerprint &&
-                    conflict.tree[path]?.let(Digests::sha256) == output.merged
-                if (!generatedDuringConflict && output.merged != recorded[path]) {
+                val expected = if (conflict != null) conflict.expectedOwned(path, recorded[path]) else recorded[path]
+                if (output.merged != expected) {
                     throw KeelConflictException("OWNED_FILE_DRIFT: $path")
                 }
                 if (replayedOutputs != null && lock.fingerprint != identity.fingerprint &&

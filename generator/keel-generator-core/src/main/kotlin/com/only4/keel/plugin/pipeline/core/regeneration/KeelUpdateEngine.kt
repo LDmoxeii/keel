@@ -59,7 +59,7 @@ class KeelUpdateEngine(
             replayLock != null -> replay.replay(replayLock, generatorHome(config))
             else -> theirs.mapValues { it.value.content }
         }
-        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.conflict == true, replayLock?.outputsByPath)
+        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.takeIf { it.conflict }, replayLock?.outputsByPath)
     }
 
     private fun adopt(
@@ -105,13 +105,14 @@ class KeelUpdateEngine(
         base: Map<String, String>,
         theirs: Map<String, TheirsArtifact>,
         lockPath: Path,
-        continuingConflict: Boolean,
+        conflict: Snapshot?,
         replayedOutputs: Map<String, String>?,
     ): Int {
         val lockOutputs = lock.outputsByPath
         // A conflict writes additions and removals but leaves the lock behind. Conversely,
         // an older HEAD replay supplies merge content, not ownership of paths since removed.
-        val managed = if (continuingConflict) base.keys else lockOutputs.keys
+        val managed = conflict?.tree?.keys ?: lockOutputs.keys
+        val retainedOwned = mutableSetOf<String>()
         val suppressed = lock.suppressed.toMutableSet()
         val unmanaged = mutableListOf<String>()
         val ownedDrift = mutableListOf<String>()
@@ -171,12 +172,16 @@ class KeelUpdateEngine(
                 }
                 if (artifact.ownership == ArtifactOwnership.OWNED) {
                     val diskSha = Digests.sha256File(target)
+                    val expected = if (conflict != null) conflict.expectedOwned(path, recorded) else recorded
                     when {
-                        diskSha != recorded && !(continuingConflict && diskSha == baseSha) -> ownedDrift += path
+                        diskSha != expected -> ownedDrift += path
                         diskSha == theirsSha -> skipped += path
                         // Preserve adopted bytes only if the replayed baseline also records them.
                         // After losing pending B, HEAD A may equal Theirs while disk still contains B.
-                        baseSha == theirsSha && (replayedOutputs == null || replayedOutputs[path] == diskSha) -> skipped += path
+                        baseSha == theirsSha && (replayedOutputs == null || replayedOutputs[path] == diskSha) -> {
+                            retainedOwned += path
+                            skipped += path
+                        }
                         else -> writes += path to artifact.content
                     }
                     continue
@@ -236,7 +241,7 @@ class KeelUpdateEngine(
         }
         writeGeneratedArtifacts()
 
-        Pending(projectDir).publish(lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty())
+        Pending(projectDir).publish(lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty(), retainedOwned)
         if (conflicts.isNotEmpty()) {
             err.println("conflicts (${conflicts.size}):")
             conflicts.forEach { path -> err.println("  $path") }

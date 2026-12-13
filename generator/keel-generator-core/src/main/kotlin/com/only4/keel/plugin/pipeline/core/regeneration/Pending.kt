@@ -7,7 +7,17 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.Base64
 
-internal data class Snapshot(val fingerprint: String, val tree: Map<String, String>, val conflict: Boolean)
+internal data class Snapshot(
+    val fingerprint: String,
+    val tree: Map<String, String>,
+    val conflict: Boolean,
+    val retainedOwned: Set<String>,
+) {
+    // A conflict leaves the lock behind. Only an unchanged adopted projection
+    // is still expected to match that parent instead of the newly written pure file.
+    fun expectedOwned(path: String, recorded: String?): String? =
+        if (path in retainedOwned) recorded else tree[path]?.let(Digests::sha256)
+}
 
 // Windows cannot atomically replace a populated directory. Publish an immutable
 // directory by switching its small, checksummed reference in one atomic move.
@@ -42,17 +52,26 @@ internal class Pending(project: Path) {
         val conflict = lines[2] == "conflict:$expected"
         require(digest.matches(candidate) && (expected == candidate || conflict)) { "unrelated lock" }
         val files = mutableMapOf<String, String>()
+        val retainedOwned = mutableSetOf<String>()
         lines.drop(7).forEachIndexed { index, line ->
             val path = String(Base64.getDecoder().decode(line.substringAfter(' ')), Charsets.UTF_8)
             require(safeSourcePath(path) && path !in files)
             val bytes = Files.readAllBytes(dir.resolve("$index.src"))
-            require(Digests.sha256(bytes) == line.substringBefore(' ')) { path }
+            val hash = line.substringBefore(' ')
+            if (hash.startsWith("retained:")) retainedOwned += path
+            require(Digests.sha256(bytes) == hash.removePrefix("retained:")) { path }
             files[path] = String(bytes, Charsets.UTF_8)
         }
-        return Snapshot(candidate, files, conflict)
+        return Snapshot(candidate, files, conflict, retainedOwned)
     }
 
-    fun publish(parent: KeelLock?, identity: KeelLock, tree: Map<String, String>, conflict: Boolean = false) {
+    fun publish(
+        parent: KeelLock?,
+        identity: KeelLock,
+        tree: Map<String, String>,
+        conflict: Boolean = false,
+        retainedOwned: Set<String> = emptySet(),
+    ) {
         try {
             Files.createDirectories(pending)
             val previous = if (Files.isRegularFile(pointer)) String(Files.readAllBytes(pointer), Charsets.UTF_8).lineSequence().firstOrNull() else null
@@ -65,7 +84,8 @@ internal class Pending(project: Path) {
             )
             tree.entries.forEachIndexed { index, (path, content) ->
                 Files.writeString(stage.resolve("$index.src"), content)
-                lines += Digests.sha256(content) + " " + Base64.getEncoder().encodeToString(path.toByteArray())
+                val tag = if (conflict && path in retainedOwned) "retained:" else ""
+                lines += tag + Digests.sha256(content) + " " + Base64.getEncoder().encodeToString(path.toByteArray())
             }
             Files.write(manifest, lines)
             val checksum = Digests.sha256File(manifest)

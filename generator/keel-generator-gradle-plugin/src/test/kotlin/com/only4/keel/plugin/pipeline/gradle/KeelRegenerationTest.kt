@@ -633,6 +633,16 @@ class KeelRegenerationTest {
         assertTrue(Files.readString(handler).contains("<<<<<<<"))
         assertFalse(old == Files.readString(dto))
         Files.writeString(handler, "// resolved\n")
+        val rendered = Files.readString(dto)
+        val parent = Files.readString(dir.resolve("keel.lock"))
+        Files.writeString(dto, old)
+        for (rejected in listOf(accept(dir), update(dir))) {
+            assertEquals(3, rejected.exit, rejected.err)
+            assertTrue(rejected.err.contains("OWNED_FILE_DRIFT"), rejected.err)
+        }
+        assertEquals(parent, Files.readString(dir.resolve("keel.lock")))
+        assertEquals(old, Files.readString(dto))
+        Files.writeString(dto, rendered)
         Files.delete(dir.resolve(CMD))
         val result = accept(dir)
         assertEquals(0, result.exit, result.err)
@@ -779,6 +789,13 @@ class KeelRegenerationTest {
         Files.writeString(model, complete)
         assertEquals(3, update(dir).exit)
         Files.writeString(dir.resolve(HANDLER), "// resolved\n")
+        // Returning to the committed inputs cannot accept a different conflict candidate.
+        Files.writeString(model, complete.substringBefore("  PageOrders:"))
+        installHandlerOverride(dir, "// initial", TODO_TEXT)
+        assertEquals(4, accept(dir).exit)
+        assertEquals(parent, Files.readString(lock))
+        installHandlerOverride(dir, "// initial", "// theirs")
+        Files.writeString(model, complete)
         assertEquals(0, accept(dir).exit)
         val pending = dir.resolve("build/keel/regeneration/pending")
         val tree = pending.resolve(Files.readAllLines(pending.resolve("current")).first())
@@ -828,6 +845,30 @@ class KeelRegenerationTest {
             if (it.path == HANDLER) it.copy(merged = Digests.sha256(ours)) else it
         })
         assertEquals(expected, KeelLockCodec.read(lock))
+    }
+
+    @Test
+    fun `conflict preserves unchanged adopted projections but not subsequent drift`() {
+        val dir = copyFixture()
+        val dto = dir.resolve(SUBMIT_ENDPOINT_DTO)
+        Files.createDirectories(dto.parent)
+        val adopted = "// existing projection\n"
+        Files.writeString(dto, adopted)
+        installHandlerOverride(dir, "// initial", TODO_TEXT)
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        replaceTodoLine(dir.resolve(HANDLER), "// ours")
+        installHandlerOverride(dir, "// initial", "// theirs")
+        assertEquals(3, update(dir).exit)
+        Files.writeString(dir.resolve(HANDLER), "// resolved\n")
+        assertEquals(adopted, Files.readString(dto))
+        Files.writeString(dto, "// drift\n")
+        assertEquals(3, accept(dir).exit)
+        assertEquals(3, update(dir).exit)
+        Files.writeString(dto, adopted)
+        assertEquals(0, accept(dir).exit)
+        assertEquals(0, update(dir).exit)
+        assertEquals(adopted, Files.readString(dto))
     }
 
     private fun commitStoredBaseline(project: Path) {
