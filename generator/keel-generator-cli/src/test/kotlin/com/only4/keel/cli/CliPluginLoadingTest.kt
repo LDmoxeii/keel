@@ -8,6 +8,10 @@ import com.only4.keel.plugin.pipeline.api.PIPELINE_EXTENSION_SPI_VERSION
 import com.only4.keel.plugin.pipeline.api.PipelineContribution
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionProvider
+import com.only4.keel.plugin.pipeline.core.regeneration.KeelAcceptEngine
+import com.only4.keel.plugin.pipeline.core.regeneration.KeelUpdateEngine
+import com.only4.keel.plugin.pipeline.core.regeneration.KeelPreconditionException
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -16,6 +20,63 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class CliPluginLoadingTest {
+    @Test
+    fun externalOverrideReplaysAddonBuildSegment(@TempDir tempDir: Path) =
+        replayReport(tempDir, "company", "build", ReportProvider::class.java)
+
+    @Test
+    fun codegenOverrideTracksBuildTemplateOnly(@TempDir tempDir: Path) =
+        replayReport(tempDir, "codegen/templates", "build", ReportProvider::class.java)
+
+    @Test
+    fun codegenOverrideTracksKotlinCacheTemplateOnly(@TempDir tempDir: Path) =
+        replayReport(tempDir, "codegen/templates", ".kotlin", KotlinReportProvider::class.java)
+
+    private fun replayReport(tempDir: Path, root: String, segment: String, provider: Class<*>) {
+        val project = CliTestSupport.copyParityFixture(tempDir.resolve("project"))
+        CliTestSupport.enableTemplateOverride(project)
+        val config = project.resolve("keel.yaml")
+        Files.writeString(config, Files.readString(config).replace("[codegen/templates]", "[$root]"))
+        val template = project.resolve("$root/addons/foo/$segment/report.kt.peb")
+        Files.createDirectories(template.parent)
+        Files.writeString(template, "first")
+        val jar = tempDir.resolve("plugin.jar")
+        CliTestSupport.createPluginJar(jar, provider.name)
+        fun update() = KeelUpdateEngine(project, listOf(jar), "1.0.0", false, false, System.out, System.err).run()
+        fun git(vararg args: String) {
+            val process = ProcessBuilder("git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args)
+                .directory(project.toFile()).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            assertEquals(0, process.waitFor(), output)
+        }
+        git("init")
+        git("config", "core.autocrlf", "false")
+        git("add", ".")
+        git("commit", "-m", "inputs")
+        assertEquals(0, update())
+        val marker = project.resolve("plugin-marker.txt")
+        assertEquals("first", Files.readString(marker).trim())
+        git("add", ".", ":!build")
+        git("commit", "-m", "baseline")
+        val lock = project.resolve("keel.lock")
+        val baseline = Files.readString(lock)
+        Files.writeString(template.resolveSibling("unrelated.kt.peb"), "ignored")
+        assertEquals(0, update())
+        assertEquals(baseline, Files.readString(lock))
+        assertTrue(project.resolve("build").toFile().deleteRecursively())
+        Files.writeString(template, "second")
+        assertThrows<KeelPreconditionException> {
+            KeelAcceptEngine(project, listOf(jar), "1.0.0", false, System.out, System.err).run()
+        }
+        assertEquals(0, update())
+        assertEquals("second", Files.readString(marker).trim())
+
+        val before = CliTestSupport.treeHash(project)
+        CliTestSupport.createPluginJar(jar, TraversalProvider::class.java.name)
+        val rejected = assertThrows<IllegalArgumentException> { update() }
+        assertTrue(rejected.message!!.contains("addons/foo/build/../build/report.kt.peb"))
+        assertEquals(before, CliTestSupport.treeHash(project))
+    }
 
     @Test
     fun loadsPluginJarsAndRendersPluginArtifacts(@TempDir tempDir: Path) {
@@ -133,7 +194,10 @@ class CliPluginLoadingTest {
         assertTrue(cli.stderr.contains("duplicate pipeline extension id: cli-test-plugin"))
     }
 
-    abstract class BasePluginProvider : PipelineExtensionProvider {
+    abstract class BasePluginProvider(
+        private val addonId: String? = null,
+        private val template: String = "plugin-marker.peb",
+    ) : PipelineExtensionProvider {
         companion object {
             const val ADDON_ID = "SinglePluginProvider-addon"
         }
@@ -146,13 +210,13 @@ class CliPluginLoadingTest {
 
         override val contributions: List<PipelineContribution> = listOf(
             object : ArtifactAddonProvider {
-                override val id: String = this@BasePluginProvider.javaClass.simpleName + "-addon"
+                override val id: String = addonId ?: (this@BasePluginProvider.javaClass.simpleName + "-addon")
 
                 override fun plan(context: ArtifactAddonContext): List<ArtifactPlanItem> = listOf(
                     ArtifactPlanItem(
                         generatorId = "cli-test-plugin",
                         moduleRole = "project",
-                        templateId = "addons/${ADDON_ID}/plugin-marker.peb",
+                        templateId = "addons/$id/$template",
                         outputPath = "plugin-marker.txt",
                         context = context.modelInputs.singleOrNull()?.let { input ->
                             val label = (input.content as Map<*, *>)["label"] as? String
@@ -167,6 +231,9 @@ class CliPluginLoadingTest {
     }
 
     class SinglePluginProvider : BasePluginProvider()
+    class ReportProvider : BasePluginProvider("foo", "build/report.kt.peb")
+    class KotlinReportProvider : BasePluginProvider("foo", ".kotlin/report.kt.peb")
+    class TraversalProvider : BasePluginProvider("foo", "build/../build/report.kt.peb")
 
     class DuplicatePluginProvider : BasePluginProvider()
 }

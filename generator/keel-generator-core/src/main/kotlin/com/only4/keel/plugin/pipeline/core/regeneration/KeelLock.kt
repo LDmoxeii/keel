@@ -148,7 +148,7 @@ object KeelLockCodec {
         checkField(lock.modelDigest.matches(digest), "model.digest")
         checkField(lock.extensionsDigest.matches(digest), "extensions.digest")
         checkField(lock.templateIds == lock.templateIds.distinct().sorted() &&
-            lock.templateIds.all(::safeSourcePath), "extensions.templateIds")
+            lock.templateIds.all(::safeTemplateId), "extensions.templateIds")
         checkField(lock.modelAddons == lock.modelAddons.distinct().sortedWith(addonOrder) &&
             lock.modelAddons.all { owner ->
                 listOf(owner.extensionId, owner.contributionId).all { id ->

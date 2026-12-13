@@ -14,9 +14,13 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 
-internal fun safeSourcePath(path: String): Boolean =
+// Template IDs are inputs; only checked-in source outputs reserve the build directory.
+internal fun safeTemplateId(path: String): Boolean =
     path.none { it == '\\' || it == ':' || it.isISOControl() } &&
-        path.split('/').none { it.isBlank() || it == "." || it == ".." || it.equals("build", true) || it.equals(".git", true) }
+        path.split('/').none { it.isBlank() || it == "." || it == ".." || it.equals(".git", true) }
+
+internal fun safeSourcePath(path: String): Boolean =
+    safeTemplateId(path) && path.split('/').none { it.equals("build", true) }
 
 /** Validate the complete write set before reading existing sources or applying any part of the plan. */
 internal fun preflightRegeneration(
@@ -79,6 +83,7 @@ private val excludedCodegenDirs = setOf("build", ".gradle", ".kotlin")
 internal fun overrideCandidates(root: Path, dirs: List<String>, ids: List<String>): List<List<String>> {
     val project = root.toAbsolutePath().normalize()
     return ids.map { id ->
+        require(safeTemplateId(id)) { "Invalid template ID: $id" }
         dirs.map { dir ->
             val file = Path.of(dir).resolve(id).normalize()
             require(file.startsWith(project)) { "Template outside project: $id" }
@@ -109,19 +114,21 @@ fun generationIdentity(
                 }
         }
     }
-    // codegen/ already participates in v2. For other roots probe only actual template names,
-    // including extensionless ones, never the directory tree (overrideDirs can include ".").
+    // Probe only planned names missed by the codegen walk. An excluded segment can
+    // occur in either the override root or the template ID (addons/foo/build/...).
     val codegenRoot = codegen.toAbsolutePath().normalize()
-    val needsTemplateInputs = overrideDirs.any { dir ->
+    val hasUnscannedRoot = overrideDirs.any { dir ->
         val path = Path.of(dir)
         !path.startsWith(codegenRoot) || codegenRoot.relativize(path).any { it.toString() in excludedCodegenDirs }
     }
-    val ids = if (needsTemplateInputs) {
+    val ids = if (overrideDirs.isNotEmpty()) {
         val planned = templateIds ?: KeelRenderer(root).plan(KeelConfigLoader.load(root).config, plugins)
             .planItems.map { it.templateId }
-        planned.distinct().sorted()
+        planned.distinct().filter { id ->
+            hasUnscannedRoot || id.split('/').any { it in excludedCodegenDirs }
+        }.sorted()
     } else emptyList()
-    if (needsTemplateInputs) {
+    if (hasUnscannedRoot || ids.isNotEmpty()) {
         fields.add("template-overrides")
         overrideCandidates(root, overrideDirs, ids).forEachIndexed { index, candidates ->
             fields.addAll(listOf("template", ids[index]))
