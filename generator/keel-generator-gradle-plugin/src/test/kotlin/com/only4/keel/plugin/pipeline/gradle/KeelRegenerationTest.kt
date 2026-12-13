@@ -871,6 +871,47 @@ class KeelRegenerationTest {
         assertEquals(adopted, Files.readString(dto))
     }
 
+    @Test
+    fun `occupied output is not a deletion in accept or update`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val dto = dir.resolve(SUBMIT_ENDPOINT_DTO)
+        Files.move(dto, tempDir.resolve("saved-dto"))
+        Files.createDirectory(dto)
+        val lock = dir.resolve("keel.lock")
+        val pending = dir.resolve("build/keel/regeneration/pending/current")
+        val before = listOf(lock, pending, dir.resolve(HANDLER)).associateWith(Files::readString)
+        for (attempt in listOf({ accept(dir) }, { update(dir, "--dry-run") }, { update(dir) })) {
+            val result = attempt()
+            assertEquals(3, result.exit, result.err)
+            assertTrue(result.err.contains("UNMANAGED_PATH_OCCUPIED") && result.err.contains(SUBMIT_ENDPOINT_DTO))
+            before.forEach { (path, contents) -> assertEquals(contents, Files.readString(path)) }
+            assertTrue(Files.isDirectory(dto))
+        }
+    }
+
+    @Test
+    fun `adoption checks occupied targets and blocked parents before creating any source`() {
+        val dir = copyFixture()
+        initGit(dir)
+        val dto = dir.resolve(SUBMIT_ENDPOINT_DTO)
+        Files.createDirectories(dto)
+        for (blocked in listOf(dto, dto.parent)) {
+            if (blocked != dto) {
+                Files.delete(dto)
+                Files.delete(dto.parent)
+                Files.writeString(blocked, "// not a directory")
+            }
+            val result = update(dir)
+            assertEquals(3, result.exit, result.err)
+            assertTrue(result.err.contains("UNMANAGED_PATH_OCCUPIED"))
+            assertFalse(Files.exists(dir.resolve(HANDLER)))
+            assertFalse(Files.exists(dir.resolve("keel.lock")))
+            assertFalse(Files.exists(dir.resolve("build/keel/regeneration/pending/current")))
+        }
+    }
+
     private fun commitStoredBaseline(project: Path) {
         val path = project.resolve("keel.lock")
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))

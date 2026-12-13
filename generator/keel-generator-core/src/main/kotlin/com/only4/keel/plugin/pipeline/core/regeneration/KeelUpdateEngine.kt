@@ -42,7 +42,9 @@ class KeelUpdateEngine(
         val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars)
         val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
         val committed by lazy { replay.committed() }
-        val lock = working ?: committed ?: return adopt(identity, theirs, lockPath)
+        val lock = working ?: committed
+        checkSourceTargets(projectDir, theirs.keys + lock?.outputs.orEmpty().map { it.path })
+        if (lock == null) return adopt(identity, theirs, lockPath)
         val pending = try {
             working?.let { Pending(projectDir).read(it) }
         } catch (failure: KeelPreconditionException) {
@@ -144,10 +146,6 @@ class KeelUpdateEngine(
                 val baseContent = base[path]
                 val target = projectDir.resolve(path)
                 val exists = Files.isRegularFile(target)
-                if (!exists && Files.exists(target)) {
-                    unmanaged += path
-                    continue
-                }
                 val recorded = lockOutputs[path]
                 val baseSha = baseContent?.let(Digests::sha256)
                 val theirsSha = Digests.sha256(artifact.content)

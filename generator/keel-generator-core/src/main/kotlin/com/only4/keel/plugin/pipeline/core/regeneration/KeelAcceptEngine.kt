@@ -32,6 +32,7 @@ class KeelAcceptEngine(
         planned.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
 
         val scanPaths = (lock.outputs.map { output -> output.path } + planned).distinct().sorted()
+        checkSourceTargets(projectDir, scanPaths)
         val conflicts = scanPaths.filter { path ->
             ConflictMarkerScanner.hasMarkers(projectDir.resolve(path))
         }

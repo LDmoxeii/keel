@@ -10,6 +10,22 @@ internal fun safeSourcePath(path: String): Boolean =
     path.none { it == '\\' || it == ':' || it.isISOControl() } &&
         path.split('/').none { it.isBlank() || it == "." || it == ".." || it.equals("build", true) || it.equals(".git", true) }
 
+/** A missing file may be a deliberate deletion. A directory or blocked parent never is. */
+internal fun checkSourceTargets(root: Path, paths: Collection<String>) {
+    for (path in paths) {
+        val target = root.resolve(path)
+        if (Files.isRegularFile(target)) continue
+        var current = root
+        for (part in Path.of(path)) {
+            current = current.resolve(part)
+            if (Files.notExists(current, java.nio.file.LinkOption.NOFOLLOW_LINKS)) break
+            if (current == target || !Files.isDirectory(current)) {
+                throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path (blocked by ${root.relativize(current)})")
+            }
+        }
+    }
+}
+
 internal fun generationDigest(fields: List<String>): String {
     val bytes = ByteArrayOutputStream()
     DataOutputStream(bytes).use { stream ->
