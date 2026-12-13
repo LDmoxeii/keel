@@ -73,6 +73,7 @@ data class DbTableSnapshot(
     val uniqueConstraints: List<UniqueConstraintModel>,
     val parentTable: String? = null,
     val aggregateRoot: Boolean = true,
+    val aggregateName: String? = null,
 )
 
 data class EndpointHttpRoute(val method: String, val path: String, val noResponseBody: Boolean)

@@ -10,7 +10,37 @@ aggregates:
     fields:
       id: { type: uuid }
       code: { type: string, max: 64, required: true }
+  Receipt:
+    context: catalog
+    table: receipt
+    fields:
+      id: { type: long, allocation: database-identity }
+      code: { type: string, required: true }
+  Voucher:
+    context: catalog
+    table: voucher
+    fields:
+      id: { type: long, allocation: assigned }
+      code: { type: string, required: true }
+  LinkRecord:
+    context: catalog
+    table: link_record
+    fields:
+      id: { type: uuid }
+      receiptId: { type: long, required: true, references: Receipt }
+      voucherId: { type: long, required: true, references: Voucher }
+      itemId: { type: uuid, required: true, references: Item }
 operations:
+  LinkItem:
+    kind: command
+    context: catalog
+    input:
+      receiptId: { type: "id<Receipt>", required: true }
+      voucherId: { type: "id<Voucher>", required: true }
+      itemId: { type: "id<Item>", required: true }
+    output:
+      receiptId: { type: "id<Receipt>", required: true }
+      voucherId: { type: "id<Voucher>" }
   AddItem:
     kind: command
     context: catalog

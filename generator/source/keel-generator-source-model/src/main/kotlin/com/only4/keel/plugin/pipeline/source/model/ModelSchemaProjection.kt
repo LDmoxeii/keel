@@ -12,7 +12,7 @@ import com.only4.keel.plugin.pipeline.api.UniqueConstraintModel
 import java.util.Locale
 
 /**
- * 聚合 → 表快照。列类型、主键、唯一约束、外键与受管策略都只从模型读取。
+ * 聚合 → 表快照。列类型、主键、唯一约束、外键与主键分配都只从模型读取。
  *
  * 这是模型驱动生成的桥：下游 `DefaultCanonicalAssembler` 仍按表快照推导实体、Schema 与仓储。
  * 索引（`aggregates.*.indexes`）不在表快照形状里，实体生成不消费；DDL 视图单独从模型渲染。
@@ -36,6 +36,7 @@ object ModelSchemaProjection {
         }
         return DbTableSnapshot(
             tableName = tableName,
+            aggregateName = aggregate.name,
             comment = aggregate.description.orEmpty(),
             columns = columns,
             primaryKey = primaryKey,

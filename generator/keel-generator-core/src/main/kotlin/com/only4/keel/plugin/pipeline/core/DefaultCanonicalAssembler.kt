@@ -198,28 +198,26 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             .toMap()
         val aggregateRootIdsByTable = supportedTables
             .filter { it.aggregateRoot }
-            .mapNotNull { table ->
-                generatedOwnStrongIdsByTableName[table.tableName.lowercase(Locale.ROOT)]
-                    ?.let { strongId ->
-                        val idPackage = artifactLayout.aggregateEntityPackage(
-                            AggregateNaming.tableSegment(table.tableName)
-                        )
-                        table.tableName.lowercase(Locale.ROOT) to AggregateRootStrongId(
-                            qualifiedTypeName = "$idPackage.${strongId.typeName}",
-                            generated = strongId,
-                        )
-                    }
+            .associate { table ->
+                val key = table.tableName.lowercase(Locale.ROOT)
+                val column = table.columns.single { isTablePrimaryKeyColumn(table, it) }
+                val strongId = generatedOwnStrongIdsByTableName[key]
+                val type = if (strongId == null) column.kotlinType else {
+                    val idPackage = artifactLayout.aggregateEntityPackage(AggregateNaming.tableSegment(table.tableName))
+                    "$idPackage.${strongId.typeName}"
+                }
+                key to AggregateRootId(type, column, strongId)
             }
-            .toMap()
-        val aggregateRootIdsByName = aggregateRootIdsByTable.mapKeys { (tableName, _) ->
-            AggregateNaming.entityName(supportedTablesByName.getValue(tableName).tableName)
+        val aggregateRootIdsByName = aggregateRootIdsByTable.mapKeys { (key, _) ->
+            val table = supportedTablesByName.getValue(key)
+            table.aggregateName ?: AggregateNaming.entityName(table.tableName)
         }
         fun resolveAggregateId(field: SemanticFieldSnapshot): SemanticFieldSnapshot {
             val reference = field.aggregateIdReference ?: return field
             val id = aggregateRootIdsByTable[reference.tableName.lowercase(Locale.ROOT)]
                 ?: throw ModelException(
                     ErrorCode.MODEL_SHAPE, reference.sourceFile, reference.sourceKey,
-                    "聚合 ${reference.aggregateName} 不生成 Strong ID",
+                    "聚合 ${reference.aggregateName} 没有可用的聚合根主键",
                 )
             return field.copy(
                 typeExpression = id.qualifiedTypeName + if (field.typeExpression.endsWith("?")) "?" else "",
@@ -246,7 +244,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
                 .filterNot { it.parentRef }
                 .map { column ->
                     val fieldName = lowerCamelIdentifier(column.name)
-                    val resolvedType = resolveStrongIdFieldType(
+                    val resolvedType = resolveReferenceType(
                         tableName = table.tableName,
                         column = column,
                         aggregateRootIdsByName = aggregateRootIdsByName,
@@ -554,20 +552,31 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         val backing: ResolvedStrongIdBacking,
     )
 
-    private data class AggregateRootStrongId(
+    private data class AggregateRootId(
         val qualifiedTypeName: String,
-        val generated: GeneratedOwnStrongId,
+        val column: DbColumnSnapshot,
+        val generated: GeneratedOwnStrongId?,
     )
 
-    private fun resolveStrongIdFieldType(
+    private fun resolveReferenceType(
         tableName: String,
         column: DbColumnSnapshot,
-        aggregateRootIdsByName: Map<String, AggregateRootStrongId>,
+        aggregateRootIdsByName: Map<String, AggregateRootId>,
     ): String? {
         val reference = column.references?.takeIf { it.isNotBlank() }
         if (reference != null) {
             val aggregateRootId = requireNotNull(aggregateRootIdsByName[reference]) {
                 "model references '$reference' but it does not match a generated aggregate root"
+            }
+            if (aggregateRootId.generated == null) {
+                val target = aggregateRootId.column
+                require(column.jdbcType == target.jdbcType &&
+                    column.kotlinType.removePrefix("kotlin.") == target.kotlinType.removePrefix("kotlin.")
+                ) {
+                    "aggregate reference $tableName.${column.name} storage ${column.kotlinType} " +
+                        "does not match $reference backing ${target.kotlinType}"
+                }
+                return aggregateRootId.qualifiedTypeName
             }
             val referenceBacking = AggregateStrongIdBackingResolver.resolve(
                 tableName = tableName,
@@ -590,11 +599,11 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         val idColumn = table.columns.firstOrNull { it.name.equals(primaryKeyColumn, ignoreCase = true) }
             ?: return null
         val strategy = idColumn.allocation ?: "uuid7"
-        if (strategy != "uuid7") return null
         require(idColumn.references.isNullOrBlank()) {
             "primary key ${table.tableName}.${idColumn.name} cannot also reference another aggregate"
         }
 
+        if (strategy != "uuid7") return null
         return GeneratedOwnStrongId(
             typeName = ownStrongIdTypeName(AggregateNaming.entityName(table.tableName)),
             strategy = strategy,

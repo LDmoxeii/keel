@@ -2756,9 +2756,9 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `ref aggregate to primitive generated root fails fast`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            assembleAggregate(
+    fun `references use native root keys and reject incompatible storage`() {
+        for (allocation in listOf("assigned", "database-identity")) {
+            fun assemble(type: String) = assembleAggregate(
                 config = baseAggregateConfig(),
                 tables = listOf(
                     table(
@@ -2770,7 +2770,7 @@ class DefaultCanonicalAssemblerTest {
                                 "Long",
                                 false,
                                 primaryKey = true,
-                                idStrategy = "database-identity",
+                                idStrategy = allocation,
                             )
                         ),
                         primaryKey = listOf("id"),
@@ -2782,8 +2782,8 @@ class DefaultCanonicalAssemblerTest {
                             column("id", "VARCHAR", "String", false, primaryKey = true),
                             column(
                                 "media_processing_task_id",
-                                "BIGINT",
-                                "Long",
+                                if (type == "Long") "BIGINT" else "VARCHAR",
+                                type,
                                 true,
                                 references = "MediaProcessingTask",
                             ),
@@ -2793,9 +2793,11 @@ class DefaultCanonicalAssemblerTest {
                     )
                 )
             )
+            val content = assemble("Long").model.entities.single { it.name == "Content" }
+            assertEquals("Long", content.fields.single { it.name == "mediaProcessingTaskId" }.type)
+            val error = assertThrows(IllegalArgumentException::class.java) { assemble("String") }
+            assertTrue(error.message!!.contains("content.media_processing_task_id"))
         }
-
-        assertTrue(error.message!!.contains("model references 'MediaProcessingTask' but it does not match a generated aggregate root"))
     }
 
     @Test
