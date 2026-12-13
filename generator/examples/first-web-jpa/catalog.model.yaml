@@ -1,0 +1,31 @@
+project:
+  name: "first-slice"
+contexts:
+  catalog:
+    description: Catalog
+aggregates:
+  Item:
+    context: catalog
+    table: catalog_item
+    fields:
+      id: { type: uuid, managed: identifier.uuid7 }
+      code: { type: string, max: 64, required: true }
+operations:
+  AddItem:
+    kind: command
+    context: catalog
+    input:
+      code: { type: string, required: true }
+    output:
+      code: { type: string, required: true }
+endpoints:
+  AddItem:
+    transport: http
+    context: catalog
+    method: POST
+    path: /catalog/items
+    operationId: catalog.add
+    input:
+      code: { type: string, required: true }
+    output:
+      code: { type: string, required: true }

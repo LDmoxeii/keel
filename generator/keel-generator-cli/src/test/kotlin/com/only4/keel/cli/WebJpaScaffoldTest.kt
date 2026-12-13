@@ -15,6 +15,7 @@ class WebJpaScaffoldTest {
     fun `model alone drives aggregate authoring and managed files`(@TempDir project: Path) {
         assertEquals(0, scaffold(listOf("--project", project.toString(), "--artifact", "demo"), System.out))
         assertFalse(project.resolve("keel.yaml").readText().contains("aggregate"))
+        assertTrue("build/" in project.resolve(".gitignore").readText().lines())
         fun render(name: String): Set<String> {
             val out = project.resolve(name)
             val result = CliTestSupport.run("render", "--project", project.toString(), "--out", out.toString())
