@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     api(project(":generator:keel-generator-api"))
+    implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.20")
     implementation(project(":generator:keel-generator-json"))
     implementation(project(":generator:keel-generator-agent"))
     implementation(project(":generator:keel-generator-config"))

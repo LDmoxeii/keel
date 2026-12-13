@@ -57,7 +57,7 @@ internal object AggregateRelationInference {
             AggregateNaming.entityName(table.tableName) to ScalarFields(
                 tableName = table.tableName,
                 columnNamesByFieldName = table.columns
-                    .associate { column -> lowerCamelIdentifier(column.name) to column.name },
+                    .associate { column -> (column.fieldName ?: lowerCamelIdentifier(column.name)) to column.name },
             )
         }
 

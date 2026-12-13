@@ -38,7 +38,7 @@ class StructuralVerificationCompilerTest {
                 open fun inheritedCall() = 0
             }
 
-            data class Sample(val links: List<Linked?>?) : Parent() {
+            data class Sample(@field:kotlin.jvm.Transient val links: List<Linked?>?) : Parent() {
                 constructor(link: Linked) : this(listOf(link))
                 val computed: verification.other.Target? get() = null
                 val delegated: String by lazy { "text" }
@@ -73,6 +73,7 @@ class StructuralVerificationCompilerTest {
         assertEquals("property", links.get("kind").asText())
         assertEquals(nullableLinks, links.get("type").asText())
         assertEquals(nullableLinks, links.get("backingFieldType").asText())
+        assertEquals(1, links.path("mapping").path("kotlin.jvm.Transient").size())
         assertEquals(sample.invariantSeparatorsPathString, links.get("sourceFile").asText())
         assertEquals(10, links.get("sourceLine").asInt())
         val computed = declaration("Sample.computed")

@@ -33,6 +33,7 @@ internal fun compareVerificationIr(
     expected: Map<String, RenderedArtifact>,
     verbose: Boolean,
     err: PrintStream,
+    entities: Set<String> = emptySet(),
 ): List<VerificationDrift> {
     if (expected.isEmpty()) return emptyList()
     val scratch = Files.createTempDirectory("keel-verify-")
@@ -81,7 +82,7 @@ internal fun compareVerificationIr(
                 sourcePaths.forEach { path ->
                     drift += compareVerificationDeclarations(
                         path, expected.getValue(path).ownership,
-                        wanted[path].orEmpty(), actual[path].orEmpty(),
+                        wanted[path].orEmpty(), actual[path].orEmpty(), path in entities,
                     )
                 }
             }
@@ -189,15 +190,18 @@ internal fun compareVerificationDeclarations(
     ownership: ArtifactOwnership,
     expected: List<JsonNode>,
     actual: List<JsonNode>,
+    entity: Boolean = false,
 ): List<VerificationDrift> = buildList {
     fun anchor(declaration: JsonNode) = declaration.path("kind").asText() to declaration.path("fqName").asText()
     fun line(declaration: JsonNode) = declaration.path("sourceLine").asInt()
-    fun signature(declaration: JsonNode): Map<String, JsonNode> = declaration.fields().asSequence()
+    val mapping = if (entity) EntityMappingContract(expected) else null
+    fun signature(declaration: JsonNode): Map<String, Any> = declaration.fields().asSequence()
         .filterNot { (key, _) ->
             // Kotlin build plugins may adjust modality/backend storage independently of the declared Kotlin type.
-            key in setOf("sourceFile", "sourceLine", "modality", "backingFieldType")
+            key in setOf("sourceFile", "sourceLine", "modality", "backingFieldType", "mapping", "getterMapping") ||
+                (entity && key == "supertypes")
         }
-        .associate { it.key to it.value }
+        .associate { it.key to it.value } + mapping?.signature(declaration).orEmpty()
     fun typeFace(declaration: JsonNode) = listOf(declaration.get("type"), declaration.get("supertypes"))
     val actualGroups = actual.groupBy(::anchor).mapValues { (_, group) -> group.toMutableList() }.toMutableMap()
     val expectedGroups = expected.filterNot { declaration ->
@@ -226,6 +230,19 @@ internal fun compareVerificationDeclarations(
             }
         }
         actualGroups[key] = unmatched
+    }
+    if (entity) {
+        val entityNames = expected.filter { it.path("kind").asText() == "class" }
+            .map { it.path("fqName").asText() }
+        for (extra in actualGroups.values.flatten()) {
+            if (extra.path("owner").asText() !in entityNames) continue
+            for (site in listOf("mapping", "getterMapping")) {
+                val annotations = extra.path(site)
+                if (annotations.has("Id") || annotations.has("EmbeddedId")) {
+                    add(VerificationDrift(path, line(extra), "extra-element", "no additional primary key", anchor(extra).second))
+                }
+            }
+        }
     }
     if (ownership == ArtifactOwnership.OWNED) {
         for ((key, declarations) in actualGroups) {

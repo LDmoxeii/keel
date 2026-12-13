@@ -273,11 +273,13 @@ class KeelUpdateEngine(
         // 合并结果按磁盘原有换行还原，避免“每行都算改动”的整文件冲突。
         val oursText = Files.readString(ours, Charsets.UTF_8)
         val usesCrlf = oursText.contains("\r\n")
-        val inputs = MergeSources(oursText.toLf(), baseContent.orEmpty().toLf(), theirsContent.toLf()).alignImports(path)
-        Files.writeString(oursCopy, inputs.ours)
-        Files.writeString(baseFile, inputs.base)
-        Files.writeString(theirsFile, inputs.theirs)
-        val merged = merger.merge(oursCopy, baseFile, theirsFile)
+        val sources = MergeSources(oursText.toLf(), baseContent.orEmpty().toLf(), theirsContent.toLf())
+        val merged = sources.mergeKotlin(path) { inputs ->
+            Files.writeString(oursCopy, inputs.ours)
+            Files.writeString(baseFile, inputs.base)
+            Files.writeString(theirsFile, inputs.theirs)
+            merger.merge(oursCopy, baseFile, theirsFile)
+        }
         val content = if (usesCrlf) merged.content.replace("\r\n", "\n").replace("\n", "\r\n") else merged.content
         return MergeResult(content, merged.conflictBlocks)
     }

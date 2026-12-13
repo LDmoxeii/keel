@@ -57,6 +57,7 @@ object ModelSchemaProjection {
         val type = scalar(model, field, aggregate)
         return DbColumnSnapshot(
             name = physicalName(field),
+            fieldName = field.name,
             dbType = type.dbType,
             kotlinType = type.kotlinType,
             nullable = field.name != "id" && !field.required,
