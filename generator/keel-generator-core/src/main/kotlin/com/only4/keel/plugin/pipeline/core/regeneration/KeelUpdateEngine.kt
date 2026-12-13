@@ -15,6 +15,7 @@ import java.nio.file.Path
 data class TheirsArtifact(
     val content: String,
     val ownership: ArtifactOwnership,
+    val endpoint: Boolean = false,
 )
 
 /**
@@ -168,7 +169,14 @@ class KeelUpdateEngine(
                     unmanaged += path
                     continue
                 }
-                if (artifact.ownership == ArtifactOwnership.OWNED) {
+                val annotated = artifact.ownership == ArtifactOwnership.ANNOTATED
+                val disk = Files.readString(target)
+                val diskNormalizedSha = Digests.sha256(disk.toLf())
+                // Even after accept, always rebase local annotations from the pure snapshot,
+                // never replace a recorded enhanced file with a fresh projection.
+                val mergeableMessage = annotated && baseContent != null &&
+                    (diskNormalizedSha == baseSha || contractDifference(baseContent, disk, artifact.endpoint) == null)
+                if (artifact.ownership != ArtifactOwnership.SHARED && !mergeableMessage) {
                     val diskSha = Digests.sha256File(target)
                     val expected = if (conflict != null) conflict.expectedOwned(path, recorded) else recorded
                     when {
@@ -180,13 +188,13 @@ class KeelUpdateEngine(
                             retainedOwned += path
                             skipped += path
                         }
+                        // A lost pending snapshot cannot prove which annotations belong to the user.
+                        annotated && (replayedOutputs == null || hasDeclarationAnnotations(disk)) -> ownedDrift += path
                         else -> writes += path to artifact.content
                     }
                     continue
                 }
 
-                val disk = Files.readString(target)
-                val diskNormalizedSha = Digests.sha256(disk.toLf())
                 when {
                     // 磁盘等于 Base：没有手改，直接换成本次生成结果。
                     diskNormalizedSha == baseSha && baseSha != theirsSha -> {
@@ -202,6 +210,8 @@ class KeelUpdateEngine(
                         writes += path to merged.content
                         if (merged.conflictBlocks > 0) {
                             conflicts += path
+                        } else if (annotated && contractDifference(artifact.content, merged.content, artifact.endpoint) != null) {
+                            ownedDrift += path
                         }
                     }
                 }
@@ -287,11 +297,14 @@ class KeelUpdateEngine(
     private fun String.toLf(): String = replace("\r\n", "\n")
 
     private fun renderTheirs(result: PipelineResult): Map<String, TheirsArtifact> {
+        val endpoints = result.publicMessagePaths()
         generatedArtifacts = result.renderedArtifacts
             .filter { artifact -> artifact.outputKind != ArtifactOutputKind.CHECKED_IN_SOURCE }
         return result.renderedArtifacts
             .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
-            .associate { artifact -> artifact.outputPath to TheirsArtifact(artifact.content, artifact.ownership) }
+            .associate { artifact ->
+                artifact.outputPath to TheirsArtifact(artifact.content, artifact.ownership, artifact.outputPath in endpoints)
+            }
             .toSortedMap().also { tree ->
                 tree.keys.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
             }

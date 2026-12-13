@@ -626,6 +626,8 @@ enum class ArtifactOutputKind {
 enum class ArtifactOwnership {
     OWNED,
     SHARED,
+    /** Model-owned message declarations; only project annotations and explicit imports may be added. */
+    ANNOTATED,
 }
 
 sealed interface ArtifactOrigin {

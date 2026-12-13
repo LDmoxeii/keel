@@ -93,7 +93,7 @@ class DesignEndpointArtifactPlanner : GeneratorProvider {
                 ),
                 origin = block.artifactOrigin(),
                 conflictPolicy = config.templates.conflictPolicy,
-                ownership = ArtifactOwnership.OWNED,
+                ownership = ArtifactOwnership.ANNOTATED,
             )
         }
     }
