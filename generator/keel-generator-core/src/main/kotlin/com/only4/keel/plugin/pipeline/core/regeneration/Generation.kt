@@ -1,5 +1,8 @@
 package com.only4.keel.plugin.pipeline.core.regeneration
 
+import com.only4.keel.model.loader.KeelModel
+import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
+import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -73,8 +76,10 @@ fun generationIdentity(
     version: String,
     modelDigest: String,
     plugins: List<Path>,
+    model: KeelModel? = null,
 ): KeelLock {
     val fields = mutableListOf<String>()
+    val inputs = model?.extensions.orEmpty()
     val codegen = root.resolve("codegen")
     if (!Files.notExists(codegen)) {
         Files.walk(codegen).use { paths ->
@@ -99,5 +104,16 @@ fun generationIdentity(
         KeelLockCodec.DEFAULT_GENERATOR_COORDINATE, version, "keel.yaml",
         Digests.sha256File(root.resolve("keel.yaml")), generationDigest(fields), modelDigest,
         emptyList(), emptyList(),
+        inputs.map { ArtifactAddonId(it.extensionId, it.contributionId) }.distinct().sortedWith(addonOrder),
     )
+}
+
+// A declaration disappearing only proves removal when its provider is still present.
+internal fun PipelineResult.requireModelAddons(identity: KeelLock, baseline: KeelLock?, conflict: Snapshot? = null) {
+    val missing = (identity.modelAddons + baseline?.modelAddons.orEmpty() + conflict?.modelAddons.orEmpty())
+        .toSet() - installedAddons
+    if (missing.isNotEmpty()) {
+        val ids = missing.joinToString { "extensions.${it.extensionId}.${it.contributionId}" }
+        throw KeelPreconditionException("MISSING_MODEL_ADDON: $ids; restore the add-on before updating or accepting")
+    }
 }

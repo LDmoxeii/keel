@@ -100,7 +100,7 @@ private fun execute(args: Array<String>, out: PrintStream, err: PrintStream): In
             KeelCliVersion.require()
             return scaffold(args.drop(1), out)
         }
-        "render" -> return render(args.drop(1), out)
+        "render" -> return render(args.drop(1), out, err)
         "update" -> return update(args.drop(1), out, err)
         "accept" -> return accept(args.drop(1), out, err)
         "verify" -> return verifyCommand(args.drop(1), KeelCliVersion.require(), out, err)
@@ -193,7 +193,7 @@ private fun accept(arguments: List<String>, out: PrintStream, err: PrintStream):
     ).run()
 }
 
-private fun render(arguments: List<String>, out: PrintStream): Int {
+private fun render(arguments: List<String>, out: PrintStream, err: PrintStream): Int {
     var projectArg: String? = null
     var outArg: String? = null
     var verbose = false
@@ -240,6 +240,7 @@ private fun render(arguments: List<String>, out: PrintStream): Int {
 
     Files.createDirectories(outDir)
     val result = KeelRenderer(projectDir).render(loaded.config, pluginJars, outDir)
+    result.warnings.forEach(err::println)
     val schema = outDir.resolve("build/keel/views/schema.sql")
     Files.createDirectories(schema.parent)
     Files.writeString(schema, ddl)

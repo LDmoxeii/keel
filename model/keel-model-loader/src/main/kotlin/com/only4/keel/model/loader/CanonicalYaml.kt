@@ -24,7 +24,10 @@ internal object CanonicalYaml {
     )
 
     fun render(model: KeelModel): String {
-        val text = mapper.writeValueAsString(toNode(model))
+        // Arbitrary private strings (e.g. "123") must not round-trip as numbers.
+        val writer = if (model.extensions.isEmpty()) mapper.writer()
+            else mapper.writer().without(YAMLGenerator.Feature.MINIMIZE_QUOTES)
+        val text = writer.writeValueAsString(toNode(model))
         return text.trimEnd('\n') + "\n"
     }
 
@@ -33,10 +36,30 @@ internal object CanonicalYaml {
         "contexts" to mapNode(model.contexts) { contextNode(it) },
         "endpoints" to mapNode(model.endpoints) { endpointNode(it) },
         "events" to mapNode(model.events) { eventNode(it) },
+        "extensions" to mapNode(model.extensions.groupBy { it.extensionId }) { contributions ->
+            mapNode(contributions.groupBy { it.contributionId }) { inputs ->
+                // Top-level declarations are a collection across slices; nested lists are private and ordered.
+                val first = inputs.first().content
+                if (first is List<*>) {
+                    val entries = inputs.flatMap { it.content as List<*> }.map(::privateNode)
+                    arrayOfNodes(entries.sortedBy { it.toString() })
+                } else privateNode(first)
+            }!!
+        },
         "operations" to mapNode(model.operations) { operationNode(it) },
         "project" to projectNode(model.project),
         "types" to mapNode(model.types) { typeNode(it) },
     )
+
+    private fun privateNode(value: Any?): JsonNode = when (value) {
+        is Map<*, *> -> factory.objectNode().also { node ->
+            value.entries.sortedBy { it.key as String }.forEach { (key, item) ->
+                node.set<JsonNode>(key as String, privateNode(item))
+            }
+        }
+        is List<*> -> arrayOfNodes(value.map(::privateNode))
+        else -> mapper.valueToTree(value)
+    }
 
     private fun projectNode(project: ProjectSpec): ObjectNode = obj(
         "description" to text(project.description),

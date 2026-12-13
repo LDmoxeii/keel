@@ -4,6 +4,34 @@ generator inputs 是作者已经明确写下的架构和设计事实。它们来
 
 本页解释输入类别和它们回答的问题。精确的 `keel.yaml` 字段、JSON schema、物理 schema 说明和 manifest 格式请查 [keel.yaml](../reference/keel-yaml.md)、[Design JSON](../reference/design-json.md)、[DB Schema](../reference/db-schema.md)、[Value Object Manifest](../reference/value-object-manifest.md) 和 [Enum Manifest](../reference/enum-manifest.md)。
 
+## 模型中的 add-on 制品
+
+在 `keel.yaml` 中启用内置贡献：
+
+```yaml
+pipelineExtensions:
+  keel:
+    contributions:
+      only-engine-validator: {}
+```
+
+制品声明放在 `*.model.yaml`，例如：
+
+```yaml
+extensions:
+  keel:
+    only-engine-validator:
+      - package: account
+        name: ValidAccount
+        message: 账号无效
+        targets: [FIELD]
+        valueType: String
+```
+
+`extensions.<扩展 ID>.<贡献 ID>` 的值是对象或列表。一个贡献跨切片追加声明时，各切片都使用列表，顶层列表按制品集合计算生成身份，私有字段中的嵌套列表则保留顺序。来源文件和切片顺序只用于定位与诊断，不决定制品内容。扩展和贡献 ID 必须同时匹配已安装的 `ArtifactAddonProvider`；声明本身不安装插件。外部插件通过 `keelPipeline` 或 CLI 的 `--plugin` 加载，在 `ArtifactAddonContext.modelInputs` 中逐切片读取 `file`、`path` 和 `content`，自行校验私有字段。核心模型字段仍严格校验。
+
+Validator 生成注解及嵌套校验器骨架；手写校验逻辑和运行时 JSON Schema 不属于模型输入。
+
 ## Gradle Extension
 
 public pipeline plugin id 是 `io.github.ldmoxeii.keel.pipeline`。项目通过 Gradle extension 把 module layout、source input、type manifests、templates、generators 和 analysis input 连接起来。

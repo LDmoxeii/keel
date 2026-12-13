@@ -90,7 +90,7 @@ keelAnalysisPlan -> keelAnalysisGenerate
 
 ## keelUpdate
 
-`keelUpdate` 是再生成入口。它和 CLI `keel update` 允许配置、模型和 codegen 尚未提交。`keel.lock/v2` 用生成器坐标与版本、配置原始字节、规范模型、codegen 文件与插件内容计算生成指纹；只记录受管源码的最终哈希和抑制路径，不记录提交号。跨 CLI 和 Gradle 使用时，`--plugin` 应提供与 `keelPipeline` 解析结果相同的全部 JAR（包括传递依赖）；文件所在目录和参数顺序不影响指纹。将锁、输入和代码一起提交，Keel 不修改 Git 索引。
+`keelUpdate` 是再生成入口。它和 CLI `keel update` 允许配置、模型和 codegen 尚未提交。`keel.lock/v2` 用生成器坐标与版本、配置原始字节、规范模型、codegen 文件与插件内容计算生成指纹；记录模型 add-on 的扩展与贡献 ID、受管源码的最终哈希和抑制路径，不记录提交号。跨 CLI 和 Gradle 使用时，`--plugin` 应提供与 `keelPipeline` 解析结果相同的全部 JAR（包括传递依赖）；文件所在目录和参数顺序不影响指纹。将锁、输入和代码一起提交，Keel 不修改 Git 索引。
 
 三方合并优先使用 `build/keel/regeneration/pending/` 中校验通过的纯生成快照。快照不可用时，只有工作区输入指纹与锁相符才能自重放；否则使用当前 HEAD 中的锁和匹配输入重放，需提供精确的生成器和插件。无法验证时报 `BASELINE_UNAVAILABLE`，恢复匹配的锁和输入后重试。只有工作区和 HEAD 都没有锁时才首次接纳，保留已有文件。按所有权处理：
 
@@ -98,6 +98,8 @@ keelAnalysisPlan -> keelAnalysisGenerate
 - `OWNED`：生成器可更新，未预期的手改报 `OWNED_FILE_DRIFT`，不覆盖、不合并。
 
 对 `SHARED` 的 Kotlin 源码，若手写和生成两侧都只新增普通显式导入，且没有不同包的同名导入，Keel 会把可识别的导入块合并、去重并稳定排序。删除或替换导入、别名、星号及无法无损处理的注释仍走文本三方合并。正文冲突不会被导入合并掩盖，工作区的 CRLF 换行会保留。
+
+模型扩展的规范化内容参与 `model.digest`。文件位置只用于诊断，等价拆分、改名或调换切片不改变身份。仅声明模型贡献时，v2 的 `extensions` 才写入可选 `modelAddons`，按 `extension`、`contribution` 排序且不重复。有效扩展身份为原 `extensions.digest` 与这些 ID 对按长度分帧后的 SHA-256；未声明时直接使用原摘要。CLI、Gradle 和 evidence 使用同一个 `generation.fingerprint`，其余四项仍是生成器坐标、版本、配置摘要、模型摘要。只读规划会报告未安装的贡献；若当前声明或锁中记录的模型贡献未加载，update 和 accept 会拒绝写入。移除制品时，先保持贡献已安装，删除相应声明并执行 update；手改过的源码仍按受管删除规则保留。
 
 出现冲突块或所有权漂移时，任务以冲突状态退出，`keel.lock` 不推进。CLI `keel update --dry-run` 只报告计划，不写源码、锁或快照。文本冲突会保留本轮纯生成快照；人工解决后可继续 update 或 accept。
 

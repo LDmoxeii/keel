@@ -4,6 +4,16 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "extensions": {
+      "type": "object",
+      "propertyNames": { "pattern": "^\\S+$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "pattern": "^\\S+$" },
+        "additionalProperties": { "type": ["object", "array"] }
+      }
+    },
     "project": { "$ref": "#/definitions/project" },
     "contexts": { "$ref": "#/definitions/contexts" },
     "aggregates": { "$ref": "#/definitions/aggregates" },
