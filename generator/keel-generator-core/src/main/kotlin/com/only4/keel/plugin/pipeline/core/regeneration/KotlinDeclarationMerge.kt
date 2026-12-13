@@ -19,6 +19,10 @@ private fun String.applyEdits(edits: List<Edit>): String =
 private class Declarations(file: KtFile) {
     val declarations = mutableMapOf<String, KtNamedDeclaration>()
     val imports = file.importDirectives.map { it.text }
+    val bindings = file.importDirectives.groupBy(
+        { it.importedName?.asString() },
+        { it.text },
+    )
 
     init {
         visit(file.declarations, file.packageFqName.asString())
@@ -43,8 +47,32 @@ private class Declarations(file: KtFile) {
 // Move the enclosing KtAnnotation once, or refuse a partially competing group.
 private fun KtAnnotationEntry.unitNode(): KtElement = parent as? KtAnnotation ?: this
 
+private data class AnnotationKey(val name: String, val site: String?)
+
+private fun KtAnnotationEntry.key(): AnnotationKey {
+    val site = useSiteTarget ?: (parent as? KtAnnotation)?.useSiteTarget
+    return AnnotationKey(shortName?.asString() ?: throw Competition(text), site?.text)
+}
+
 private fun KtNamedDeclaration.annotationsByName() =
-    annotationEntries.groupBy({ it.shortName?.asString() ?: throw Competition(text) }, { it.unitNode().text })
+    annotationEntries.groupBy({ it.key() }, { it.unitNode() })
+
+// A textually unchanged call can denote a different type. Check both the old
+// and replacement references before hiding local edits from the text merge.
+private fun Declarations.rebinds(base: Declarations, other: Declarations, references: List<KtElement>): Boolean {
+    if (imports == base.imports || references.isEmpty()) return false
+    fun changed(name: String?) = bindings[name] != base.bindings[name] && bindings[name] != other.bindings[name]
+    if (changed(null)) return true // star or unresolved import
+    var rebound = false
+    val visitor = object : KtTreeVisitorVoid() {
+        override fun visitSimpleNameExpression(expression: KtSimpleNameExpression) {
+            if ((expression.parent as? KtUserType)?.qualifier == null && changed(expression.getReferencedName()))
+                rebound = true
+        }
+    }
+    references.forEach { it.accept(visitor) }
+    return rebound
+}
 
 private fun KtClassOrObject.superRange(value: String): Edit {
     val anchor = primaryConstructor ?: typeParameterList ?: nameIdentifier ?: throw Competition(text)
@@ -113,6 +141,14 @@ internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> Mer
         val edits = mutableListOf<Edit>()
         val additions = mutableMapOf<String, String>()
         val headers = mutableMapOf<String, String>()
+        fun List<KtElement>?.texts() = orEmpty().map { it.text }
+        fun checkBindings(location: String, before: List<KtElement>, current: List<KtElement>, after: List<KtElement>) {
+            if (local.imports == next.imports) return
+            if (current.texts() != before.texts() && next.rebinds(old, local, before + current) ||
+                after.texts() != before.texts() && local.rebinds(old, next, before + after) ||
+                local.rebinds(old, next, before) && next.rebinds(old, local, before)
+            ) throw Competition(location)
+        }
         for ((key, original) in old.declarations) {
             val mine = local.declarations[key] ?: continue
             val incoming = next.declarations[key]
@@ -121,12 +157,21 @@ internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> Mer
             val before = original.annotationsByName()
             val after = incoming.annotationsByName()
             val current = mine.annotationsByName()
-            for (name in before.keys + current.keys) {
-                if (current[name] != before[name] && after[name] != before[name] && after[name] != current[name])
-                    throw Competition("$key @$name")
+            val keys = before.keys + current.keys + after.keys
+            for (annotation in keys) {
+                val location = "$key @${annotation.name}"
+                checkBindings(location, before[annotation].orEmpty(), current[annotation].orEmpty(), after[annotation].orEmpty())
+                if (current[annotation].texts() == before[annotation].texts()) continue
+                for (other in keys) {
+                    if (annotation.name != other.name || after[other].texts() == before[other].texts()) continue
+                    // An implicit target may overlap an explicit one.
+                    if (annotation == other && current[annotation].texts() != after[other].texts() ||
+                        annotation != other && (annotation.site == null || other.site == null)
+                    ) throw Competition(location)
+                }
             }
             for ((unit, entries) in mine.annotationEntries.groupBy { it.unitNode() }) {
-                val names = entries.map { it.shortName!!.asString() }
+                val names = entries.map { it.key() }
                 if (names.all { it in before }) continue
                 if (names.any { it in before } || !unit.text.startsWith("@") ||
                     (mine is KtClassOrObject) != (incoming is KtClassOrObject)
@@ -140,6 +185,9 @@ internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> Mer
                 }
             }
             if (original !is KtClassOrObject || mine !is KtClassOrObject || incoming !is KtClassOrObject) continue
+            fun parents(type: KtClassOrObject) =
+                type.superTypeListEntries.filterIsInstance<KtSuperTypeCallEntry>()
+            checkBindings("$key supertype", parents(original), parents(mine), parents(incoming))
             if (mine.superText() == original.superText()) continue
             edits += mine.superRange(original.superText())
             headers[key] = mergeHeader(key, original, mine, incoming)

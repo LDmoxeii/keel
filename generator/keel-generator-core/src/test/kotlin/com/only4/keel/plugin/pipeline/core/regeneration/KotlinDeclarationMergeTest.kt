@@ -19,6 +19,31 @@ class KotlinDeclarationMergeTest {
         }
 
     @Test
+    fun distinctExplicitSitesMergeButSameSiteCompetes() {
+        val base = "package demo\nclass X(val code: Int)\n"
+        val getter = base.replace("val", "@get:Mark(2) val")
+        for (field in listOf("@field:Mark(1)", "@field:[Mark(1) B]")) {
+            val local = base.replace("val", "$field val")
+            assertEquals(getter.replace("@get", "$field @get"), merge(base, local, getter).content)
+            assertEquals(local.replace(field, "@get:Mark(2) $field"), merge(base, getter, local).content)
+            assertTrue(merge(base, local, getter.replace("@get", "@field")).conflictBlocks > 0)
+        }
+    }
+
+    @Test
+    fun importOnlyRebindingCompetesWithChangingTheSameDeclarationOnEitherSide() {
+        val base = "package demo\nimport a.Base\nimport a.Mark\n\n@Mark(1)\nclass X : Base()\n"
+        for ((name, replacement) in listOf(
+            "Base" to base.replace("Base()", "local.Parent()"),
+            "Mark" to base.replace("@Mark(1)", "@Mark(2)"),
+        )) {
+            val rebound = base.replace("import a.$name", "import b.$name")
+            assertTrue(merge(base, replacement, rebound).conflictBlocks > 0)
+            assertTrue(merge(base, rebound, replacement).conflictBlocks > 0)
+        }
+    }
+
+    @Test
     fun groupedConstructorAnnotationsStayOnNestedOwners() {
         val base = "package demo\nclass Outer {\n    class Input(val code: Int)\n    class Output(val code: Int)\n}\n"
         val ours = base.replace("Input(val", "Input(@field:[A B(\"x\")] val")

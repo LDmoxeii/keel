@@ -236,9 +236,12 @@ private val mappingNames = setOf(
 
 private fun List<IrConstructorCall>.mapping() = mapNotNull { call ->
     val name = call.symbol.owner.parentAsClass.fqNameWhenAvailable?.asString()
-    if (name?.substringBeforeLast('.') == "jakarta.persistence" && name.substringAfterLast('.') in mappingNames)
-        name.substringAfterLast('.') to call.mappingArguments()
-    else null
+    when {
+        name == "kotlin.jvm.Transient" -> name to call.mappingArguments()
+        name?.substringBeforeLast('.') == "jakarta.persistence" && name.substringAfterLast('.') in mappingNames ->
+            name.substringAfterLast('.') to call.mappingArguments()
+        else -> null
+    }
 }.groupBy({ it.first }, { it.second })
 
 private fun IrConstructorCall.mappingArguments(): Map<String, Any?> = buildMap {

@@ -1239,7 +1239,9 @@ class KeelRegenerationTest {
             .replace("\r\n", "\n")
         fun company(version: String) {
             Files.writeString(template, source.replace(") {\n{% for field in scalarFields", ") : Base$version() {\n{% for field in scalarFields")
-                .replace("class {{ typeName }}", "@Company(\"$version\")\nclass {{ typeName }}"))
+                .replace("class {{ typeName }}", "@Company(\"$version\")\nclass {{ typeName }}")
+                .replace("    @Column(", if (version == "A") "    @Column(" else
+                    "{% if field.name == \"code\" %}    @get:company.Check(\"template\")\n{% endif %}    @Column("))
         }
         company("A")
         Files.writeString(dir.resolve(".gitattributes"), "* text eol=lf\n")
@@ -1281,11 +1283,12 @@ class KeelRegenerationTest {
         assertFalse(text.replace("\r\n", "").contains('\n'))
         val lf = text.replace("\r\n", "\n")
         for (fragment in listOf("BaseC(), Local", "@field:[A B]", "@Manual", "@Company(\"C\")", "val tech", "fun act()",
-                "import company.Check", "@field:Check(\n        \"keep\"\n    )")) {
+                "import company.Check", "@get:company.Check(\"template\")", "@field:Check(\n        \"keep\"\n    )")) {
             assertEquals(2, lf.split(fragment).size, lf)
         }
         assertTrue(lf.indexOf("var prefix") < lf.indexOf("@field:Check") &&
-            lf.indexOf("@field:Check") < lf.indexOf("name = \"public_code\"") &&
+            lf.indexOf("@field:Check") < lf.indexOf("@get:company.Check") &&
+            lf.indexOf("@get:company.Check") < lf.indexOf("name = \"public_code\"") &&
             lf.indexOf("name = \"public_code\"") < lf.indexOf("var code"), lf)
         for (input in listOf(template, model)) Files.writeString(replay.resolve(dir.relativize(input)), Files.readString(input))
         val result = update(replay)
