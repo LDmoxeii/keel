@@ -21,6 +21,18 @@
 - 通过 PR 将已接受的审计结论和正式契约合入 `master`。不要把审计分支留作后续集成分支，也不要在公开文档、`AgentFacts` 或下游开发技能中把未实现目标写成现有能力。
 - 每项可独立合并的实现都从最新 `origin/master` 开始，使用自己的 Comet 变更。只有契约本身变化时才修改规格；实施（`Build`）、验证（`Verify`）、归档后，代码和证据一起合入。
 
+## 查找历史决策与验收证据
+
+不能用当前变更列表代替 Git 归档清单。Comet 0.5.9 的 `native status` 在本仓库只列出第四版归档，直接查询第三版时即便退出码为零也可能返回 `phase: invalid`。查不到历史结论时，按变更名运行[归档检查脚本](../scripts/inspect-archive.ps1)，再读对应目录的 `brief.md` 和 `verification.md`，不要启动旧变更。
+
+```powershell
+$inspect = './.agents/skills/keel-development/scripts/inspect-archive.ps1'
+& $inspect -Name issue-115-generator-semantics-refresh
+& $inspect | Where-Object { $_.Missing.Count }
+```
+
+默认只读 `HEAD`，也可用 `-Revision` 指定 Git 快照。整理历史资料前，先核对报告直接引用的检查回执。`.gitignore` 不会移除已跟踪的文件。若 `Missing` 非空，检查对应快照中的简报、验收报告和引用路径。文件存在不等于验收可重放；诊断通过也不证明未完成的归档事务可以恢复。
+
 ## 恢复工作
 
 - **继续原主线**：优先核对用户点名的议题或变更；否则结合实时议题、当前变更、正式契约和最新 `origin/master` 确认要继续的工作，不依赖静态清单。
