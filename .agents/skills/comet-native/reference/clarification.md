@@ -1,121 +1,122 @@
-# Native clarification reference
+# Native 澄清参考
 
-## Clarification
+## 澄清
 
-Read this section on entering Shape. Do not edit the project implementation or advance to Build until necessary questions, implicit assumptions, and final requirements confirmation are complete.
+进入 Shape 后必须读取本节。完成必要提问、核实隐含假设并取得最终需求确认前，不修改项目实现或推进到 Build。
 
-### When to ask
+### 是否需要提问
 
-- **Investigable fact**: repository state, tool capabilities, dependency defaults, and the execution environment. The Agent investigates; independent fact-finding can be delegated to subagents.
-- **User decision**: alternatives materially change output, default behavior, failure outcomes, scope, or irreversible effects. The user decides.
-- **Implementation choice**: algorithms, structure, and working methods that do not change user-visible outcomes. The Agent decides.
+- **可调查事实**：仓库现状、工具能力、依赖默认值和运行环境。由 Agent 调查；可以将彼此独立的事实调查委派给 subagent。
+- **用户决定**：不同选择会实质改变输出、默认行为、失败结果、范围或不可逆影响。由用户确认。
+- **实现选择**：不改变用户可见结果的算法、结构和工作方式。由 Agent 决定。
 
-Ask only when ambiguity materially changes user-visible outcomes and cannot be resolved reliably from the request, formal Specs, project documentation, existing Agent instructions, or project rules. Express ambiguous behavior as comparable “input → output” or “trigger → result” alternatives. Each question must include:
+只有歧义会实质改变用户可见结果，且无法从用户要求、正式规格、项目文档、现有 Agent 指令或项目规则中可靠确定时才提问。把模糊行为写成可比较的“输入 → 输出”或“触发 → 结果”。每个问题应包含：
 
-- **Question**: the outcome difference the user must decide.
-- **Recommendation**: the preferred option and why.
-- **Impact**: the actual effect of each option on the result.
+- **问题**：需要用户决定的结果差异；
+- **推荐**：首选项及理由；
+- **影响**：各选项对结果的实际影响。
 
-When a file, attachment, link, or local path is a requirements source, first follow [source-document full coverage](artifacts.md#source-document-full-coverage). Save the user-defined coverage boundary, complete in-boundary source requirements, and coverage status in the brief before asking about ambiguities, omissions, or unstated constraints. Material used only for debugging, evidence gathering, review, or implementation reference does not trigger this automatically; clarify an unclear purpose first.
+用户把文件、附件、链接或本地路径作为需求来源时，必须先执行产物参考的[源文档完整覆盖](artifacts.md#源文档完整覆盖)，在 brief 保存用户指定的覆盖边界、边界内的完整来源需求和覆盖状态，再针对歧义、遗漏或未说明的限制提问。材料仅供排错、取证、审查或实现参考时不自动触发；用途不明先澄清。
 
-### Unresolved questions and dependencies
+### 未决问题与依赖
 
-For simple requests, list unresolved questions and necessary dependencies; a tree and fixed node fields are not mandatory. Only when several decisions depend on each other and answers change later branches, create and continuously maintain a decision tree. Establish prerequisite facts and resolve earlier decisions before asking a dependent question. Waiting for one fact pauses only dependent branches; continue independent investigations and questions.
+简单问题列出未决项和必要的依赖关系即可，不要求先画树或填写固定的节点字段。只有多个决定相互依赖、回答会改变后续分支时，才建立并持续维护一棵决策树。先查明问题依赖的事实，并解决前面的决定，再提出该问题；等待某项事实时，仅暂停依赖它的分支，其他独立调查和问题继续。
 
-The Agent tracks these relationships while working; do not introduce Runtime files or state fields. Save genuine unresolved user questions in the brief's `# Open questions`. After each user answer or factual conclusion, update affected questions, prerequisites, and downstream branches, then determine which questions are ready. Ambiguous, partial, or missing answers remain `[blocking]`; an answer confirms only what the user explicitly addressed.
+问题之间的关系由 Agent 在工作过程中整理，不新增 Runtime 文件或状态字段。真实未解决的用户问题保存在 brief 的 `# Open questions`；每次用户回答或事实调查产生结论后，更新受影响的未决项、前置条件和后续分支，再确定当前可提问的问题。模糊、部分或未回答的内容继续保持 `[blocking]`，一个答案只确认用户明确回答的部分。
 
-### Question tools and modes
+### 提问方式与模式
 
-Wait for an explicit selection when a user decision is needed. If only one option meets current conditions, explain why and use it directly. With two or more clear, executable options and an available `AskUserQuestion` or equivalent tool, prefer a structured question; single-choice options must be mutually exclusive. Use text for open questions or unavailable tools. Respect platform tool limits. After a successful call, wait without duplicating the text options. If the tool is unavailable or fails, continue using text for this session.
+需要用户决定时，等待用户明确选择。只有一个符合当前条件的选项时，说明原因并直接采用。存在两个或更多清晰、可执行的选项，并且当前平台提供 `AskUserQuestion` 或等价的结构化提问工具时，优先使用结构化提问；单选项必须互斥。开放式问题或工具不可用时使用文本提问。遵守当前平台的提问工具限制；工具调用成功后直接等待，不重复输出同一套文本选项；工具不可用或失败时本次会话继续使用文本。
 
-- Sequential mode submits one single-choice or multiple-choice question at a time. Among ready questions, prioritize decisions that affect more later choices or user outcomes.
-- Batch mode submits the complete current question set in one request: prerequisites are resolved and answers are independent. If the tool cannot accommodate the set, use text for the entire batch; do not split it to fit tool limits.
-- Use short option labels, explain actual impacts, and put the recommendation first with its reason. A recommendation is not confirmation. Text questions must state single or multiple choice, number the options, describe impacts, and ask the user to select before waiting.
+- Sequential 模式一次提交一个单选或多选问题；有多个可提问项时，优先处理影响更多后续选择或用户结果的决定。
+- Batch 模式在一次请求中提交本轮完整的问题集合；这些问题的前提已确定、答案彼此独立。工具无法容纳时整批使用文本，不因工具限制拆散本轮问题。
+- 每个选项用短标签说明实际影响，把推荐选项放在前面并说明理由；推荐不代替用户确认。文本提问明确单选或多选、选项编号和影响，要求用户选择后等待。
 
-#### Batch text format
+#### 批量文本提问格式
 
-For Batch text questions, retain `Q1`, `Q2`, and subsequent IDs. Give each question its own bold heading, explanation, options, and recommendation. Mark questions with 💬 and recommendations with 💡, and separate questions with horizontal rules. Repeat this block for the complete current set in one message:
+Batch 使用文本提问时，保留 `Q1`、`Q2` 编号，每题使用独立的加粗标题、正文、选项和推荐区；用 💬 标记问题、💡 标记推荐回答，配合题间分隔线区分内容。以下问题块按本轮完整集合重复，在同一条消息中发出：
 
 ```markdown
-💬 **Q1｜<Question title> (single choice)**
+💬 **Q1｜<问题标题>（单选）**
 
-<Explain the background and outcome difference the user must decide. Split complex explanations into paragraphs.>
+<说明背景及需要用户决定的结果差异；复杂问题可以分段。>
 
-| Option | Approach     | Actual impact                        |
-| ------ | ------------ | ------------------------------------ |
-| A      | <Short name> | <What changes and the relevant cost> |
-| B      | <Short name> | <What changes and the relevant cost> |
+| 选项 | 方案         | 实际影响                   |
+| ---- | ------------ | -------------------------- |
+| A    | <方案短名称> | <选择后改变什么及相关代价> |
+| B    | <方案短名称> | <选择后改变什么及相关代价> |
 
-💡 **Recommended answer: A (<Short name>)**
+💡 **推荐回答：A（<方案短名称>）**
 
-Reason: <Why this fits the current requirements and constraints.>
+推荐理由：<为什么适合当前需求与约束。>
 
 ---
 ```
 
-Reuse the stable `Qn` IDs saved in the brief. An unanswered `Q3` remains `Q3`; do not renumber later rounds. Label multiple-choice questions accordingly. Label open questions “Open answer” and omit the option table. Give a recommended answer and reason only when supported; otherwise say “Your input is needed” and provide just the background or format needed to answer. Do not invent a recommendation. Put the recommendation first only where option order is flexible. Preserve existing IDs and complete impacts in fixed Supervisor or workspace tables, placing them in the relevant question block with a separate recommendation.
+题号直接沿用 brief 中稳定的 `Qn`，例如未回答的 `Q3` 始终显示为 `Q3`，后续轮次不重新编号。多选题标为“多选”；开放题标为“开放回答”，省略选项表，有可靠建议时给出“推荐回答”和理由；事实不足时明确“需要你补充”，只给回答所需的信息或格式，不编造推荐内容。只有选项顺序可以自由调整时，才把推荐选项放在前面；Supervisor、工作区等已有固定选项表保留原标识和完整影响，放入对应问题块并单独说明推荐。
 
-After all questions, explain how to reply, for example `Q1: A; Q2: A+C; Q3: additional information`. The user may also supply their own answer by question ID; examples are not defaults. Prefer the structured tool when it accommodates the entire current set. Put the same information in its title, description, and option fields; it need not render Markdown tables. Do not repeat text question blocks after a successful call.
+全部问题之后统一说明答复方式，例如 `Q1：A；Q2：A+C；Q3：补充内容`，也允许按题号给出自己的答案；示例不代表默认选择。结构化工具能够容纳本轮完整集合时仍优先使用工具，在工具的标题、说明和选项字段中写明相同信息，不要求工具呈现 Markdown 表格，调用成功后不再重复文本问题块。
 
-#### Sequential mode
+#### Sequential 模式
 
-1. Investigate prerequisite facts; pause only branches whose prerequisites are unresolved.
-2. Select one ready question and first save `- [blocking] <question>` in the brief's `# Open questions`.
-3. Ask only this question, including the recommendation, reason, and each option's impact, then wait.
-4. Immediately record confirmed decisions in the relevant brief sections and complete target Specs, then remove resolved blockers. Save follow-up answers in the same change.
-5. Update question dependencies, determine what is ready next, and begin the next round.
+1. 调查当前问题依赖的事实，只暂停前置条件尚未确定的分支。
+2. 从当前可以提出的问题中选择一个，先在 brief 的 `# Open questions` 保存 `- [blocking] <问题>`。
+3. 一次只提出这一个问题，给出问题、推荐及理由、各选项影响，然后等待回答。
+4. 用户回答后，立即把已确定的决定写入 brief 的相关章节和完整目标规格，再移除已解决的阻塞项；补充答案写入同一个 change。
+5. 更新问题之间的依赖关系，重新确定下一轮可以提出的问题，再开始下一轮。
 
-#### Batch mode
+#### Batch 模式
 
-1. Identify every question ready for this round: prerequisite facts and decisions are resolved, and answers are independent. Keep each independent decision as a separate question.
-2. Before asking, save all questions in the brief's `# Open questions` with stable IDs such as `- [blocking] Q1: <question>` and `- [blocking] Q2: <question>`. Never reuse an existing ID for another question in later rounds.
-3. Ask the complete current set at once, giving each question its own recommendation, reason, and impacts, then wait. Do not split the round because of tool limits.
-4. Update the relevant brief sections and complete target Specs item by item, removing resolved questions. Preserve original IDs and `[blocking]` for partial, ambiguous, or unanswered questions.
-5. Update answered and unanswered questions and their dependencies, then determine the next complete set.
+1. 列出本轮可以一起提出的全部问题：前置事实和决定已经确定，答案彼此独立。每个独立决定保留为单独问题。
+2. 提问前，在 brief 的 `# Open questions` 为本轮全部问题保存 `- [blocking] Q1: <问题>`、`- [blocking] Q2: <问题>` 等稳定标识；后续轮次不把已有标识改用于其他问题。
+3. 一次提出本轮全部问题，每题分别给出问题、推荐及理由和影响，然后等待回答；不能因为工具限制而分批提出本轮问题。
+4. 用户回答后，逐项更新 brief 的相关章节和完整目标规格，移除已解决项；部分、模糊或未回答的问题保留原标识及 `[blocking]`。
+5. 更新已回答和未回答问题及其依赖，再确定下一轮需要一起提出的全部问题。
 
-In either mode, if no questions are ready, continue investigating unresolved facts and checking for missed cases. An empty current list does not mean clarification is complete; all final-confirmation conditions still apply.
+两种模式都在当前没有可提问项时，继续调查尚未查明的事实，并检查是否遗漏其他情况。当前列表为空不代表澄清完成；最终确认仍需满足下一节的全部完成条件。
 
-### Final confirmation
+### 最终确认
 
-Before final confirmation of a large request, assess [Supervisor decomposition and confirmation](#supervisor-decomposition-and-confirmation). Length and item count alone do not require decomposition. When requirements sources exist, check every source item within the current coverage boundary under [source-document full coverage](artifacts.md#source-document-full-coverage), including additions, replacements, Spec locations, and acceptance IDs.
+大型需求在最终确认前必须按[Supervisor 拆分与确认](#supervisor-拆分与确认)检查一次是否需要拆分；长度和条目数本身不要求拆分。存在需求来源时，先按[源文档完整覆盖](artifacts.md#源文档完整覆盖)核对当前覆盖边界内的全部来源条目，确认新增或替代的内容、Spec 位置和验收 ID 都已更新。
 
-Completion requires every outcome-affecting decision to be confirmed, relevant facts and implicit assumptions to be checked, no `[blocking]` in the brief, a complete directory structure under `# Scope` (see [formal artifacts](artifacts.md#formal-artifacts)), and specific, verifiable, nonduplicative acceptance items. Then:
+完成条件：所有影响用户可见结果的决定都已确认，相关事实和隐含假设都已核实，brief 没有 `[blocking]`，`# Scope` 下的目录结构已填写完整（要求见[正式产物](artifacts.md#正式产物)），验收项具体、结果可验证且互不重复。满足后：
 
-1. For an ordinary SDK task, fill the complete acceptance criteria and actual summary in the current `comet.native.task-result.v1` response's `resultTemplate`, then submit with `next.commandArgs`. For an older protocol, use the current Run's continuation to prepare confirmation. In either path, do not create another confirmation blocker.
-2. When Runtime requests confirmation, present the complete current Shape: outcome, scope, key decisions, acceptance criteria, and non-goals. Relay `next.askUser` or `userCommunication` and wait for explicit confirmation. For changed requirements, first explain the changes and their effects under [reconfirmation after requirement changes](#reconfirmation-after-requirement-changes).
-3. If the user adds to or rejects the proposal, update the formal artifacts and prepare a fresh confirmation from the current response. After explicit confirmation, execute the command returned for this proposal with its state version and expected action.
+1. 普通 SDK 任务从当前 `comet.native.task-result.v1` 的 `resultTemplate` 填写完整验收项和实际摘要，使用 `next.commandArgs` 回报。当前 Run 使用旧协议时，按它返回的 continuation 准备确认。不要为最终确认再写一条 `[blocking]`。
+2. Runtime 返回待确认后，展示当前完整 Shape（目标、范围、关键决定、验收标准和非目标），转述 `next.askUser` 或 `userCommunication`，等待用户明确确认。因需求变化重新确认时，先按[需求变化后的重新确认](#需求变化后的重新确认)说明变化与影响。
+3. 用户补充或否定提案时更新正式产物，按当前响应重新准备确认。只有用户明确确认后，才执行 Runtime 为本次提案返回的确认命令，保留其中的状态版本和预期动作校验参数。
 
-The initial request does not replace final confirmation. Ordinary implementation choices belong in formal requirements only when they affect user-visible behavior.
+用户最初提出的需求不能代替最终确认。普通实现选择只有影响用户可见行为时才进入正式需求。
 
-### Reconfirmation after requirement changes
+展示 Shape（包括 Supervisor）时，按[选择输出](../../comet/reference/change-walkthrough.md#选择输出)让用户在同一次确认中选择 HTML 讲解或摘要。
 
-Before reconfirmation, read the available previous approved proposal, formal documents, and explicit user decisions. First describe added, removed, and changed behavior, affected acceptance criteria, work that can be retained, and steps that must be repeated. Then show the complete current Shape. If no trustworthy previous proposal is available, state that a reliable comparison is unavailable and list only changes that can be established; do not invent differences or claim that everything else is unchanged. Initial confirmation does not require an invented before-and-after comparison.
+### 需求变化后的重新确认
 
-The change summary helps the user read the proposal; approval still covers the complete current Shape. Determine retained work and repeated steps from the current Runtime action and evidence validity. Do not describe invalid or unknown checks as passed or apply old acceptance results to new requirements. Prepare a new proposal after formal content changes, following the confirmation steps above and the current command's state version, expected action, and proposal identity. Do not reuse the previous Shape approval.
+重新确认前，读取可取得的上次已批准提案、正式文档和用户明确决定，先说明新增、删除和改变的行为、受影响的验收、仍可保留的成果以及需要重做的步骤，再展示完整当前 Shape。缺少可信旧方案时，明确说明无法可靠比较，只列能确定的变化；不编造差异或声称“其余不变”。初次确认不需要制造前后差异。
 
-## Supervisor decomposition and confirmation
+变化摘要只帮助用户阅读，批准对象仍是完整当前 Shape。保留成果和重做范围以 Runtime 当前动作及证据有效性为准；失效或未知的检查不能描述为已通过，也不把旧需求的验收结论用于新需求。正式内容变化后重新准备提案，沿用上面的确认步骤及当前命令的状态版本、预期动作和提案身份，不复用旧 Shape 批准。
 
-When shaping a large request, look for deliverables that can be completed separately, such as changes to distinct subsystems or migration stages with a clear handoff. If at least two child tasks can be implemented and verified independently and parallel work or staged handoffs offer a real benefit, proactively recommend a Supervisor Change as the first option. Explain the benefit before final Shape confirmation. Assign acceptance criteria to the children that can verify them. Leave cross-child integration criteria with the parent, which still verifies the complete acceptance scope.
+## Supervisor 拆分与确认
 
-Do not decompose tightly coupled goals, work that repeatedly touches the same core area, work with greater coordination cost, or a request for a single Native Change. Requirement text length and task count alone must not trigger decomposition.
+梳理大型需求的范围和验收时，先寻找可分别交付的结果，例如多个子系统的改动，或有明确交接接口的迁移步骤。若能划出至少两个可独立实现和验证的子任务，且并行推进或分阶段交接有实际收益，就主动把 Supervisor Change 作为首选方案推荐给用户，在最终 Shape 确认前说明拆分能带来的收益。将能分配的验收项对应到子任务，跨子任务的集成验收由父级负责，父级最终仍覆盖全部验收项。
 
-Present the proposed child deliverables from `children.yaml`, dependency order, child and parent acceptance responsibilities, and the coordination choices. Recommend the split based on its benefits, then explain which execution options the platform supports. The user can adjust the decomposition, continue with one Native Change, or select a mode.
+目标紧密相关、需要反复修改同一核心区域、协调成本更高或用户要求单个 Native Change 时，不进行拆分。需求文字长、任务条目多本身不能触发拆分。
+建议拆分时，向用户展示 `children.yaml` 草案中的子任务结果、依赖顺序、子任务与父级的验收分工，以及推进方式。根据拆分收益推荐 Supervisor Change，再按平台能力说明如何执行。用户可以调整拆分、继续使用单个 Native Change，或从以下方式中选择其一：
 
-| Option | Coordination mode                         | Actual impact                                                                                                                                                                                                                             |
-| ------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A      | Multi-session / Agent Teams (recommended) | The current session coordinates and reports progress. Use independent sessions or Agent Team members for ready children, depending on platform capabilities. If the applicable option is unavailable, automatically switch to a subagent. |
-| B      | Single-session progression                | The current session handles all children sequentially under the same scope, dependencies, and acceptance requirements.                                                                                                                    |
+| 选项 | 推进方式                   | 实际影响                                                                                                                                    |
+| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | 多会话/Agent Teams（推荐） | 当前会话负责统筹。Codex 为可开始的子任务创建用户可见的独立聊天，Claude Code 使用 Agent Teams。只有用户预先授权回退时才可自动改用 subagent。 |
+| B    | 单会话推进                 | 全部子任务沿用相同的范围、依赖和验收要求，由当前会话依次处理。                                                                              |
 
-Whenever mode selection is needed, show both A and B. Use this table for text; in a structured question, use the mode as the short label and its impact as the description, explain the recommendation, and wait for explicit selection. A recommendation, a generic “confirm,” or no answer does not select a mode.
+需要选择推进方式时，必须同时展示 A、B 两项。文本提问使用上表；结构化提问把“推进方式”作为短标签、“实际影响”作为说明，并说明推荐理由，等待用户明确选择。推荐、普通“确认”或没有回答都不能代替推进方式选择。
 
-An explicit request for “multiple sessions,” “independent sessions,” “cross-session coordination,” “Agent Team,” or “Agent Teams” selects A. Do not ask again. Before confirmation, do not create child changes, worktrees, Codex independent sessions, a Claude Code Agent Team, or dispatch tasks.
+用户已经明确要求“多个会话”“独立会话”“跨会话协作”“Agent Team”或“Agent Teams”时，视为选择 A，不重复询问推进方式。使用[派发方式](commands.md#supervisor-派发方式)核对当前平台的真实能力。确认前不得创建子 change、worktree、Codex 独立会话、Claude Code Agent Team 或分配任务。
 
-When the final Shape contains two or more children, record the Supervisor Change and each child in Decisions, then execute `prepare-shape-confirmation` from continuation so Runtime binds the complete Shape and child plan. Present the saved complete summary, decomposition, and both A and B choices. The user may explicitly confirm the complete plan and choose its mode in one reply; execute the matching complete `--confirmed` alternative afterward. A generic confirmation is insufficient to select a mode, and selecting a mode alone does not confirm the plan. The separate mode-selection path remains available: after selecting only a mode, the user must explicitly confirm the complete Shape. If formal artifacts or children change, prepare and confirm again instead of reusing prior authorization.
+当最终 Shape 包含两个或更多 Child 时，在 Decisions 中记录 Supervisor Change 和各 Child，先按 continuation 执行 `prepare-shape-confirmation`，由 Runtime 绑定完整 Shape 和子任务方案。展示保存的完整摘要、拆分方案及 A、B 两种方式后，用户可一次回复明确确认方案并选择推进方式，再执行对应的 `--confirmed` 完整备选命令。不得把普通“确认”视为已选择，也不得把仅选择方式视为确认方案。仍可先选择方式再准备确认；仅先选择方式时，用户仍需再次明确确认完整 Shape。正式产物或子任务变化后重新准备并确认，不沿用旧授权。
 
-Runtime writes the selected mode to `coordination_mode` in `comet-state.yaml`. Only after both the complete Shape and coordination mode are explicitly confirmed does Runtime enter Build, create the Supervisor integration branch and worktree, and prepare child task packages from the integration branch's current commit, including role, worktree, baseline commit, and `runId`. Do not write the mode into `children.yaml`; it does not change Runtime's `readyChildren`, `runId`, verification, or integration rules. Start only children listed in `readyChildren`. Mode A starts at most two children without unresolved dependencies concurrently; mode B runs them sequentially. Every child stays within confirmed Supervisor scope. Return to Supervisor Shape for a new decision that changes user-visible outcomes.
+Runtime 把已选择的推进方式写入 `comet-state.yaml` 的 `coordination_mode`；完整 Shape 与推进方式都得到明确确认后，Runtime 才进入 Build，为 Supervisor Change 创建独立的集成分支和 worktree，并基于集成分支的当前提交，为每个子任务生成包含角色、worktree、基线提交和 `runId` 的任务包。推进方式不写入 `children.yaml`，也不改变 Runtime 的 `readyChildren`、`runId`、验收或集成规则。Skill 只启动 `readyChildren` 中列出的当前可执行子任务；选择 A 时最多同时启动两个不依赖其他子任务的任务，选择 B 时按顺序执行。每个子任务都必须属于 Supervisor Change 已确认的需求范围；出现会改变用户可见结果的新决定时，回到 Supervisor Change 的 Shape。
 
-On `/comet-native` resume, use Runtime's saved `coordination_mode`. Do not duplicate children or worktrees and do not ask for the coordination mode again. `multi-session` corresponds to A. Continue with independent sessions or Agent Teams as the platform allows, with automatic subagent fallback. `single-session` corresponds to B and continues sequentially in the current session. If original Codex sessions or a Claude Code Agent Team no longer exist, reread Runtime state first. Do not infer child completion from old session or team state, and do not automatically switch to single-session progression.
+恢复 `/comet-native` 时以 Runtime 已保存的 `coordination_mode` 为准，不重复创建已有子任务或 worktree，也不再询问推进方式。`multi-session` 继续按[派发方式](commands.md#supervisor-派发方式)处理，`single-session` 由当前会话按顺序推进。原来的 Codex 独立会话或 Claude Code Agent Team 已经不存在时，先重新读取 Runtime 状态；不得根据旧会话或旧团队的状态推断子任务已经完成，也不得自动改为单会话推进。
 
-Unresolved questions remain `[blocking]`; do not edit the implementation while blockers remain. Completion requires all outcome-affecting choices confirmed, implicit assumptions checked, no `[blocking]`, explicit user confirmation of outcome, scope, key decisions, acceptance items, and non-goals, and Runtime in Build. Use continuation commands containing `--confirmed` only after explicit user confirmation.
+未解决问题保持 `[blocking]`；有阻塞项时不修改项目实现。完成标准：所有会影响用户可见结果的选择均已确认，隐含假设均已核实，没有 `[blocking]`，用户明确确认目标、范围、关键决定、验收项和非目标，并且 Runtime 已进入 Build。只有用户明确确认后才使用后续指令中含 `--confirmed` 的命令推进。
 
-Before editing `children.yaml`, read [formal artifacts](artifacts.md#formal-artifacts) for acceptance mappings and dependencies. After the complete Shape is confirmed and Runtime enters Build, read [Supervisor coordination](commands.md#supervisor-coordination) before the first dispatch. Follow the package's role and working directory and preserve task identifiers when returning results.
+编辑 `children.yaml` 前必须读取[正式产物](artifacts.md#正式产物)，填写验收映射和依赖。用户确认完整 Shape、Runtime 进入 Build 后，首次分配任务前必须读取[Supervisor 协作](commands.md#supervisor-协作)，按任务包指定的角色和工作目录执行，回传结果时保留任务标识。
