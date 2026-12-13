@@ -148,6 +148,7 @@ data class OperationSpec(
     val paging: Boolean = false,
     val input: Map<String, ValueFieldSpec> = emptyMap(),
     val output: Map<String, ValueFieldSpec> = emptyMap(),
+    val pageElement: String? = null,
 )
 
 data class EventSpec(
@@ -157,6 +158,11 @@ data class EventSpec(
     val eventName: String? = null,
     val description: String? = null,
     val fields: Map<String, ValueFieldSpec> = emptyMap(),
+)
+
+internal val standardPageParameters = mapOf(
+    "pageNum" to ValueFieldSpec("pageNum", FieldType.Named("int"), required = true),
+    "pageSize" to ValueFieldSpec("pageSize", FieldType.Named("int"), required = true),
 )
 
 data class EndpointSpec(
@@ -172,6 +178,7 @@ data class EndpointSpec(
     val description: String? = null,
     val input: Map<String, ValueFieldSpec> = emptyMap(),
     val output: Map<String, ValueFieldSpec> = emptyMap(),
+    val pageElement: String? = null,
 ) {
     /** 生效的契约标识：显式声明优先，否则按逻辑名派生。 */
     val resolvedOperationId: String get() = operationId ?: deriveOperationId(name)

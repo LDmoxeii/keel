@@ -60,7 +60,13 @@ object ModelDesignProjection {
                             ArtifactSelectionModel("endpoint-handler"),
                         )
                     },
-                    fields = valueFields(model, endpoint.input),
+                    fields = valueFields(model, endpoint.input).map { field ->
+                        if (endpoint.pageElement == null) field else when (field.name) {
+                            "pageNum" -> field.copy(defaultValue = "1")
+                            "pageSize" -> field.copy(defaultValue = "10")
+                            else -> field
+                        }
+                    },
                     resultFields = valueFields(model, endpoint.output),
                 )
             } + model.events.values

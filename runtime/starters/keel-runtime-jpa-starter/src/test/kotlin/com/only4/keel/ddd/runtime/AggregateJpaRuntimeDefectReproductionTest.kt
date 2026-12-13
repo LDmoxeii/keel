@@ -189,6 +189,20 @@ class AggregateJpaRuntimeDefectReproductionTest {
     }
 
     @Test
+    fun unitCommandCommitsNestedTypedCommandAndRollsBackOnFailure() {
+        val root = saveRoot(RuntimeRoot(name = "before"))
+        JpaUnitOfWork.reset()
+        val result: Unit = Mediator.commands.send(UnitRename(root.id, false))
+        assertEquals(Unit, result)
+        val failure = runCatching { Mediator.commands.send(UnitRename(root.id, true)) }.exceptionOrNull()
+        assertEquals("abort rename", failure?.message)
+        assertEquals(
+            1,
+            countRows("select count(*) from `runtime_root` where `id` = ? and `name` = ?", root.id, "committed"),
+        )
+    }
+
+    @Test
     @DisplayName("Mediator Command observes repository load and completes write Unit of Work")
     fun mediatorCommandObservesRepositoryLoad() {
         val root = saveRoot(RuntimeRoot(name = "command-auto-enroll"))
@@ -1221,6 +1235,19 @@ class CountRuntimeRootChildrenCommandHandler :
         ) ?: error("RuntimeRoot not found: ${command.rootId}")
 
         return CountRuntimeRootChildrenResponse(root.children.size)
+    }
+}
+
+data class UnitRename(val id: UUID, val abort: Boolean) : Command<Unit>
+
+@Component
+class UnitRenameHandler(private val unitOfWork: CommandUnitOfWorkCoordinator) : CommandHandler<UnitRename, Unit> {
+    override fun handle(command: UnitRename) {
+        check(unitOfWork.active)
+        val name = if (command.abort) "rolled back" else "committed"
+        val result: RenameRuntimeRootResult = Mediator.commands.send(RenameRuntimeRootCommand(command.id, name))
+        check(result.active)
+        if (command.abort) error("abort rename")
     }
 }
 

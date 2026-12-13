@@ -93,7 +93,8 @@ internal object CanonicalYaml {
         "description" to text(operation.description),
         "input" to fieldMap(operation.input) { valueFieldNode(it) },
         "kind" to text(operation.kind.wire),
-        "output" to fieldMap(operation.output) { valueFieldNode(it) },
+        "output" to if (operation.pageElement != null) null else fieldMap(operation.output) { valueFieldNode(it) },
+        "pageElement" to text(operation.pageElement),
         "paging" to if (operation.paging) TRUE else null,
     )
 
@@ -109,14 +110,17 @@ internal object CanonicalYaml {
         "context" to text(endpoint.context),
         "description" to text(endpoint.description),
         "event" to text(endpoint.event),
-        "input" to fieldMap(endpoint.input) { valueFieldNode(it) },
+        "input" to fieldMap(
+            if (endpoint.pageElement == null) endpoint.input else endpoint.input - standardPageParameters.keys,
+        ) { valueFieldNode(it) },
         "method" to text(endpoint.method),
         "operationId" to if (endpoint.operationId == null || endpoint.operationId == deriveOperationId(endpoint.name)) {
             null
         } else {
             text(endpoint.operationId)
         },
-        "output" to fieldMap(endpoint.output) { valueFieldNode(it) },
+        "output" to if (endpoint.pageElement != null) null else fieldMap(endpoint.output) { valueFieldNode(it) },
+        "pageElement" to text(endpoint.pageElement),
         "path" to text(endpoint.path),
         "transport" to text(endpoint.transport.wire),
     )

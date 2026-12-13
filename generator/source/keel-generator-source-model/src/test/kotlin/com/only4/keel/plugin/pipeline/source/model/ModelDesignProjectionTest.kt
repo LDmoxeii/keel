@@ -84,6 +84,52 @@ class ModelDesignProjectionTest {
     }
 
     @Test
+    fun `page element expands independently on query and http without guessing explicit lists`() {
+        Files.writeString(
+            tempDir.resolve("page.model.yaml"),
+            """
+            project: { name: demo }
+            contexts: { demo: {} }
+            types:
+              Summary:
+                kind: read-model
+                fields:
+                  id: { type: string, required: true }
+            operations:
+              PageOrders:
+                kind: query
+                context: demo
+                pageElement: Summary
+                input: { keyword: { type: string } }
+              Custom:
+                kind: query
+                context: demo
+                output: { rows: { type: "list<Summary>" } }
+            endpoints:
+              Orders:
+                transport: http
+                method: POST
+                path: /orders
+                context: demo
+                pageElement: Summary
+                input: { keyword: { type: string } }
+            """.trimIndent(),
+        )
+        val entries = ModelDesignProjection.project(KeelModelLoader.load(ModelPaths(tempDir, listOf("*.model.yaml")))).entries
+        val query = entries.single { it.name == "PageOrders" }
+        val endpoint = entries.single { it.tag == "endpoint" }
+        assertEquals("page", query.artifacts.orEmpty().first().variant)
+        assertEquals(listOf("keyword"), query.fields.map { it.name })
+        assertEquals(listOf("pageNum", "pageSize", "keyword"), endpoint.fields.map { it.name })
+        assertEquals(listOf("1", "10"), endpoint.fields.take(2).map { it.defaultValue })
+        for (entry in listOf(query, endpoint)) {
+            assertEquals(listOf("pageNum", "pageSize", "totalCount", "items", "items[].id"), entry.resultFields.map { it.name })
+            assertEquals(listOf("Int", "Int", "Long", "List<Item>", "String"), entry.resultFields.map { it.typeExpression })
+        }
+        assertEquals(listOf("rows", "rows[].id"), entries.single { it.name == "Custom" }.resultFields.map { it.name })
+    }
+
+    @Test
     fun `paged query selects the page variant`() {
         Files.createDirectories(tempDir)
         Files.writeString(

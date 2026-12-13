@@ -6,12 +6,12 @@ package {{ packageName }}
 {% for import in imports(imports) -%}
 import {{ import }}
 {% endfor %}
-object {{ typeName }} {
+{% set resultType = "Unit" %}{% if resultFields.size > 0 %}{% set resultType = "Response" %}{% endif %}object {{ typeName }} {
 
     @Service
-    class Handler : CommandHandler<Request, Response> {
+    class Handler : CommandHandler<Request, {{ resultType }}> {
 
-        override fun handle(command: Request): Response {
+        override fun handle(command: Request): {{ resultType }} {
 {%- if resultFields.size > 0 %}
 
             return Response(
@@ -19,9 +19,6 @@ object {{ typeName }} {
                 {{ field.name }} = TODO("set {{ field.name }}"){% if not loop.last %},{% endif %}
 {%- endfor %}
             )
-{%- else %}
-
-            return Response
 {%- endif %}
         }
     }
@@ -35,7 +32,7 @@ object {{ typeName }} {
          */
         {% endif %}        val {{ field.name }}: {{ type(field) | raw }}{% if field.defaultValue %} = {{ field.defaultValue | raw }}{% endif %}{% if not loop.last %},{% endif %}
 {%- endfor %}
-    ) : Command<Response> {
+    ) : Command<{{ resultType }}> {
 {%- for nestedType in nestedTypes %}
         data class {{ nestedType.name }}(
 {%- for field in nestedType.fields %}
@@ -55,10 +52,10 @@ object {{ typeName }} {
          */
         {% endif %}        val {{ field.name }}: {{ type(field) | raw }}{% if field.defaultValue %} = {{ field.defaultValue | raw }}{% endif %}{% if not loop.last %},{% endif %}
 {%- endfor %}
-    ) : Command<Response>
+    ) : Command<{{ resultType }}>
 {% endif %}
 {% else %}
-    class Request : Command<Response>
+    data object Request : Command<{{ resultType }}>
 {% endif %}
 
 {% if resultFields.size > 0 %}
@@ -92,7 +89,5 @@ object {{ typeName }} {
 {%- endfor %}
     )
 {% endif %}
-{% else %}
-    data object Response
 {% endif %}
 }

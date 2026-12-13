@@ -36,6 +36,7 @@ model/
 形状约定（细节见 brief §3.3–§3.4）：
 
 - `operations.kind` 有 `command` / `query` / `capability` 三类。capability 是没有对外入口、被命令或查询复用的领域能力。三类都必须声明 `context`，它表示**生成落点**（`application/commands/<context>/`），不表示独占——能力被其他上下文调用是正常现象。操作不声明依赖哪些聚合：那是 handler 体里的事实。`query` 支持 `paging: true`，投影为分页查询变体（`PageXxxQry`），`command` / `capability` 写 `paging` 报 `MODEL_SHAPE`。
+- Query 与 HTTP Endpoint 可独立指定 `pageElement: DemandSummary` 生成标准分页输入与结果；详见[同步操作与分页](../public/reference/keel-yaml.md#模型中的同步操作与标准分页)。无字段同步内部请求用每操作单例，无输出命令返回 Unit。
 - `types.kind` 有 `enum` / `value-object` / `read-model`。read-model 是只读投影的形状，只产 DTO，不产表、仓储、聚合。
 - `events` 是领域事实：`aggregate` 必填且唯一（事件由聚合抛出，这是全模型唯一一条"领域对象 → 聚合"的绑定），`kind: domain | integration` 区分进程内事件与**发布出去**的对外事件，字段按 ValueField 规则。`integration` 必须有 `eventName`；`domain` 不需要——身份即逻辑名。事件是否落库由运行时策略决定，模型不声明。外部发进来的集成事件不在这里——它是入口，写在 `endpoints`（`transport: event`）。
 - 值字段（操作与 endpoint 的 `input` / `output`、类型字段）支持一层容器 `list<T>` / `map<K,V>`，元素与键值只能是标量或 `types` 逻辑名，禁止嵌套。
