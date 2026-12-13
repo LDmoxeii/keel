@@ -23,7 +23,7 @@ $cli = '.\generator\keel-generator-cli\build\install\keel\bin\keel.bat'
 ### Unix
 
 ```sh
-./gradlew :generator:keel-generator-cli:installDist
+sh ./gradlew :generator:keel-generator-cli:installDist
 cli=./generator/keel-generator-cli/build/install/keel/bin/keel
 "$cli" --version
 "$cli" new -h
