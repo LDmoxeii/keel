@@ -97,6 +97,8 @@ keelAnalysisPlan -> keelAnalysisGenerate
 - `SHARED`：Base、磁盘现状、当前渲染结果三方合并；手写逻辑保留，真实冲突以 `<<<<<<<` 标记写回文件。
 - `OWNED`：生成器可更新，未预期的手改报 `OWNED_FILE_DRIFT`，不覆盖、不合并。
 
+对 `SHARED` 的 Kotlin 源码，若手写和生成两侧都只新增普通显式导入，且没有不同包的同名导入，Keel 会把可识别的导入块合并、去重并稳定排序。删除或替换导入、别名、星号及无法无损处理的注释仍走文本三方合并。正文冲突不会被导入合并掩盖，工作区的 CRLF 换行会保留。
+
 出现冲突块或所有权漂移时，任务以冲突状态退出，`keel.lock` 不推进。CLI `keel update --dry-run` 只报告计划，不写源码、锁或快照。文本冲突会保留本轮纯生成快照；人工解决后可继续 update 或 accept。
 
 ## keelAccept
