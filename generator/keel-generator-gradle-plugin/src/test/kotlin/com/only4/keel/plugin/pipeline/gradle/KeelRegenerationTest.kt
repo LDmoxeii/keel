@@ -1011,6 +1011,53 @@ class KeelRegenerationTest {
         assertEquals(before, Files.readString(externalFile))
     }
 
+    @Test
+    fun `Kotlin import additions merge without disturbing CRLF handwritten code or the next update`() {
+        val dir = copyFixture()
+        installHandlerOverride(dir, "// stable", TODO_TEXT)
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val handler = dir.resolve(HANDLER)
+        val template = dir.resolve("codegen/templates/design/endpoint_handler.kt.peb")
+        val original = Files.readString(handler)
+        val anchor = "import org.springframework.stereotype.Service"
+        val ours = original.replace(anchor, "import jakarta.validation.Valid\nimport java.time.Clock\n$anchor")
+            .replace("// stable", "// handwritten  保留")
+        Files.writeString(handler, ours.replace("\n", "\r\n"))
+        Files.writeString(template, Files.readString(template).replace(anchor, "import java.time.Instant\nimport java.time.Clock\n$anchor"))
+        val result = update(dir)
+        assertEquals(0, result.exit, result.err)
+        val imports = (ours.lines().filter { it.startsWith("import ") } + "import java.time.Instant").sorted()
+        val expected = ours.substringBefore("import ") + imports.joinToString("\n") + ours.substringAfter(anchor)
+        assertEquals(expected.replace("\n", "\r\n"), Files.readString(handler))
+        val lock = Files.readString(dir.resolve("keel.lock"))
+        assertEquals(0, update(dir).exit)
+        assertEquals(expected.replace("\n", "\r\n"), Files.readString(handler))
+        assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
+    }
+
+    @Test
+    fun `Kotlin import additions leave body conflicts to diff3 without advancing the lock`() {
+        val dir = copyFixture()
+        installHandlerOverride(dir, "// base", TODO_TEXT)
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val lock = Files.readString(dir.resolve("keel.lock"))
+        val handler = dir.resolve(HANDLER)
+        val template = dir.resolve("codegen/templates/design/endpoint_handler.kt.peb")
+        for ((file, side) in listOf(handler to "Ours", template to "Theirs")) {
+            val content = Files.readString(file).replaceFirst("import ", "import example.$side\nimport ")
+            Files.writeString(file, content.replace("// base", "// $side"))
+        }
+        val result = update(dir)
+        assertEquals(3, result.exit, result.err)
+        val merged = Files.readString(handler)
+        assertTrue(merged.contains("import example.Ours\nimport example.Theirs"), merged)
+        assertEquals(1, merged.lines().count { it.startsWith("<<<<<<<") })
+        assertTrue(merged.contains("||||||| keel:base") && merged.contains("// Ours") && merged.contains("// Theirs"))
+        assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
+    }
+
     private fun commitStoredBaseline(project: Path) {
         val path = project.resolve("keel.lock")
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))

@@ -169,6 +169,8 @@ Windows 上工作区可能是 CRLF、生成物是 LF。合并前把 Ours / Base 
 
 ### 5.3 合并
 
+沿用[再生成基线合同](../comet/specs/keel-regeneration-baseline/spec.md)选择的纯 Base。对于受管 shared Kotlin 文件，如果两侧都只增加无同名歧义的普通显式 import，就在三个临时输入中将导入块对齐为有序并集，再执行下方文本合并。其余情况不改临时输入。此步骤不回写纯快照或改变锁推进条件。
+
 ```bash
 cp <O> <staging/path>            # merge-file 原地改写第一个参数
 git merge-file --diff3 \
