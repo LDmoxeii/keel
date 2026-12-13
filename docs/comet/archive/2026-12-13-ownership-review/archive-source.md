@@ -33,7 +33,7 @@
 | 项目源码与原生基础设施 | 认领和转单、身份与授权、会话租户、审计写入 | 给每个聚合重复粘贴共性代码，或注册生成器插件来搬运字段 |
 | Keel | 结构生成与核验、可靠重放与合并、聚合身份、生命周期、工作单元 | 学习每家公司的父类语义或再实现 Hibernate |
 
-详见[身份与扩展](specs/managed-field-policy-and-pipeline-extension/spec.md)、[工作单元](specs/application-execution-uow-stabilization/spec.md)、[源码归属、模板与映射](specs/keel-domain-source-ownership/spec.md)、[导入和声明合并](specs/keel-kotlin-import-merge/spec.md)、[项目原生持久化与官网接入](specs/keel-managed-value-sources/spec.md)。
+详见[身份与扩展](spec.md#specsmanaged-field-policy-and-pipeline-extensionspecmd)、[工作单元](spec.md#specsapplication-execution-uow-stabilizationspecmd)、[源码归属、模板与映射](spec.md#specskeel-domain-source-ownershipspecmd)、[导入和声明合并](spec.md#specskeel-kotlin-import-mergespecmd)、[项目原生持久化与官网接入](spec.md#specskeel-managed-value-sourcesspecmd)。
 
 # 范围
 
