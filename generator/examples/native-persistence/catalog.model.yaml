@@ -1,0 +1,18 @@
+project:
+  name: native
+contexts:
+  catalog:
+    description: Catalog
+aggregates:
+  Ticket:
+    context: catalog
+    table: ticket
+    fields:
+      id: { type: long, allocation: database-identity }
+      title: { type: string, required: true }
+  Region:
+    context: catalog
+    table: region
+    fields:
+      id: { type: long, allocation: database-identity }
+      label: { type: string, required: true }
