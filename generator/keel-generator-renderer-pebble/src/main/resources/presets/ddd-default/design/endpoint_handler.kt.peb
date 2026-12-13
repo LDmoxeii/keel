@@ -1,5 +1,5 @@
 {{ use("com.only4.keel.ddd.core.application.endpoint.EndpointHandler") -}}
-{{ use(endpointType) -}}
+{% if endpointReference != endpointType %}{{ use(endpointType) }}{% endif -%}
 {{ use("org.springframework.stereotype.Service") -}}
 package {{ packageName }}
 
@@ -12,8 +12,8 @@ import {{ import }}
  */
 @Service
 class {{ typeName }} :
-    EndpointHandler<{{ endpointType }}.Request, {{ endpointType }}.Response> {
+    EndpointHandler<{{ endpointReference }}.Request, {{ endpointReference }}.Response> {
 
-    override fun handle(request: {{ endpointType }}.Request): {{ endpointType }}.Response =
+    override fun handle(request: {{ endpointReference }}.Request): {{ endpointReference }}.Response =
         TODO("实现 {{ endpointType }} 入口：解析请求、调用应用层、组装响应")
 }
