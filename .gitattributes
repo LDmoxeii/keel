@@ -1,3 +1,5 @@
 # The DDL fixture is compared byte-for-byte by DdlRendererTest; keep LF on every checkout.
 .gitattributes text eol=lf
 model/examples/*.sql text eol=lf
+# Comet doctor 逐字节比对内置路由脚本，Windows 检出时也要保持 LF。
+.agents/skills/comet/scripts/comet-hook-router*.mjs text eol=lf
