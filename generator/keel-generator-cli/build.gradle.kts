@@ -30,7 +30,7 @@ dependencies {
 
 tasks.processResources {
     val expectedVersion = project.version.toString()
-    filesMatching("keel-cli-build.properties") {
+    filesMatching(listOf("keel-cli-build.properties", "archetypes/minimal/gradle/libs.versions.toml.template")) {
         expand(mapOf("expectedVersion" to expectedVersion))
     }
     from(rootProject.layout.projectDirectory) {

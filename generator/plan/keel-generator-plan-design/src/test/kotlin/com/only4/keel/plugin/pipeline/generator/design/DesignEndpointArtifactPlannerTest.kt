@@ -149,6 +149,18 @@ class DesignEndpointArtifactPlannerTest {
         assertEquals("contract module is required", error.message)
     }
 
+    @Test
+    fun `handler keeps qualified contract when a template symbol has the same name`() {
+        for (name in listOf("Service", "EndpointHandler")) {
+            val block = designBlock(tag = "endpoint", family = "endpoint-handler", name = name)
+            val item = DesignEndpointHandlerArtifactPlanner().plan(
+                config(modules = mapOf("adapter" to "demo-adapter")),
+                CanonicalModel(designBlocks = listOf(block)),
+            ).single()
+            assertEquals("order.$name", item.context["endpointReference"])
+        }
+    }
+
     private fun config(
         modules: Map<String, String> = mapOf("contract" to "demo-contract"),
     ) = ProjectConfig(

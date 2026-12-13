@@ -1,6 +1,7 @@
 package com.only4.keel.plugin.pipeline.core
 
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
+import com.only4.keel.plugin.pipeline.api.GeneratorConfig
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineResult
@@ -42,6 +43,11 @@ import java.nio.file.Path
  * 内置能力目录。CLI 与 Gradle 插件共用这一份清单，不各自维护 Provider 列表。
  */
 object KeelPipeline {
+    /** Only authoring model aggregates imply generation. Preserve explicit provider options. */
+    fun modelConfig(config: ProjectConfig, hasAggregates: Boolean): ProjectConfig =
+        if (!hasAggregates || "aggregate" in config.generators) config
+        else config.copy(generators = config.generators + ("aggregate" to GeneratorConfig()))
+
     fun authoringSourceProviders(model: KeelModel): List<SourceProvider> = listOf(
         ModelSchemaSourceProvider(model),
         ModelDesignSourceProvider(model),

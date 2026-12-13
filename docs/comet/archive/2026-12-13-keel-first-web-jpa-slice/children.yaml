@@ -1,0 +1,11 @@
+schema: comet.native.children.v2
+children:
+  - name: cli-onboarding
+    depends_on: []
+    covers: [A1, A2]
+  - name: kotlin-template-quality
+    depends_on: []
+    covers: [A3, A4]
+  - name: web-jpa-scaffolding
+    depends_on: []
+    covers: [A5, A6]

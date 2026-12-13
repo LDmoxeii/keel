@@ -23,7 +23,9 @@ const val EXIT_CONFLICT = 3
 const val EXIT_PRECONDITION = 4
 const val EXIT_DRIFT = 5
 
-private const val USAGE = """usage: keel new --project <dir> [--group <g>] [--artifact <a>] [--package <p>] [--name <n>]
+private const val NEW_USAGE = "keel new --project <dir> [--group <g>] [--artifact <a>] [--package <p>] [--name <n>]"
+private const val USAGE = """usage: $NEW_USAGE
+       keel new --help | -h
        keel render --project <dir> [--out <dir>] [--plugin <jar>]... [--verbose]
        keel update --project <dir> [--plugin <jar>]... [--dry-run] [--verbose]
        keel accept --project <dir> [--plugin <jar>]... [--verbose]
@@ -90,6 +92,11 @@ private fun execute(args: Array<String>, out: PrintStream, err: PrintStream): In
         }
 
         "new" -> {
+            if (args.size == 2 && (args[1] == "--help" || args[1] == "-h")) {
+                out.println("usage: $NEW_USAGE")
+                out.println(SCAFFOLD_HELP)
+                return 0
+            }
             KeelCliVersion.require()
             return scaffold(args.drop(1), out)
         }

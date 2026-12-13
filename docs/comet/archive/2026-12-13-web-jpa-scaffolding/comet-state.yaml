@@ -1,0 +1,179 @@
+schema: comet.native.v4
+name: web-jpa-scaffolding
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/keel-first-web-jpa-slice/web-jpa-scaffolding
+  target_branch: feature/keel-first-web-jpa-slice
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A5
+    source: brief.md
+    text: 同一模型含聚合时在无 aggregate 启用键时生成完整基础产物，空模型无聚合输出。
+    result: passed
+    reason:
+      text: 模型含 Invoice 时，无 aggregate 启用键也生成实体、Strong
+        ID、工厂、行为、Schema、仓储和受管字段目录；同一模型显式配置产物集合一致。空模型渲染及实际 Gradle 计划均无聚合输出。
+      truncated: false
+  - id: A6
+    source: brief.md
+    text: 起步工程模块依赖归属可观察，清理后重新生成的托管源码参与 Gradle 编译，应用使用 S*.predicate、adapter 可编译 typed
+      Binding。
+    result: passed
+    reason:
+      text: domain 通过 api 暴露 BOM、Keel JPA、Spring Data JPA 和 Jakarta
+        Persistence；adapter 直接依赖 Keel HTTP，start 持有 HTTP/JPA
+        starter。清理后重新生成托管源码，应用 SInvoice.predicate 与 adapter
+        EndpointMvcBinding<Input, Output> 均实际编译成功，无手补 MVC 依赖。
+      truncated: false
+builder_handoff:
+  candidate_id: 98f6fb9fdf141c923f4c43b71f85c955f0681253
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a26d92-cc36-7110-879f-dc6828f9bcb0
+  iteration: 1
+  summary:
+    text: "A5: model aggregates drive aggregate planning, rendering, canonical
+      declaration validation and generated-source wiring without an explicit
+      aggregate generator key. Empty models produce no aggregate artifacts;
+      non-model schemas retain explicit activation. A6: the bundled five-module
+      scaffold uses the distribution version, applies the pipeline plugin,
+      exposes the JPA schema API and version constraints through domain,
+      consumes typed HTTP with transitive MVC in adapter, and installs HTTP/JPA
+      starters in start. Fixed Agent ownership projection of plans containing
+      sealed ArtifactOrigin values. Verified empty and populated clean builds
+      against the isolated candidate repository, including SInvoice.predicate,
+      typed Binding compilation, Spring context startup and fresh Agent
+      ownership evidence."
+    truncated: false
+  addressed_acceptance_ids:
+    - A5
+    - A6
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-13T12:28:00+08:00
+blockers: []
+verification:
+  candidate_id: 98f6fb9fdf141c923f4c43b71f85c955f0681253
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a26da5-fc2b-7382-8289-b260c2bbf3b8
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: Generator CLI, Core, aggregate planner, model source and Gradle plugin
+          regression tests
+        truncated: false
+      result: passed
+      note:
+        text: 候选工作树 ./gradlew.bat 相关模块 test --offline；build/proof-tests2.log
+          构建成功。WebJpaScaffoldTest XML 两项通过，覆盖空模型、隐式与显式聚合及模块依赖。总体 502 通过、13 禁用、0
+          失败。
+        truncated: false
+      acceptance_ids:
+        - A5
+        - A6
+    - name:
+        text: Publish isolated candidate dependencies and assemble CLI distribution
+        truncated: false
+      result: passed
+      note:
+        text: 候选工作树 publishMavenPublicationToFunctionalRepoRepository、插件发布及 installDist
+          成功；build/proof-pub.log。build/s1.init.gradle 仅注入隔离候选仓。
+        truncated: false
+      acceptance_ids:
+        - A5
+        - A6
+    - name:
+        text: CLI model-driven aggregate authoring without generators.aggregate
+        truncated: false
+      result: passed
+      note:
+        text: keel.bat new/render/update；核对 build/proof/keel.yaml 无 aggregate
+          键，build/proof/build/keel/plan.json 共 7 项，5 GENERATED_SOURCE、2
+          CHECKED_IN_SOURCE，实际 Kotlin 文件齐全。
+        truncated: false
+      acceptance_ids:
+        - A5
+    - name:
+        text: Empty archetype clean build and zero aggregate plan
+        truncated: false
+      result: passed
+      note:
+        text: build/blank 下 gradlew.bat -I ../s1.init.gradle clean build keelPlan
+          keelAgentSnapshot --offline；build/blank.log 成功，独立读取
+          build/blank/build/keel/plan.json 为 0 项。
+        truncated: false
+      acceptance_ids:
+        - A5
+        - A6
+    - name:
+        text: Clean regeneration, application SInvoice.predicate and typed HTTP Binding
+          compilation
+        truncated: false
+      result: passed
+      note:
+        text: build/proof 下 gradlew.bat -I ../s1.init.gradle clean build keelPlan
+          keelAgentSnapshot --offline；build/proof-final.log 证实
+          clean、keelGenerateSources、application/adapter compileKotlin
+          实际执行且构建成功。核对 Read.kt、Binding.kt 及五模块 build.gradle.kts。
+        truncated: false
+      acceptance_ids:
+        - A5
+        - A6
+    - name:
+        text: Candidate Git integrity
+        truncated: false
+      result: passed
+      note:
+        text: D:/code/only-workplace/keel/.worktrees/keel-first-web-jpa-slice-web-jpa-scaffolding；git
+          status --short --branch、git branch --show-current、git rev-parse HEAD
+          与分配分支和候选提交一致，工作树干净。
+        truncated: false
+      acceptance_ids:
+        - A5
+        - A6
+  summary:
+    text: "独立只读验收 A5、A6 均通过。requestReview: aligned。原始请求与批准 Shape 中模型驱动生成、五模块 Web/JPA
+      编译接线一致，未发现本子任务范围内的遗漏或未经授权的缩减。复用候选真实检查并核对源码、日志、计划和编译样例，未重复构建或访问真实数据库。A7 冷启动
+      Handler 联验归父级，本次未运行。"
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-13T12:28:00+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-13T12:28:00+08:00

@@ -33,7 +33,12 @@ class EndpointHandlerCompileFunctionalTest {
             val path = projectDir.resolve(relativePath)
             assertTrue(Files.isRegularFile(path), "missing generated handler: $relativePath")
             val content = Files.readString(path)
-            assertTrue(content.contains("EndpointHandler<"), content)
+            val endpoint = path.fileName.toString().removeSuffix("Handler.kt")
+            val contract = "com.acme.handler.contract.endpoints.booking.$endpoint"
+            assertTrue(content.lines().contains("import $contract"), content)
+            assertTrue(content.contains("EndpointHandler<$endpoint.Request, $endpoint.Response>"), content)
+            assertTrue(content.contains("override fun handle(request: $endpoint.Request): $endpoint.Response ="), content)
+            assertTrue(content.contains("TODO(\"实现 $contract 入口：解析请求、调用应用层、组装响应\")"), content)
             assertTrue(content.contains("TODO("), content)
             assertFalse(content.contains("analysis.metadata"), content)
             assertFalse(content.contains("Cmd"), content)

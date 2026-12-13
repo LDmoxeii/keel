@@ -38,6 +38,12 @@ class DesignEndpointHandlerArtifactPlanner : GeneratorProvider {
             val packageName = artifactLayout.designEndpointHandlerPackage(block.packageName)
             val typeName = "${block.name}Handler"
 
+            val shortName = endpoint.identity.typePath.first()
+            val reference = when (shortName) {
+                "EndpointHandler", "Service", "TODO", typeName -> endpointType
+                else -> shortName
+            }
+
             ArtifactPlanItem(
                 generatorId = id,
                 moduleRole = "adapter",
@@ -47,6 +53,7 @@ class DesignEndpointHandlerArtifactPlanner : GeneratorProvider {
                     "packageName" to packageName,
                     "typeName" to typeName,
                     "endpointType" to endpointType,
+                    "endpointReference" to reference,
                     "descriptionCommentText" to block.description.toKDocCommentText(),
                 ),
                 origin = block.artifactOrigin(),

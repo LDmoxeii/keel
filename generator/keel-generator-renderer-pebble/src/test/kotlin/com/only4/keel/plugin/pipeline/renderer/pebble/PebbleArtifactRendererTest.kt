@@ -229,6 +229,26 @@ class PebbleArtifactRendererTest {
 
     private fun String.normalizedLineEndings(): String = replace("\r\n", "\n")
 
+    @Test
+    fun `endpoint handler leaves conflicting published type qualified without importing it`() {
+        val contract = "example.contract.Service"
+        val source = renderTemplate(
+            templateId = "design/endpoint_handler.kt.peb",
+            outputPath = "adapter/ServiceHandler.kt",
+            context = mapOf(
+                "packageName" to "example.adapter",
+                "typeName" to "ServiceHandler",
+                "descriptionCommentText" to "Test",
+                "endpointType" to contract,
+                "endpointReference" to contract,
+            ),
+        )
+        assertFalse(source.contains("import $contract"), source)
+        assertTrue(source.contains("import org.springframework.stereotype.Service"), source)
+        assertTrue(source.contains("EndpointHandler<$contract.Request, $contract.Response>"), source)
+        assertTrue(source.contains("handle(request: $contract.Request): $contract.Response"), source)
+    }
+
     private fun renderTemplate(
         templateId: String,
         outputPath: String,
@@ -1608,48 +1628,73 @@ class PebbleArtifactRendererTest {
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
     fun `managed field catalog renders identifier admission binding and compiles`() {
         val catalogFqn = "com.acme.demo.domain._share.managed.ManagedFieldCatalogContribution"
-        val catalogSource = renderTemplate(
+        val binding = mapOf(
+            "entityTypeExpression" to "com.acme.demo.domain.orders.Order::class",
+            "fieldName" to "id",
+            "fieldNameKotlinStringLiteral" to "\"id\"",
+            "persistencePropertyNameKotlinStringLiteral" to "\"id\"",
+            "columnNameKotlinStringLiteral" to "\"id\"",
+            "targetTypeExpression" to "com.acme.demo.domain.orders.OrderId::class",
+            "targetTypeCheck" to "com.acme.demo.domain.orders.OrderId",
+            "nullable" to false,
+            "policyKeyKotlinStringLiteral" to "\"identifier.uuid7\"",
+            "role" to "IDENTIFIER",
+            "explicitValue" to "PRESERVE_IF_VALID",
+            "lifecycles" to listOf("ENTITY_ADMISSION"),
+            "handlerQualifierKotlinStringLiteral" to null,
+            "handlerSlotKotlinStringLiteral" to null,
+            "semanticTypeExpression" to "com.acme.demo.domain.orders.OrderId::class",
+            "valueAdapterQualifierKotlinStringLiteral" to null,
+            "insertAuthority" to "FRAMEWORK",
+            "updateAuthority" to "NONE",
+            "deleteAuthority" to "NONE",
+        )
+        fun render(vararg supports: Map<String, Any?>?) = renderTemplate(
             templateId = "aggregate/managed_field_catalog.kt.peb",
             outputPath = "demo-domain/build/generated/keel/main/kotlin/${catalogFqn.replace('.', '/')}.kt",
             context = mapOf(
                 "packageName" to catalogFqn.substringBeforeLast('.'),
                 "typeName" to catalogFqn.substringAfterLast('.'),
                 "beanName" to "com.acme.demo.domain._share.managed.managedFieldCatalogContribution",
-                "bindings" to listOf(
-                    mapOf(
-                        "entityTypeExpression" to "com.acme.demo.domain.orders.Order::class",
-                        "fieldName" to "id",
-                        "fieldNameKotlinStringLiteral" to "\"id\"",
-                        "persistencePropertyNameKotlinStringLiteral" to "\"id\"",
-                        "columnNameKotlinStringLiteral" to "\"id\"",
-                        "targetTypeExpression" to "com.acme.demo.domain.orders.OrderId::class",
-                        "targetTypeCheck" to "com.acme.demo.domain.orders.OrderId",
-                        "nullable" to false,
-                        "policyKeyKotlinStringLiteral" to "\"identifier.uuid7\"",
-                        "role" to "IDENTIFIER",
-                        "explicitValue" to "PRESERVE_IF_VALID",
-                        "lifecycles" to listOf("ENTITY_ADMISSION"),
-                        "handlerQualifierKotlinStringLiteral" to null,
-                        "handlerSlotKotlinStringLiteral" to null,
-                        "semanticTypeExpression" to "com.acme.demo.domain.orders.OrderId::class",
-                        "valueAdapterQualifierKotlinStringLiteral" to null,
-                        "insertAuthority" to "FRAMEWORK",
-                        "updateAuthority" to "NONE",
-                        "deleteAuthority" to "NONE",
-                        "runtimeSupport" to mapOf(
-                            "kind" to "APPLICATION_IDENTIFIER",
-                            "allocateExpression" to
-                                "com.acme.demo.domain.orders.OrderId.of(" +
-                                    "com.only4.keel.ddd.core.Mediator.identifiers.next(" +
-                                    "\"uuid7\", String::class))",
-                            "validateExpression" to "com.acme.demo.domain.orders.OrderId.of(value.value)",
-                        ),
-                    ),
-                ),
+                "bindings" to supports.map { binding + ("runtimeSupport" to it) },
                 "imports" to emptyList<String>(),
             ),
         )
 
+        val identifier = mapOf(
+            "kind" to "APPLICATION_IDENTIFIER",
+            "allocateExpression" to
+                "com.acme.demo.domain.orders.OrderId.of(" +
+                    "com.only4.keel.ddd.core.Mediator.identifiers.next(" +
+                    "\"uuid7\", String::class))",
+            "validateExpression" to "com.acme.demo.domain.orders.OrderId.of(value.value)",
+        )
+        val catalogSource = render(identifier)
+        assertTrue(catalogSource.contains("""
+            |                    com.acme.demo.domain.orders.OrderId.of(value.value)
+            |                },
+            |            ),
+            |        )
+            |    )
+        """.trimMargin()), catalogSource)
+
+        val branches = render(
+            null,
+            mapOf("kind" to "SOFT_DELETE", "activeSentinelExpression" to "false"),
+            identifier + mapOf("allocateExpression" to null, "validateExpression" to null),
+            mapOf("kind" to "FORBIDDEN_EXPLICIT_VALUE", "allowsIntegralZero" to true),
+            mapOf("kind" to "FORBIDDEN_EXPLICIT_VALUE", "allowsIntegralZero" to false),
+        )
+        val lines = branches.lines()
+        assertEquals(5, lines.count { it == "        ManagedFieldBinding(" })
+        assertEquals(4, lines.count { it == "        )," })
+        assertEquals(5, lines.count { it.startsWith("            runtimeSupport = ") })
+        assertTrue("            runtimeSupport = null," in lines)
+        assertTrue("                activeSentinel = false," in lines)
+        assertTrue("                allocateTarget = null," in lines)
+        assertTrue("                    value == null || (value as? Number)?.toLong() == 0L" in lines)
+        assertTrue("                    value == null" in lines)
+        assertEquals(3, lines.count { it == "                }," })
         assertReadableKotlin(catalogSource)
         assertTrue(catalogSource.contains("class ManagedFieldCatalogContribution : ManagedFieldCatalog"))
         assertTrue(catalogSource.contains("ManagedFieldLifecycle.ENTITY_ADMISSION"))

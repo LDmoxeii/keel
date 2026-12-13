@@ -27,6 +27,20 @@ private val kotlinKeywords = setOf(
     "val", "var", "when", "while",
 )
 
+internal const val SCAFFOLD_HELP = """
+  --project   Required. An empty directory or one to create.
+  --artifact  Gradle project name (lowercase kebab-case starting with a letter).
+              Defaults to the normalized directory name.
+  --group     Maven group. Defaults to com.<artifact> with '-' replaced by '_'
+              and '_app' appended to Kotlin keywords.
+  --package   Kotlin base package. Defaults to group with the same rules per segment.
+  --name      Model project name. Defaults to artifact.
+
+Fixed modules: contract / domain / application / adapter / start.
+Changing layout does not restructure the project.
+Set the project version in the allprojects block of the root build.gradle.kts.
+Example: keel new --project shop-api"""
+
 internal fun scaffold(arguments: List<String>, out: PrintStream): Int {
     val options = mutableMapOf<String, String>()
     var i = 0
@@ -35,7 +49,7 @@ internal fun scaffold(arguments: List<String>, out: PrintStream): Int {
         if (option !in setOf("--project", "--group", "--artifact", "--package", "--name")) {
             throw KeelUsageException("unknown argument: $option")
         }
-        val value = arguments.getOrNull(i++)?.takeUnless { it.startsWith("--") }
+        val value = arguments.getOrNull(i++)?.takeUnless { it.startsWith("--") || it == "-h" }
             ?: throw KeelUsageException("$option 缺少参数值")
         if (options.putIfAbsent(option, value) != null) {
             throw KeelUsageException("$option 重复指定")
