@@ -2,18 +2,7 @@ package com.only4.keel.plugin.pipeline.core
 
 import com.only4.keel.plugin.pipeline.api.DbColumnSnapshot
 import com.only4.keel.plugin.pipeline.api.DbTableSnapshot
-import com.only4.keel.plugin.pipeline.api.ManagedCreationInputPolicy
-import com.only4.keel.plugin.pipeline.api.ManagedExplicitValuePolicy
-import com.only4.keel.plugin.pipeline.api.ManagedFieldLifecycle
-import com.only4.keel.plugin.pipeline.api.ManagedFieldRole
-import com.only4.keel.plugin.pipeline.api.ManagedPolicyDefinitionOwner
-import com.only4.keel.plugin.pipeline.api.ManagedPolicySelectionProvenance
-import com.only4.keel.plugin.pipeline.api.ManagedValueAuthority
 import com.only4.keel.plugin.pipeline.api.OwnedRelationCardinality
-import com.only4.keel.plugin.pipeline.api.PersistenceParticipation
-import com.only4.keel.plugin.pipeline.api.ResolvedManagedEntityPolicy
-import com.only4.keel.plugin.pipeline.api.ResolvedManagedFieldPolicy
-import com.only4.keel.plugin.pipeline.api.ResolvedWriteSurfacePolicy
 import com.only4.keel.plugin.pipeline.api.UniqueConstraintModel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -75,46 +64,46 @@ class OwnedRelationCardinalityInferenceTest {
     }
 
     @Test
-    fun `unique parent ref plus non null deleted discriminator infers one`() {
+    fun `unique parent ref plus non null deleted discriminator infers many`() {
         val binding = binding(
             columns = listOf(
                 id(),
                 parentRef("video_post_id"),
-                column("deleted", managedRole = ManagedFieldRole.SOFT_DELETE),
+                column("deleted"),
             ),
             uniqueConstraints = listOf(unique("uk_parent_deleted", "deleted", "video_post_id")),
         )
 
-        assertEquals(OwnedRelationCardinality.ONE, infer(binding))
+        assertEquals(OwnedRelationCardinality.MANY, infer(binding))
     }
 
     @Test
-    fun `unique parent ref plus non null scope discriminator infers one`() {
+    fun `unique parent ref plus non null scope discriminator infers many`() {
         val binding = binding(
             columns = listOf(
                 id(),
-                column("tenant_id", managedRole = ManagedFieldRole.SCOPE),
+                column("tenant_id"),
                 parentRef("video_post_id"),
             ),
             uniqueConstraints = listOf(unique("uk_scope_parent", "tenant_id", "video_post_id")),
         )
 
-        assertEquals(OwnedRelationCardinality.ONE, infer(binding))
+        assertEquals(OwnedRelationCardinality.MANY, infer(binding))
     }
 
     @Test
-    fun `unique parent ref plus scope and deleted infers one only when both roles are declared and non null`() {
+    fun `unique parent ref plus scope and deleted infers many`() {
         val binding = binding(
             columns = listOf(
                 id(),
-                column("tenant_id", managedRole = ManagedFieldRole.SCOPE),
+                column("tenant_id"),
                 parentRef("video_post_id"),
-                column("deleted", managedRole = ManagedFieldRole.SOFT_DELETE),
+                column("deleted"),
             ),
             uniqueConstraints = listOf(unique("uk_scope_parent_deleted", "deleted", "video_post_id", "tenant_id")),
         )
 
-        assertEquals(OwnedRelationCardinality.ONE, infer(binding))
+        assertEquals(OwnedRelationCardinality.MANY, infer(binding))
     }
 
     @Test
@@ -137,7 +126,7 @@ class OwnedRelationCardinalityInferenceTest {
             columns = listOf(
                 id(),
                 parentRef("video_post_id"),
-                column("version", managedRole = ManagedFieldRole.VERSION),
+                column("version"),
             ),
             uniqueConstraints = listOf(unique("uk_parent_version", "video_post_id", "version")),
         )
@@ -151,7 +140,7 @@ class OwnedRelationCardinalityInferenceTest {
             columns = listOf(
                 id(),
                 parentRef("video_post_id"),
-                column("created_by", managedRole = ManagedFieldRole.ENRICHMENT),
+                column("created_by"),
             ),
             uniqueConstraints = listOf(unique("uk_parent_created_by", "video_post_id", "created_by")),
         )
@@ -164,7 +153,7 @@ class OwnedRelationCardinalityInferenceTest {
         val nullableScope = binding(
             columns = listOf(
                 id(),
-                column("tenant_id", nullable = true, managedRole = ManagedFieldRole.SCOPE),
+                column("tenant_id", nullable = true),
                 parentRef("video_post_id"),
             ),
             uniqueConstraints = listOf(unique("uk_scope_parent", "tenant_id", "video_post_id")),
@@ -173,7 +162,7 @@ class OwnedRelationCardinalityInferenceTest {
             columns = listOf(
                 id(),
                 parentRef("video_post_id"),
-                column("deleted", nullable = true, managedRole = ManagedFieldRole.SOFT_DELETE),
+                column("deleted", nullable = true),
             ),
             uniqueConstraints = listOf(unique("uk_parent_deleted", "video_post_id", "deleted")),
         )
@@ -226,7 +215,6 @@ class OwnedRelationCardinalityInferenceTest {
         nullable: Boolean = false,
         primaryKey: Boolean = false,
         parentRef: Boolean = false,
-        managedRole: ManagedFieldRole? = null,
     ): DbColumnSnapshot = DbColumnSnapshot(
         name = name,
         dbType = "BIGINT",
@@ -234,48 +222,10 @@ class OwnedRelationCardinalityInferenceTest {
         nullable = nullable,
         isPrimaryKey = primaryKey,
         parentRef = parentRef,
-        managed = managedRole?.name?.lowercase(),
     )
 
     private fun infer(binding: OwnedParentBinding): OwnedRelationCardinality {
-        val managedFields = binding.childTable.columns.mapNotNull { column ->
-            val role = when (column.managed) {
-                "scope" -> ManagedFieldRole.SCOPE
-                "soft_delete" -> ManagedFieldRole.SOFT_DELETE
-                "version" -> ManagedFieldRole.VERSION
-                "enrichment" -> ManagedFieldRole.ENRICHMENT
-                else -> null
-            } ?: return@mapNotNull null
-            ResolvedManagedFieldPolicy(
-                fieldName = column.name,
-                columnName = column.name,
-                fieldType = column.kotlinType,
-                nullable = column.nullable,
-                selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
-                definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
-                policyKey = column.managed!!,
-                role = role,
-                creationInput = ManagedCreationInputPolicy.OMIT,
-                explicitValue = ManagedExplicitValuePolicy.FORBID,
-                lifecycles = setOf(ManagedFieldLifecycle.PERSISTENCE_PROVIDER),
-                handlerQualifier = null,
-                handlerSlot = null,
-                semanticValueType = column.kotlinType,
-                valueAdapterQualifier = null,
-                persistence = PersistenceParticipation(
-                    ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                    ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                ),
-            )
-        }
-        val policy = ResolvedManagedEntityPolicy(
-            entityName = "VideoPostFile",
-            entityPackageName = "sample",
-            tableName = binding.childTable.tableName,
-            fields = managedFields,
-            writeSurface = ResolvedWriteSurfacePolicy(),
-        )
-        return OwnedRelationCardinalityInference.infer(binding, policy)
+        return OwnedRelationCardinalityInference.infer(binding)
     }
 
     private fun unique(name: String, vararg columns: String): UniqueConstraintModel =

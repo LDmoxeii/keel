@@ -164,7 +164,6 @@ object KeelRunnerAssembly {
                 { item -> item.generatorId != "endpoint" || item.outputKind != ArtifactOutputKind.GENERATED_SOURCE }
             },
             artifactAddons = runtime.artifactAddons,
-            managedFieldPolicies = runtime.managedFieldPolicies,
         ).closeAfterRun(runtime)
         return runner
     }

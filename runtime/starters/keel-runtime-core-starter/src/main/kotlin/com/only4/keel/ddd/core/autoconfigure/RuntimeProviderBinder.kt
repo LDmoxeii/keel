@@ -22,8 +22,8 @@ import com.only4.keel.ddd.core.domain.event.DomainEventSupervisor
 import com.only4.keel.ddd.core.domain.event.DomainEventSupervisorSupport
 import com.only4.keel.ddd.core.domain.event.ReliableDomainEventProvider
 import com.only4.keel.ddd.core.domain.id.IdentifierGenerator
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinatorSupport
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinator
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinatorSupport
 import com.only4.keel.ddd.core.domain.repo.RepositorySupervisor
 import com.only4.keel.ddd.core.domain.repo.RepositorySupervisorSupport
 import com.only4.keel.ddd.core.domain.service.DomainServiceSupervisor
@@ -56,9 +56,9 @@ class RuntimeProviderBinder(
         val domainEventManager = required(DomainEventManager::class.java, "domain-event-manager")
         val reliableCommandSupervisor = optional(ReliableCommandSupervisor::class.java, "reliable-commands")
         val aggregateFactorySupervisor = optional(AggregateFactorySupervisor::class.java, "factories")
-        val managedEntityAdmissionCoordinator = optional(
-            ManagedEntityAdmissionCoordinator::class.java,
-            "managed-entity-admission",
+        val identityAdmissionCoordinator = optional(
+            IdentityAdmissionCoordinator::class.java,
+            "identity-admission",
         )
         val repositorySupervisor = optional(RepositorySupervisor::class.java, "repositories")
         val integrationEventSupervisor = optional(IntegrationEventSupervisor::class.java, "integration-events")
@@ -86,11 +86,11 @@ class RuntimeProviderBinder(
             aggregateFactorySupervisor?.let {
                 bind(it, AggregateFactorySupervisorSupport::configure, AggregateFactorySupervisorSupport::release)
             }
-            managedEntityAdmissionCoordinator?.let {
+            identityAdmissionCoordinator?.let {
                 bind(
                     it,
-                    ManagedEntityAdmissionCoordinatorSupport::configure,
-                    ManagedEntityAdmissionCoordinatorSupport::release,
+                    IdentityAdmissionCoordinatorSupport::configure,
+                    IdentityAdmissionCoordinatorSupport::release,
                 )
             }
             repositorySupervisor?.let {

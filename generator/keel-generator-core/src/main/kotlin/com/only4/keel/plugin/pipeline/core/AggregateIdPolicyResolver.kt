@@ -23,7 +23,7 @@ internal object AggregateIdPolicyResolver {
     fun resolveKind(strategy: String): AggregateIdPolicyKind {
         return when (normalizeStrategy(strategy)) {
             IDENTITY -> AggregateIdPolicyKind.DATABASE_SIDE
-            UUID7 -> AggregateIdPolicyKind.APPLICATION_SIDE
+            UUID7, "assigned" -> AggregateIdPolicyKind.APPLICATION_SIDE
             else -> throw IllegalArgumentException("unknown ID strategy: ${normalizeStrategy(strategy)}")
         }
     }

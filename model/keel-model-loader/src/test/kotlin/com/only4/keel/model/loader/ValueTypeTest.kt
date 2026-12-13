@@ -61,7 +61,7 @@ class ValueTypeTest {
                 context: website.demand
                 table: website_demand
                 fields:
-                  id: { type: uuid, managed: identifier.uuid7 }
+                  id: { type: uuid }
             operations:
               AcceptDemand:
                 kind: command

@@ -5,7 +5,6 @@ import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
-import com.only4.keel.plugin.pipeline.api.ManagedFieldRole
 import com.only4.keel.plugin.pipeline.api.PipelineBoundaryAuthorities
 import com.only4.keel.plugin.pipeline.api.PipelineBoundaryKind
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityBoundary
@@ -49,12 +48,6 @@ class AggregateProjectionArtifactPlanner : GeneratorProvider {
                 it.entityName == entity.name && it.entityPackageName == entity.packageName
             }
             val scalarJpaByField = entityJpa?.columns.orEmpty().associateBy { it.fieldName }
-            val controlsByField = model.aggregatePersistenceFieldControls
-                .filter { it.entityName == entity.name && it.entityPackageName == entity.packageName }
-                .associateBy { it.fieldName }
-            val resolvedPolicy = model.managedFieldPolicies.singleOrNull {
-                it.entityName == entity.name && it.entityPackageName == entity.packageName
-            }
             val relationPlan = AggregateRelationPlanning.planFor(
                 entity = entity,
                 relations = model.aggregateRelations,
@@ -64,11 +57,8 @@ class AggregateProjectionArtifactPlanner : GeneratorProvider {
                 val jpa = requireNotNull(scalarJpaByField[field.name]) {
                     "missing aggregate JPA metadata for ${entity.packageName}.${entity.name}.${field.name}"
                 }
-                val control = controlsByField[field.name]
                 val fieldType = enumPlanning.resolveFieldType(entity.packageName, field)
                 val renderedType = aggregateRenderedTypeWithModelImports(model, fieldType)
-                val isVersionField = resolvedPolicy?.fieldByRole(ManagedFieldRole.VERSION)?.fieldName == field.name ||
-                    control?.version == true
                 mapOf(
                     "fieldName" to field.name,
                     "fieldType" to fieldType,
@@ -87,7 +77,6 @@ class AggregateProjectionArtifactPlanner : GeneratorProvider {
                         .orEmpty(),
                     "columnName" to jpa.columnName,
                     "isId" to jpa.isId,
-                    "isVersion" to isVersionField,
                     "converterTypeRef" to jpa.converterTypeFqn,
                     "converterClassRef" to jpa.converterClassFqn,
                     "insertable" to null,
@@ -130,11 +119,8 @@ class AggregateProjectionArtifactPlanner : GeneratorProvider {
                     "idField" to entity.idField,
                     "hasConverterFields" to scalarFields.any { it["converterClassRef"] != null },
                     "hasGeneratedValueFields" to false,
-                    "hasVersionFields" to scalarFields.any { it["isVersion"] == true },
                     "dynamicInsert" to false,
                     "dynamicUpdate" to false,
-                    "softDeleteSql" to null,
-                    "softDeleteWhereClause" to null,
                     "jpaImports" to emptyList<String>(),
                     "imports" to scalarImports.distinct(),
                     "fields" to scalarFields,

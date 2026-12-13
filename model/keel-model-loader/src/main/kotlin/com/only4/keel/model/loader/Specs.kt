@@ -100,7 +100,7 @@ data class FieldSpec(
     val scale: Int? = null,
     val column: String? = null,
     val description: String? = null,
-    val managed: String? = null,
+    val allocation: String? = null,
     val references: String? = null,
     val onDelete: OnDelete = OnDelete.RESTRICT,
     val defaultValue: String? = null,

@@ -678,6 +678,26 @@ class AggregateJpaRuntimeDefectReproductionTest {
     }
 
     @Test
+    fun cleanObservationKeepsNativeRootAndChildVersions() {
+        val root = newEntrustedRoot("clean-observation")
+        val child = root.children.first()
+        unitOfWork.execute { unitOfWork.registerNew(root) }
+        val rootId = checkNotNull(root.id)
+        val childId = checkNotNull(child.id)
+        val rootVersion = checkNotNull(root.version)
+        val childVersion = checkNotNull(child.version)
+
+        unitOfWork.execute {
+            val loaded = entityManager.find(RuntimeEntrustedRoot::class.java, rootId)
+            assertTrue(loaded.children.any { it.id == childId })
+            unitOfWork.observeRepositoryLoad(loaded)
+        }
+
+        assertEquals(rootVersion, queryLong("select `version` from `runtime_entrusted_root` where `id` = ?", rootId))
+        assertEquals(childVersion, queryLong("select `version` from `runtime_entrusted_child` where `id` = ?", childId))
+    }
+
+    @Test
     @DisplayName("owned child scalar update advances child version without forcing root version")
     fun ownedChildScalarUpdateDoesNotForceRootVersion() {
         val root = newEntrustedRoot("child-version-boundary")

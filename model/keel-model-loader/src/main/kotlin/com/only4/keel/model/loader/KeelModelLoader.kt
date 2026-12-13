@@ -340,6 +340,15 @@ object KeelModelLoader {
                     "期望 uuid 或 long；实际 ${idType.text}",
                 )
             }
+            val allocation = fields.getValue("id").allocation ?: "uuid7"
+            if ((allocation == "uuid7" && idType.name != "uuid") ||
+                (allocation == "database-identity" && idType.name != "long")
+            ) {
+                throw ModelException(
+                    ErrorCode.MODEL_SHAPE, file, "$path.fields.id.allocation",
+                    "主键分配 $allocation 与 ${idType.name} 不匹配",
+                )
+            }
             for (field in fields.values) {
                 val reference = field.references ?: continue
                 if (reference !in aggregateNames) {
@@ -635,6 +644,10 @@ object KeelModelLoader {
                 "期望 onDelete 仅用于声明了 references 的字段；实际 缺少 references",
             )
         }
+        val allocation = optionalText(node, "allocation")
+        if (name != "id" && allocation != null) {
+            throw ModelException(ErrorCode.MODEL_SHAPE, file, "$path.allocation", "allocation 仅适用于主键")
+        }
         return FieldSpec(
             name = name,
             type = type,
@@ -644,7 +657,7 @@ object KeelModelLoader {
             scale = node.get("scale")?.asInt(),
             column = optionalText(node, "column"),
             description = optionalText(node, "description"),
-            managed = optionalText(node, "managed"),
+            allocation = allocation,
             references = references,
             onDelete = onDelete,
             defaultValue = optionalText(node, "default"),

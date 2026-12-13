@@ -21,8 +21,6 @@ internal class KeelYamlBuilder {
     private var conflictPolicy: String? = null
     private val templateConflictPolicies = linkedMapOf<String, String>()
     private val artifactLayout = linkedMapOf<String, String>()
-    private var identifierDefaultPolicy: String? = null
-    private val columnPolicyDefaults = linkedMapOf<String, String>()
     private var modelBlock: String? = null
 
     fun project(basePackage: String, layout: String = "multi-module") = apply {
@@ -91,14 +89,6 @@ internal class KeelYamlBuilder {
         artifactLayout[name] = "  $name:\n    id: ${quote(id)}\n"
     }
 
-    fun managedFields(
-        identifierDefaultPolicy: String? = null,
-        columnPolicyDefaults: Map<String, String> = emptyMap(),
-    ) = apply {
-        this.identifierDefaultPolicy = identifierDefaultPolicy
-        this.columnPolicyDefaults.putAll(columnPolicyDefaults)
-    }
-
     fun build(): String = buildString {
         val project = requireNotNull(basePackage) { "project.basePackage is required" }
         appendLine("project:")
@@ -149,14 +139,6 @@ internal class KeelYamlBuilder {
         if (artifactLayout.isNotEmpty()) {
             appendLine("artifactLayout:")
             artifactLayout.values.forEach(::append)
-        }
-        if (identifierDefaultPolicy != null || columnPolicyDefaults.isNotEmpty()) {
-            appendLine("managedFields:")
-            identifierDefaultPolicy?.let { appendLine("  identifierDefaultPolicy: ${quote(it)}") }
-            if (columnPolicyDefaults.isNotEmpty()) {
-                appendLine("  columnPolicyDefaults:")
-                columnPolicyDefaults.forEach { (column, policy) -> appendLine("    ${quoteKey(column)}: ${quote(policy)}") }
-            }
         }
     }
 

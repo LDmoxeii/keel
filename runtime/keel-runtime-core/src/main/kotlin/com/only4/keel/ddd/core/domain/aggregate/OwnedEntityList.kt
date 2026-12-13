@@ -1,7 +1,7 @@
 package com.only4.keel.ddd.core.domain.aggregate
 
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinatorSupport
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionKind
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinatorSupport
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionKind
 import java.util.Collections
 import kotlin.reflect.KClass
 
@@ -14,7 +14,7 @@ open class OwnedEntityList<E : Any> protected constructor(
     protected open fun prepareEntry(entity: E) = Unit
 
     fun add(entity: E): Boolean {
-        ManagedEntityAdmissionCoordinatorSupport.admit(entity, ManagedEntityAdmissionKind.OWNED_CHILD)
+        IdentityAdmissionCoordinatorSupport.admit(entity, IdentityAdmissionKind.OWNED_CHILD)
         prepareEntry(entity)
         return delegate.add(entity)
     }
@@ -33,7 +33,7 @@ open class OwnedEntityList<E : Any> protected constructor(
             "owned relation $path expected at most one ${entityType.simpleName} but found ${delegate.size}"
         }
         if (value != null) {
-            ManagedEntityAdmissionCoordinatorSupport.admit(value, ManagedEntityAdmissionKind.OWNED_CHILD)
+            IdentityAdmissionCoordinatorSupport.admit(value, IdentityAdmissionKind.OWNED_CHILD)
             prepareEntry(value)
         }
         delegate.clear()

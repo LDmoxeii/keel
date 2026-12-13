@@ -7,9 +7,6 @@ import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.EntityModel
 import com.only4.keel.plugin.pipeline.api.FieldModel
-import com.only4.keel.plugin.pipeline.api.ManagedCreationInputPolicy
-import com.only4.keel.plugin.pipeline.api.ManagedFieldRole
-import com.only4.keel.plugin.pipeline.api.ManagedValueAuthority
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.StrongIdKind
 import com.only4.keel.plugin.pipeline.api.StrongIdModel
@@ -26,19 +23,8 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
             val entityJpa = model.aggregateEntityJpa.singleOrNull {
                 it.entityName == entity.name && it.entityPackageName == entity.packageName
             }
-            val resolvedPolicy = model.managedFieldPolicies.singleOrNull {
-                it.entityName == entity.name && it.entityPackageName == entity.packageName
-            }
-            val entrustedFields = AggregateEntrustedFieldPlanning.resolve(entity, model)
             val scalarJpaByField = entityJpa?.columns.orEmpty().associateBy { it.fieldName }
-            val controlsByField = model.aggregatePersistenceFieldControls
-                .filter { it.entityName == entity.name && it.entityPackageName == entity.packageName }
-                .associateBy { it.fieldName }
-            val managedByField = resolvedPolicy?.fields.orEmpty().associateBy { it.fieldName }
             val idPolicyControl = model.aggregateIdPolicyControls.firstOrNull {
-                it.entityName == entity.name && it.entityPackageName == entity.packageName
-            }
-            val providerControl = model.aggregatePersistenceProviderControls.firstOrNull {
                 it.entityName == entity.name && it.entityPackageName == entity.packageName
             }
             val relationPlan = AggregateRelationPlanning.planFor(
@@ -56,43 +42,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                 }
                 .mapNotNull { it["joinColumn"] as? String }
                 .toSet()
-            val idColumnName = providerControl?.let { control ->
-                requireNotNull(scalarJpaByField[control.idFieldName]) {
-                    "missing aggregate JPA metadata for ${entity.packageName}.${entity.name}.${control.idFieldName}"
-                }.columnName
-            }
-            val versionColumnName = providerControl?.versionFieldName?.let { versionFieldName ->
-                requireNotNull(scalarJpaByField[versionFieldName]) {
-                    "missing aggregate JPA metadata for ${entity.packageName}.${entity.name}.${versionFieldName}"
-                }.columnName
-            }
-            val softDeletePolicy = providerControl?.softDelete
-            val softDeleteDialect = softDeletePolicy?.let {
-                AggregateSqlDialectResolver.resolveDialect(config.database.dialect)
-            }
-            fun jpaIdentifierKotlinStringLiteral(value: String): String {
-                val renderedIdentifier = softDeleteDialect
-                    ?.let { dialect -> AggregateSoftDeleteRendering.quoteIdentifier(value, dialect) }
-                    ?: value
-                return renderedIdentifier.toKotlinStringLiteral()
-            }
-            val renderedSoftDelete = softDeletePolicy?.let { policy ->
-                val control = requireNotNull(providerControl)
-                val deletedField = requireNotNull(entity.fields.singleOrNull { it.name == policy.fieldName }) {
-                    "missing aggregate field ${entity.packageName}.${entity.name}.${policy.fieldName}"
-                }
-                requireNotNull(scalarJpaByField[policy.fieldName]) {
-                    "missing aggregate JPA metadata for ${entity.packageName}.${entity.name}.${policy.fieldName}"
-                }
-                AggregateSoftDeleteRendering.render(
-                    policy = policy,
-                    dialect = requireNotNull(softDeleteDialect),
-                    tableName = control.tableName,
-                    idColumnName = requireNotNull(idColumnName),
-                    versionColumnName = versionColumnName,
-                    deletedKotlinType = planning.resolveFieldType(entity.packageName, deletedField),
-                )
-            }
+            fun jpaIdentifierKotlinStringLiteral(value: String) = value.toKotlinStringLiteral()
             val renderedRelationFields = relationPlan.relationFields.map { relation ->
                 val joinColumn = relation["joinColumn"] as? String
                 if (joinColumn == null) {
@@ -103,29 +53,6 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                     )
                 }
             }
-            val systemTransitionFieldNames = resolvedPolicy?.fields.orEmpty()
-                .filter { it.role == ManagedFieldRole.SOFT_DELETE }
-                .map { it.fieldName }
-            systemTransitionFieldNames.forEach { fieldName ->
-                require(
-                    renderedSoftDelete != null &&
-                        softDeletePolicy?.fieldName == fieldName
-                ) {
-                    "aggregate field ${entity.packageName}.${entity.name}.$fieldName has " +
-                        "SYSTEM_TRANSITION_ONLY write policy but no semantic property initializer"
-                }
-            }
-            val softDeleteContext = softDeletePolicy?.let { policy ->
-                mapOf(
-                    "enabled" to true,
-                    "columnName" to policy.columnName,
-                    "storageKind" to policy.storageKind.name,
-                    "activeSentinel" to policy.activeSentinel.name,
-                    "tombstoneStrategy" to policy.tombstoneStrategy.name,
-                )
-            }
-            val softDeleteSql = renderedSoftDelete?.sqlDelete
-            val softDeleteWhereClause = renderedSoftDelete?.whereClause
             val fieldContexts = entity.fields
                 .mapNotNull { field ->
                     val jpa = requireNotNull(scalarJpaByField[field.name]) {
@@ -134,13 +61,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                     if (jpa.columnName in relationJoinColumns) {
                         null
                     } else {
-                        val control = controlsByField[field.name]
-                        val isSoftDeleteField = softDeletePolicy?.fieldName == field.name
-                        val strongId = if (isSoftDeleteField) {
-                            null
-                        } else {
-                            resolveStrongId(model, entity, field)
-                        }
+                        val strongId = resolveStrongId(model, entity, field)
                         val fieldType = strongId?.typeName ?: planning.resolveFieldType(entity.packageName, field)
                         val renderedType = if (strongId != null) {
                             AggregateRenderedType(strongId.typeName, listOf(strongId.fqn()))
@@ -152,20 +73,10 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                         val generatedOwnId =
                             generatedOwnIdsByEntity["${entity.packageName}.${entity.name}"] != null &&
                                 field.name == entity.idField.name
-                        val providerAssignedIdentity = entrustedFields.isDatabaseIdentity(field.name)
-                        val providerAssignedVersion = entrustedFields.isVersion(field.name)
-                        val providerAssigned = providerAssignedIdentity || providerAssignedVersion
-                        val idPolicyApplies = jpa.isId && idPolicyControl?.idFieldName == field.name
-                        val generatedValueStrategy = if (
-                            strongId == null &&
-                            idPolicyApplies &&
-                            idPolicyControl.kind == AggregateIdPolicyKind.DATABASE_SIDE
-                        ) {
-                            "IDENTITY"
-                        } else {
-                            control?.generatedValueStrategy
-                        }
-                        val defaultValue = if (strongId != null || isSoftDeleteField) {
+                        val providerAssignedIdentity = jpa.isId &&
+                            idPolicyControl?.kind == AggregateIdPolicyKind.DATABASE_SIDE
+                        val generatedValueStrategy = if (providerAssignedIdentity) "IDENTITY" else null
+                        val defaultValue = if (strongId != null) {
                             null
                         } else {
                             defaultProjector.project(
@@ -176,40 +87,9 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                                 enumItems = planning.resolveEnumItems(entity.packageName, field),
                             )
                         }
-                        val managedField = managedByField[field.name]
-                        val providerInitializedManagedField = managedField?.let { policy ->
-                            policy.persistence.insert in setOf(
-                                ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                                ManagedValueAuthority.DATABASE,
-                            )
-                        } == true
-                        val insertable = when {
-                            embeddedId -> null
-                            control?.insertable != null -> control.insertable
-                            control?.updatable != null -> true
-                            else -> null
-                        }
-                        val updatable = when {
-                            embeddedId -> null
-                            control?.updatable != null -> control.updatable
-                            control?.insertable != null -> true
-                            else -> null
-                        }
-                        val constructorIncluded =
-                            !generatedOwnId && !providerAssigned && !providerInitializedManagedField &&
-                                managedField?.creationInput != ManagedCreationInputPolicy.OMIT
-                        val optionalManagedField =
-                            managedField?.creationInput == ManagedCreationInputPolicy.OPTIONAL
-                        val initializedManagedField = managedField != null &&
-                            managedField.creationInput == ManagedCreationInputPolicy.OMIT &&
-                            !isSoftDeleteField
-                        val propertyNullable = providerAssigned || providerInitializedManagedField ||
-                            initializedManagedField || optionalManagedField || field.nullable
-                        val propertyInitializer = when {
-                            providerAssigned || providerInitializedManagedField || initializedManagedField -> "null"
-                            isSoftDeleteField -> requireNotNull(renderedSoftDelete).propertyInitializer
-                            else -> field.name
-                        }
+                        val constructorIncluded = !generatedOwnId && !providerAssignedIdentity
+                        val propertyNullable = providerAssignedIdentity || field.nullable
+                        val propertyInitializer = if (providerAssignedIdentity) "null" else field.name
                         mapOf(
                             "fieldName" to field.name,
                             "fieldType" to fieldType,
@@ -218,7 +98,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                             "renderedType" to renderedType.renderedType,
                             "typeImports" to renderedType.imports,
                             "nullable" to field.nullable,
-                            "constructorNullable" to (field.nullable || optionalManagedField),
+                            "constructorNullable" to field.nullable,
                             "defaultValue" to defaultValue,
                             "propertyNullable" to propertyNullable,
                             "propertyInitializer" to propertyInitializer,
@@ -242,19 +122,8 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                             "converterClassRef" to jpa.converterClassFqn,
                             "generatedValueStrategy" to generatedValueStrategy,
                             "providerAssignedIdentity" to providerAssignedIdentity,
-                            "providerAssignedVersion" to providerAssignedVersion,
-                            "providerAssignedManagedField" to providerInitializedManagedField,
-                            "generatedEvents" to control?.generatedEvents.orEmpty(),
-                            "isVersion" to providerAssignedVersion,
-                            "insertable" to insertable,
-                            "updatable" to updatable,
                             "attributeOverrideNullable" to field.nullable,
-                            "attributeOverrideInsertable" to insertable,
-                            "attributeOverrideUpdatable" to when {
-                                embeddedId -> false
-                                updatable != null -> updatable
-                                else -> true
-                            },
+                            "attributeOverrideUpdatable" to !embeddedId,
                             "attributeOverrideLength" to if (strongId?.valueType == "String") jpa.columnLength else null,
                         )
                     }
@@ -297,12 +166,6 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                     "hasEmbeddedStrongIdFields" to scalarFields.any {
                         it["strongId"] == true && it["embeddedId"] != true
                     },
-                    "hasVersionFields" to scalarFields.any { it["isVersion"] == true },
-                    "softDelete" to (softDeleteContext ?: mapOf("enabled" to false)),
-                    "softDeleteSql" to softDeleteSql,
-                    "softDeleteWhereClause" to softDeleteWhereClause,
-                    "softDeleteSqlKotlinStringLiteral" to softDeleteSql?.toKotlinStringLiteral(),
-                    "softDeleteWhereClauseKotlinStringLiteral" to softDeleteWhereClause?.toKotlinStringLiteral(),
                     "jpaImports" to relationPlan.jpaImports,
                     "imports" to scalarImports.distinct(),
                     "fields" to fieldContexts,

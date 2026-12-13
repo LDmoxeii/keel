@@ -85,7 +85,7 @@ class KeelAgentSnapshotFunctionalTest {
     }
 
     @Test
-    fun `model plan publishes managed policy ownership without plan evidence diagnostics`() {
+    fun `model plan omits retired field policies without plan evidence diagnostics`() {
         val projectDir = Files.createTempDirectory("agent-functional-plan-evidence")
         FunctionalFixtureSupport.copyFixture(projectDir, "model-sample")
 
@@ -101,7 +101,7 @@ class KeelAgentSnapshotFunctionalTest {
         val plan = jsonMapper.readTree(
             projectDir.resolve("build/keel/plan.json").toFile().readText()
         ).requireObjectNode()
-        assertTrue(plan.get("managedFieldPolicies").requireArrayNode().size() > 0)
+        assertFalse(plan.has("managedFieldPolicies"))
 
         val output = projectDir.resolve("build/keel/agent")
         val ownership = jsonMapper.readTree(output.resolve("ownership.json").toFile().readText()).requireObjectNode()

@@ -8,7 +8,7 @@ aggregates:
     context: catalog
     table: catalog_item
     fields:
-      id: { type: uuid, managed: identifier.uuid7 }
+      id: { type: uuid }
       code: { type: string, max: 64, required: true }
 operations:
   AddItem:

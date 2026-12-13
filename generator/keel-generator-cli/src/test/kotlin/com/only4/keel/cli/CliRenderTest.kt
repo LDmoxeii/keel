@@ -42,7 +42,7 @@ class CliRenderTest {
                 context: order.submit
                 table: customer
                 fields:
-                  id: { type: uuid, managed: identifier.uuid7 }
+                  id: { type: uuid }
                   name: { type: string, max: 50, required: true }
                 indexes:
                   - { columns: [name] }

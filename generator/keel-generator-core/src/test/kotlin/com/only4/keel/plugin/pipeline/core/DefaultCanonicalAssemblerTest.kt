@@ -5,7 +5,6 @@ import com.only4.keel.plugin.pipeline.api.AggregateCreationGraphModel
 import com.only4.keel.plugin.pipeline.api.AggregateFetchType
 import com.only4.keel.plugin.pipeline.api.AggregateIdPolicyKind
 import com.only4.keel.plugin.pipeline.api.AggregateElementSnapshot
-import com.only4.keel.plugin.pipeline.api.AggregateIdStorageKind
 import com.only4.keel.plugin.pipeline.api.AggregateRelationModel
 import com.only4.keel.plugin.pipeline.api.AggregateRelationType
 import com.only4.keel.plugin.pipeline.api.OwnedRelationCardinality
@@ -15,7 +14,6 @@ import com.only4.keel.plugin.pipeline.api.ArtifactLayoutConfig
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.CanonicalTypeKind
-import com.only4.keel.plugin.pipeline.api.DesignBlockModel
 import com.only4.keel.plugin.pipeline.api.DesignSpecEntry
 import com.only4.keel.plugin.pipeline.api.DesignSpecSnapshot
 import com.only4.keel.plugin.pipeline.api.DbColumnSnapshot
@@ -24,7 +22,6 @@ import com.only4.keel.plugin.pipeline.api.DbTableSnapshot
 import com.only4.keel.plugin.pipeline.api.DesignElementSnapshot
 import com.only4.keel.plugin.pipeline.api.EnumItemModel
 import com.only4.keel.plugin.pipeline.api.EnumManifestSnapshot
-import com.only4.keel.plugin.pipeline.api.EntityModel
 import com.only4.keel.plugin.pipeline.api.AgentSnapshotStatus
 import com.only4.keel.plugin.pipeline.api.AnalyzerAggregateStructurePartition
 import com.only4.keel.plugin.pipeline.api.AnalyzerDesignProjectionPartition
@@ -40,25 +37,8 @@ import com.only4.keel.plugin.pipeline.api.SemanticValueRole
 import com.only4.keel.plugin.pipeline.api.GeneratorConfig
 import com.only4.keel.plugin.pipeline.api.PipelineDiagnosticsException
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
-import com.only4.keel.plugin.pipeline.api.ManagedCreationInputPolicy
-import com.only4.keel.plugin.pipeline.api.ManagedExplicitValuePolicy
-import com.only4.keel.plugin.pipeline.api.ManagedFieldDefaultsConfig
-import com.only4.keel.plugin.pipeline.api.ManagedFieldLifecycle
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyDefinition
-import com.only4.keel.plugin.pipeline.api.ManagedFieldRole
-import com.only4.keel.plugin.pipeline.api.ManagedPolicyDefinitionOwner
-import com.only4.keel.plugin.pipeline.api.ManagedPolicySelectionProvenance
-import com.only4.keel.plugin.pipeline.api.ManagedValueAuthority
-import com.only4.keel.plugin.pipeline.api.ManagedSemanticTypeRef
-import com.only4.keel.plugin.pipeline.api.OwnedManagedFieldPolicyDefinition
-import com.only4.keel.plugin.pipeline.api.PersistenceParticipation
-import com.only4.keel.plugin.pipeline.api.ResolvedManagedEntityPolicy
-import com.only4.keel.plugin.pipeline.api.ResolvedManagedFieldPolicy
-import com.only4.keel.plugin.pipeline.api.ResolvedWriteSurfacePolicy
 import com.only4.keel.plugin.pipeline.api.ProjectLayout.MULTI_MODULE
 import com.only4.keel.plugin.pipeline.api.PackageLayout
-import com.only4.keel.plugin.pipeline.api.SoftDeleteActiveSentinel
-import com.only4.keel.plugin.pipeline.api.SoftDeleteTombstoneStrategy
 import com.only4.keel.plugin.pipeline.api.StrongIdKind
 import com.only4.keel.plugin.pipeline.api.TemplateConfig
 import com.only4.keel.plugin.pipeline.api.SharedEnumDefinition
@@ -1702,7 +1682,7 @@ class DefaultCanonicalAssemblerTest {
                                     kotlinType = "Long",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    idStrategy = "identifier.database-identity",
+                                    idStrategy = "database-identity",
                                 ),
                                 DbColumnSnapshot(
                                     name = "status",
@@ -2454,273 +2434,15 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `assembler records explicit aggregate persistence field controls`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot(
-                                    "id",
-                                    "BIGINT",
-                                    "Long",
-                                    false,
-                                    isPrimaryKey = true,
-                                    idStrategy = "identifier.database-identity"
-                                ),
-                                DbColumnSnapshot("version", "BIGINT", "Long", false, managedRole = "version"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-        val entity = result.model.entities.single()
-        val controls = result.model.aggregatePersistenceFieldControls
-
-        assertEquals(entity.packageName, controls.single { it.fieldName == "id" }.entityPackageName)
-        assertEquals(entity.fields.single { it.name == "id" }.name, controls.single { it.columnName == "id" }.fieldName)
-        assertEquals(entity.fields.single { it.name == "version" }.name, controls.single { it.columnName == "version" }.fieldName)
-        assertEquals("IDENTITY", controls.single { it.fieldName == "id" }.generatedValueStrategy)
-        assertEquals(true, controls.single { it.fieldName == "version" }.version)
-    }
-
-    @Test
-    fun `assembler records only identity id persistence field control when source has no other markers`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("version", "BIGINT", "Long", false),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-        val controls = result.model.aggregatePersistenceFieldControls
-        assertEquals(listOf("id"), controls.map { it.fieldName })
-        assertEquals("IDENTITY", controls.single().generatedValueStrategy)
-        assertNull(controls.single().version)
-        assertNull(result.model.managedFieldPolicies.single().fieldByRole(ManagedFieldRole.VERSION))
-    }
-
-    @Test
-    fun `assembler ignores unmarked version persistence control`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("version", "BIGINT", "Long", false),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-
-        val controls = result.model.aggregatePersistenceFieldControls
-        assertEquals(listOf("id"), controls.map { it.fieldName })
-        assertEquals("IDENTITY", controls.single().generatedValueStrategy)
-        assertNull(controls.single().version)
-    }
-
-    @Test
-    fun `assembler projects managed role authority into persistence field controls`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("created_by", "VARCHAR", "String", false, managedRole = "initialization.request-context"),
-                                DbColumnSnapshot("display_name", "VARCHAR", "String", false, managedRole = "scope.tenant"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-
-        val controls = result.model.aggregatePersistenceFieldControls
-        assertEquals(listOf("id", "createdBy", "displayName"), controls.map { it.fieldName })
-        listOf("createdBy", "displayName").forEach { fieldName ->
-            val control = controls.single { it.fieldName == fieldName }
-            assertEquals(true, control.insertable)
-            assertEquals(false, control.updatable)
-        }
-    }
-
-    @Test
-    fun `managed columns remain canonical fields without a source level inheritance contract`() {
-        val snapshot = DbSchemaSnapshot(
-            tables = listOf(
-                DbTableSnapshot(
-                    tableName = "content",
-                    comment = "",
-                    columns = listOf(
-                        DbColumnSnapshot("id", "VARCHAR", "String", false, isPrimaryKey = true),
-                        DbColumnSnapshot(
-                            "created_at",
-                            "TIMESTAMP",
-                            "java.time.Instant",
-                            false,
-                            comment = "创建时间",
-                            managedRole = "initialization.request-context",
-                        ),
-                    ),
-                    primaryKey = listOf("id"),
-                    uniqueConstraints = emptyList(),
-                )
-            )
-        )
-
-        val model = DefaultCanonicalAssembler().assemble(baseConfig(), listOf(snapshot)).model
-        val field = model.entities.single().fields.single { it.name == "createdAt" }
-
-        assertEquals("created_at", field.columnName)
-        assertEquals("创建时间", field.comment)
-        assertEquals(
-            "initialization.request-context",
-            model.managedFieldPolicies.single().fields.single { it.fieldName == "createdAt" }.policyKey,
-        )
-    }
-
-    @Test
-    fun `assembler records explicit aggregate provider persistence controls`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot(
-                                    "id",
-                                    "BIGINT",
-                                    "Long",
-                                    false,
-                                    isPrimaryKey = true,
-                                    idStrategy = "identifier.database-identity"
-                                ),
-                                DbColumnSnapshot("version", "BIGINT", "Long", false, managedRole = "version"),
-                                DbColumnSnapshot("deleted", "BIGINT", "Long", false, defaultValue = "0", managedRole = "soft-delete"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-        val control = result.model.aggregatePersistenceProviderControls.single()
-
-        assertEquals("VideoPost", control.entityName)
-        assertEquals("deleted", control.softDelete?.columnName)
-        assertEquals("id", control.idFieldName)
-        assertEquals("version", control.versionFieldName)
-    }
-
-    @Test
-    fun `assembler does not infer provider controls when source is silent`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("title", "VARCHAR", "String", false),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-        assertEquals(emptyList<com.only4.keel.plugin.pipeline.api.AggregatePersistenceProviderControl>(), result.model.aggregatePersistenceProviderControls)
-    }
-
-    @Test
-    fun `assembler infers provider control for explicit version column without provider specific settings`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "@AggregateRoot=true;",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("version", "BIGINT", "Long", false, managedRole = "version"),
-                                DbColumnSnapshot("slug", "VARCHAR", "String", false),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        )
-                    )
-                )
-            )
-        )
-
-        val control = result.model.aggregatePersistenceProviderControls.single()
-        assertEquals("VideoPost", control.entityName)
-        assertEquals("id", control.idFieldName)
-        assertEquals("version", control.versionFieldName)
-        assertNull(control.softDelete)
-    }
-
-    @Test
     fun `database identity accepts all supported integral field types`() {
         supportedVersionTypes().forEach { type ->
             val result = assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+                config = baseAggregateConfig(),
                 tables = listOf(
                     table(
                         name = "video_post",
                         columns = listOf(
-                            column("id", "BIGINT", type, false, primaryKey = true, idStrategy = "identifier.database-identity"),
+                            column("id", "BIGINT", type, false, primaryKey = true, idStrategy = "database-identity"),
                         ),
                         primaryKey = listOf("id"),
                     )
@@ -2732,112 +2454,14 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `explicit version accepts all supported integral field types and resolves authoritative controls`() {
-        supportedVersionTypes().forEach { type ->
-            val result = assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-                tables = listOf(
-                    table(
-                        name = "video_post",
-                        columns = listOf(
-                            column("id", "BIGINT", "Long", false, primaryKey = true, idStrategy = "identifier.database-identity"),
-                            column("lock_version", "BIGINT", type, false, managedRole = "version"),
-                        ),
-                        primaryKey = listOf("id"),
-                    )
-                ),
-            )
-
-            val policy = requireNotNull(
-                result.model.managedFieldPolicies.single().fieldByRole(ManagedFieldRole.VERSION)
-            )
-            assertEquals("lockVersion", policy.fieldName)
-            assertEquals("lock_version", policy.columnName)
-            assertEquals(ManagedCreationInputPolicy.OMIT, policy.creationInput)
-            assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
-            assertEquals("lockVersion", result.model.aggregatePersistenceFieldControls.single { it.version == true }.fieldName)
-            assertEquals("lockVersion", result.model.aggregatePersistenceProviderControls.single().versionFieldName)
-        }
-    }
-
-    @Test
-    fun `DSL default version accepts all supported integral field types without explicit persistence control`() {
-        supportedVersionTypes().forEach { type ->
-            val result = assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(
-                    idDefaultStrategy = "uuid7",
-                    versionDefaultColumn = "lock_version",
-                ),
-                tables = listOf(
-                    table(
-                        name = "video_post",
-                        columns = listOf(
-                            column("id", "BIGINT", "Long", false, primaryKey = true, idStrategy = "identifier.database-identity"),
-                            column("lock_version", "BIGINT", type, false),
-                        ),
-                        primaryKey = listOf("id"),
-                    )
-                ),
-            )
-
-            val policy = requireNotNull(
-                result.model.managedFieldPolicies.single().fieldByRole(ManagedFieldRole.VERSION)
-            )
-            assertEquals("lockVersion", policy.fieldName)
-            assertEquals("lock_version", policy.columnName)
-            assertEquals(ManagedCreationInputPolicy.OMIT, policy.creationInput)
-            assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExactColumnDefault)
-            assertEquals("lockVersion", result.model.aggregatePersistenceFieldControls.single { it.version == true }.fieldName)
-            assertEquals("lockVersion", result.model.aggregatePersistenceProviderControls.single().versionFieldName)
-        }
-    }
-
-    @Test
-    fun `resolved version rejects unsupported explicit and DSL default types with physical evidence`() {
-        listOf("String", "UUID").forEach { type ->
-            listOf(
-                projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7") to "version",
-                projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7", versionDefaultColumn = "lock_version") to null,
-            ).forEach { (config, managedRole) ->
-                val error = assertThrows(IllegalArgumentException::class.java) {
-                    assembleAggregate(
-                        config = config,
-                        tables = listOf(
-                            table(
-                                name = "video_post",
-                                columns = listOf(
-                                    column("id", "BIGINT", "Long", false, primaryKey = true, idStrategy = "identifier.database-identity"),
-                                    column("lock_version", "BIGINT", type, false, managedRole = managedRole),
-                                ),
-                                primaryKey = listOf("id"),
-                            )
-                        ),
-                    )
-                }
-
-                val message = error.message.orEmpty()
-                listOf(
-                    "video_post",
-                    "VideoPost",
-                    "lock_version",
-                    type,
-                    "Short, Int, Long",
-                ).forEach { fragment ->
-                    assertTrue(message.contains(fragment), "expected <$fragment> in <$message>")
-                }
-            }
-        }
-    }
-
-    @Test
     fun `uuid7 root and owned child primary keys become own strong ids`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "identity"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "order",
                     columns = listOf(
-                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "uuid7"),
                         column("title", "VARCHAR(64)", "String", false),
                     ),
                     primaryKey = listOf("id"),
@@ -2846,7 +2470,7 @@ class DefaultCanonicalAssemblerTest {
                 table(
                     name = "order_line",
                     columns = listOf(
-                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "uuid7"),
                         column("order_id", "VARCHAR(36)", "String", false, parentRef = true),
                         column("sku", "VARCHAR(64)", "String", false),
                     ),
@@ -2878,7 +2502,7 @@ class DefaultCanonicalAssemblerTest {
     @Test
     fun `assigned identifier is a required Factory input and entity constructor field`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "assigned"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "order",
@@ -2889,7 +2513,7 @@ class DefaultCanonicalAssemblerTest {
                             "Long",
                             false,
                             primaryKey = true,
-                            idStrategy = "identifier.assigned",
+                            idStrategy = "assigned",
                         ),
                         column("title", "VARCHAR(64)", "String", false),
                     ),
@@ -2906,78 +2530,17 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `optional managed creation input is nullable with a null default despite non null storage`() {
-        val optionalPolicy = ManagedFieldPolicyDefinition(
-            key = "initialization.external-reference",
-            role = ManagedFieldRole.INITIALIZATION,
-            creationInput = ManagedCreationInputPolicy.OPTIONAL,
-            explicitValue = ManagedExplicitValuePolicy.PRESERVE_IF_VALID,
-            lifecycles = setOf(ManagedFieldLifecycle.ENTITY_ADMISSION),
-            handlerQualifier = "initialization.external-reference",
-            semanticValueType = ManagedSemanticTypeRef.TargetField,
-            persistence = PersistenceParticipation(
-                insert = ManagedValueAuthority.MANAGED_HANDLER,
-                update = ManagedValueAuthority.NONE,
-            ),
-        )
-        val config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "assigned")
-        val result = DefaultCanonicalAssembler().assemble(
-            config = config,
-            snapshots = listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        table(
-                            name = "order",
-                            columns = listOf(
-                                column(
-                                    "id",
-                                    "BIGINT",
-                                    "Long",
-                                    false,
-                                    primaryKey = true,
-                                    idStrategy = "identifier.assigned",
-                                ),
-                                column(
-                                    "external_ref",
-                                    "VARCHAR(64)",
-                                    "String",
-                                    false,
-                                    managedRole = "initialization.external-reference",
-                                ),
-                            ),
-                            primaryKey = listOf("id"),
-                            aggregateRoot = true,
-                        )
-                    )
-                )
-            ),
-            managedFieldPolicyDefinitions = listOf(
-                OwnedManagedFieldPolicyDefinition(
-                    definition = optionalPolicy,
-                    owner = ManagedPolicyDefinitionOwner.Extension("sample-extension", "external-reference"),
-                )
-            ),
-        )
-
-        val graph = result.model.aggregateCreationGraphs.single()
-        val field = graph.factoryPayload.fields.single { it.name == "externalRef" }
-        assertTrue(field.type.nullable)
-        assertEquals("null", field.defaultValue?.kotlinExpression)
-        assertEquals(listOf("id", "externalRef"), graph.rootConstructorFieldNames)
-    }
-
-    @Test
-    fun `assembler compiles recursive owned one and many creation graph from resolved write surfaces`() {
+    fun `assembler compiles recursive owned one and many creation graph from business fields`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "identity"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "order",
                     columns = listOf(
-                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "uuid7"),
                         column("title", "VARCHAR(64)", "String", false, defaultValue = "'draft'"),
                         column("published", "BOOLEAN", "Boolean", false, defaultValue = "FALSE"),
-                        column("version", "BIGINT", "Long", false, defaultValue = "0", managedRole = "version"),
+                        column("version", "BIGINT", "Long", false, defaultValue = "0"),
                     ),
                     primaryKey = listOf("id"),
                     aggregateRoot = true,
@@ -2985,10 +2548,10 @@ class DefaultCanonicalAssemblerTest {
                 table(
                     name = "order_profile",
                     columns = listOf(
-                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "uuid7"),
                         column("order_id", "VARCHAR(36)", "String", false, parentRef = true),
                         column("display_name", "VARCHAR(64)", "String", false),
-                        column("version", "BIGINT", "Long", false, defaultValue = "0", managedRole = "version"),
+                        column("version", "BIGINT", "Long", false, defaultValue = "0"),
                     ),
                     primaryKey = listOf("id"),
                     parentTable = "order",
@@ -2998,7 +2561,7 @@ class DefaultCanonicalAssemblerTest {
                 table(
                     name = "order_line",
                     columns = listOf(
-                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "uuid7"),
                         column("order_id", "VARCHAR(36)", "String", false, parentRef = true),
                         column("sku", "VARCHAR(64)", "String", false),
                     ),
@@ -3009,7 +2572,7 @@ class DefaultCanonicalAssemblerTest {
                 table(
                     name = "order_line_option",
                     columns = listOf(
-                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR(36)", "String", false, primaryKey = true, idStrategy = "uuid7"),
                         column("order_line_id", "VARCHAR(36)", "String", false, parentRef = true),
                         column("code", "VARCHAR(64)", "String", false),
                     ),
@@ -3025,8 +2588,8 @@ class DefaultCanonicalAssemblerTest {
         assertEquals(SemanticValueRole.FACTORY_PAYLOAD, graph.factoryPayload.role)
         assertEquals(CanonicalTypeKind.NESTED_VALUE, graph.factoryPayload.identity.kind)
         assertEquals(listOf("OrderFactory", "Payload"), graph.factoryPayload.identity.typePath)
-        assertEquals(listOf("title", "published"), graph.rootConstructorFieldNames)
-        assertEquals(listOf("title", "published", "profile", "lines"), graph.factoryPayload.fields.map { it.name })
+        assertEquals(listOf("title", "published", "version"), graph.rootConstructorFieldNames)
+        assertEquals(listOf("title", "published", "version", "profile", "lines"), graph.factoryPayload.fields.map { it.name })
         assertEquals("\"draft\"", graph.factoryPayload.fields.single { it.name == "title" }.defaultValue?.kotlinExpression)
         assertEquals("false", graph.factoryPayload.fields.single { it.name == "published" }.defaultValue?.kotlinExpression)
 
@@ -3048,12 +2611,12 @@ class DefaultCanonicalAssemblerTest {
         graph.ownedNodes.forEach { node ->
             assertEquals(SemanticValueRole.OWNED_ENTITY_CREATION, node.value.role)
             assertEquals(CanonicalTypeKind.CREATION_VALUE, node.value.identity.kind)
-            assertFalse(node.value.fields.any { it.name == "id" || it.name == "version" })
+            assertFalse(node.value.fields.any { it.name == "id" })
         }
 
         val profile = graph.ownedNodes.single { it.entity.simpleName == "OrderProfile" }
-        assertEquals(listOf("displayName"), profile.constructorFieldNames)
-        assertEquals(listOf("displayName"), profile.value.fields.map { it.name })
+        assertEquals(listOf("displayName", "version"), profile.constructorFieldNames)
+        assertEquals(listOf("displayName", "version"), profile.value.fields.map { it.name })
         val line = graph.ownedNodes.single { it.entity.simpleName == "OrderLine" }
         assertEquals(listOf("sku"), line.constructorFieldNames)
         assertEquals(listOf("sku", "options"), line.value.fields.map { it.name })
@@ -3078,12 +2641,12 @@ class DefaultCanonicalAssemblerTest {
     @Test
     fun `db identity primary key stays primitive and does not emit own strong id`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "invoice",
                     columns = listOf(
-                        column("id", "BIGINT", "Long", false, primaryKey = true, idStrategy = "identifier.database-identity"),
+                        column("id", "BIGINT", "Long", false, primaryKey = true, idStrategy = "database-identity"),
                         column("title", "VARCHAR(64)", "String", false),
                     ),
                     primaryKey = listOf("id"),
@@ -3100,7 +2663,7 @@ class DefaultCanonicalAssemblerTest {
     fun `db schema primary key uses identifier default and validates its physical storage`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+                config = baseAggregateConfig(),
                 tables = listOf(
                     table(
                         name = "video",
@@ -3126,7 +2689,7 @@ class DefaultCanonicalAssemblerTest {
     @Test
     fun `ref aggregate resolves to referenced aggregate id type`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "media_processing_task",
@@ -3168,7 +2731,7 @@ class DefaultCanonicalAssemblerTest {
     fun `missing ref aggregate fails fast`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+                config = baseAggregateConfig(),
                 tables = listOf(
                     table(
                         name = "content",
@@ -3196,7 +2759,7 @@ class DefaultCanonicalAssemblerTest {
     fun `ref aggregate to primitive generated root fails fast`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+                config = baseAggregateConfig(),
                 tables = listOf(
                     table(
                         name = "media_processing_task",
@@ -3207,7 +2770,7 @@ class DefaultCanonicalAssemblerTest {
                                 "Long",
                                 false,
                                 primaryKey = true,
-                                idStrategy = "identifier.database-identity",
+                                idStrategy = "database-identity",
                             )
                         ),
                         primaryKey = listOf("id"),
@@ -3237,48 +2800,40 @@ class DefaultCanonicalAssemblerTest {
 
     @Test
     fun `non root primitive ids keep db explicit identity policy semantics`() {
-        listOf("identity", "uuid7").forEach { defaultStrategy ->
-            val result = assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = defaultStrategy),
-                tables = listOf(
-                    table(
-                        name = "video",
-                        columns = listOf(column("id", "VARCHAR", "String", false, primaryKey = true)),
-                        primaryKey = listOf("id"),
-                        aggregateRoot = true,
+        val result = assembleAggregate(
+            config = baseAggregateConfig(),
+            tables = listOf(
+                table(
+                    name = "video",
+                    columns = listOf(column("id", "VARCHAR", "String", false, primaryKey = true)),
+                    primaryKey = listOf("id"),
+                    aggregateRoot = true,
+                ),
+                table(
+                    name = "video_file",
+                    columns = listOf(
+                        column("id", "BIGINT", "Long", false, primaryKey = true),
+                        column("video_id", "VARCHAR", "String", false, referenceTable = "video"),
                     ),
-                    table(
-                        name = "video_file",
-                        columns = listOf(
-                            column("id", "BIGINT", "Long", false, primaryKey = true),
-                            column("video_id", "VARCHAR", "String", false, referenceTable = "video"),
-                        ),
-                        primaryKey = listOf("id"),
-                        aggregateRoot = false,
-                        parentTable = "video",
-                    )
+                    primaryKey = listOf("id"),
+                    aggregateRoot = false,
+                    parentTable = "video",
                 )
             )
+        )
 
-            val child = result.model.entities.single { it.name == "VideoFile" }
-            val policy = result.model.managedFieldPolicies.single { it.entityName == "VideoFile" }
-            val identifier = policy.requireIdentifier()
-
-            assertEquals("Long", child.idField.type)
-            assertEquals("identifier.database-identity", identifier.policyKey)
-            assertEquals(ManagedCreationInputPolicy.OMIT, identifier.creationInput)
-            assertTrue(identifier.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
-            assertEquals(
-                AggregateIdPolicyKind.DATABASE_SIDE,
-                result.model.aggregateIdPolicyControls.single { it.entityName == "VideoFile" }.kind,
-            )
-        }
+        val child = result.model.entities.single { it.name == "VideoFile" }
+        assertEquals("Long", child.idField.type)
+        assertEquals(
+            AggregateIdPolicyKind.DATABASE_SIDE,
+            result.model.aggregateIdPolicyControls.single { it.entityName == "VideoFile" }.kind,
+        )
     }
 
     @Test
-    fun `explicit uuid7 aggregate root ignores primitive identity default for strong id policy`() {
+    fun `explicit uuid7 aggregate root uses Strong ID`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "identity"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "content",
@@ -3293,22 +2848,17 @@ class DefaultCanonicalAssemblerTest {
         )
 
         val entity = result.model.entities.single()
-        val resolved = result.model.managedFieldPolicies.single().requireIdentifier()
 
         assertEquals("ContentId", entity.idField.type)
         assertEquals("ContentId", entity.fields.single { it.name == "id" }.type)
         assertEquals("ContentId", result.model.strongIds.single().typeName)
-        assertEquals("identifier.uuid7", resolved.policyKey)
-        assertEquals(ManagedCreationInputPolicy.OMIT, resolved.creationInput)
-        assertEquals(ManagedExplicitValuePolicy.PRESERVE_IF_VALID, resolved.explicitValue)
-        assertTrue(resolved.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
         assertEquals("uuid7", result.model.aggregateIdPolicyControls.single().strategy)
     }
 
     @Test
     fun `explicit generated aggregate root keeps primitive id and does not emit strong id metadata`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "audit_log",
@@ -3319,7 +2869,7 @@ class DefaultCanonicalAssemblerTest {
                             "Long",
                             false,
                             primaryKey = true,
-                            idStrategy = "identifier.database-identity",
+                            idStrategy = "database-identity",
                         ),
                         column("message", "VARCHAR", "String", false),
                     ),
@@ -3337,36 +2887,9 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `uuid7 own id resolves create-only write policy`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(
-                idDefaultStrategy = "uuid7",
-                deletedDefaultColumn = "",
-                versionDefaultColumn = "",
-                managedDefaultColumns = emptyList(),
-            ),
-            tables = listOf(
-                table(
-                    name = "category",
-                    columns = listOf(
-                        column("id", "VARCHAR", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single().requireIdentifier()
-
-        assertEquals(ManagedCreationInputPolicy.OMIT, policy.creationInput)
-        assertEquals(ManagedExplicitValuePolicy.PRESERVE_IF_VALID, policy.explicitValue)
-    }
-
-    @Test
     fun `db identity strategy keeps primitive source id column`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "video",
@@ -3382,9 +2905,9 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `aggregate projection consumes the same canonical managed policy resolution`() {
+    fun `aggregate projection consumes the same canonical identifier allocation`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7").copy(
+            config = baseAggregateConfig().copy(
                 generators = mapOf("aggregate-projection" to GeneratorConfig()),
             ),
             tables = listOf(
@@ -3398,44 +2921,18 @@ class DefaultCanonicalAssemblerTest {
         )
 
         assertEquals(listOf("Video"), result.model.entities.map { it.name })
-        assertEquals("identifier.database-identity", result.model.managedFieldPolicies.single().requireIdentifier().policyKey)
         assertEquals("identity", result.model.aggregateIdPolicyControls.single().strategy)
-    }
-
-    @Test
-    fun `generated value marker uses DSL default strategy with DB explicit source`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-            tables = listOf(
-                table(
-                    name = "audit_log",
-                    columns = listOf(
-                        column("id", "BIGINT", "Long", false, primaryKey = true, idStrategy = "identifier.database-identity"),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val control = result.model.aggregateIdPolicyControls.single()
-        val policy = result.model.managedFieldPolicies.single().requireIdentifier()
-
-        assertEquals("identity", control.strategy)
-        assertEquals(AggregateIdPolicyKind.DATABASE_SIDE, control.kind)
-        assertEquals("identifier.database-identity", policy.policyKey)
-        assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
     }
 
     @Test
     fun `mixed id strategies across entities are allowed`() {
         val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "video",
                     columns = listOf(
-                        column("id", "VARCHAR", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
+                        column("id", "VARCHAR", "String", false, primaryKey = true, idStrategy = "uuid7"),
                     ),
                     primaryKey = listOf("id"),
                     aggregateRoot = true,
@@ -3449,7 +2946,7 @@ class DefaultCanonicalAssemblerTest {
                             "Long",
                             false,
                             primaryKey = true,
-                            idStrategy = "identifier.database-identity",
+                            idStrategy = "database-identity",
                         ),
                         column("video_id", "UUID", "UUID", false, referenceTable = "video"),
                     ),
@@ -3462,822 +2959,6 @@ class DefaultCanonicalAssemblerTest {
 
         assertEquals("uuid7", result.model.aggregateIdPolicyControls.single { it.entityName == "Video" }.strategy)
         assertEquals("identity", result.model.aggregateIdPolicyControls.single { it.entityName == "VideoFile" }.strategy)
-    }
-
-    @Test
-    fun `managed role scope is carried into special field resolution`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-            tables = listOf(
-                table(
-                    name = "video_post",
-                    columns = listOf(
-                        column("id", "BIGINT", "Long", false, primaryKey = true),
-                        column("tenant_id", "BIGINT", "Long", false, managedRole = "scope.tenant"),
-                        column("deleted", "BIGINT", "Long", false, defaultValue = "0", managedRole = "soft-delete"),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-
-        assertEquals("tenantId", policy.fields.single { it.columnName == "tenant_id" }.fieldName)
-        assertEquals(ManagedFieldRole.SCOPE, policy.fields.single { it.columnName == "tenant_id" }.role)
-        assertEquals("deleted", requireNotNull(policy.fieldByRole(ManagedFieldRole.SOFT_DELETE)).columnName)
-    }
-
-    @Test
-    fun `identity integral soft delete publishes zero semantic policy`() {
-        listOf("0", "0::bigint", "CAST(0 AS BIGINT)", "(((0)))").forEach { defaultValue ->
-            val result = assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "BIGINT",
-                idKotlinType = "Long",
-                deletedDbType = "BIGINT",
-                deletedKotlinType = "Long",
-                defaultValue = defaultValue,
-            )
-            val resolved = result.model.managedFieldPolicies.single()
-            val control = result.model.aggregatePersistenceProviderControls.single()
-
-            assertEquals(
-                ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                requireNotNull(resolved.fieldByRole(ManagedFieldRole.SOFT_DELETE)).persistence.update,
-            )
-            assertEquals(listOf("title"), resolved.writeSurface.createAllowedFields)
-            assertEquals(listOf("title"), resolved.writeSurface.updateAllowedFields)
-            assertSemanticSoftDelete(
-                result = result.model,
-                expectedStorageKind = AggregateIdStorageKind.INTEGRAL,
-                expectedSentinel = SoftDeleteActiveSentinel.ZERO,
-            )
-            assertEquals("id", control.idFieldName)
-            assertNull(control.versionFieldName)
-        }
-    }
-
-    @Test
-    fun `uuid7 String soft delete keeps String strong id backing and publishes nil UUID character semantics`() {
-        val nilUuid = "00000000-0000-0000-0000-000000000000"
-        listOf(
-            "'$nilUuid'",
-            "'$nilUuid'::character varying",
-            "CAST('$nilUuid' AS VARCHAR)",
-            "((('$nilUuid')))",
-        ).forEach { defaultValue ->
-            val result = assembleSoftDelete(
-                idStrategy = "identifier.uuid7",
-                idDbType = "VARCHAR(36)",
-                idKotlinType = "String",
-                deletedDbType = "VARCHAR(40)",
-                deletedKotlinType = "String",
-                defaultValue = defaultValue,
-            )
-
-            assertStrongIdBacking(result.model, "String")
-            assertSemanticSoftDelete(
-                result = result.model,
-                expectedStorageKind = AggregateIdStorageKind.CHARACTER,
-                expectedSentinel = SoftDeleteActiveSentinel.NIL_UUID,
-            )
-        }
-    }
-
-    @Test
-    fun `uuid7 UUID soft delete keeps UUID strong id backing and publishes nil UUID native semantics`() {
-        val nilUuid = "00000000-0000-0000-0000-000000000000"
-        listOf(
-            "'$nilUuid'::uuid",
-            "CAST('$nilUuid' AS UUID)",
-            "UUID '$nilUuid'",
-            "((('$nilUuid')))",
-        ).forEach { defaultValue ->
-            val result = assembleSoftDelete(
-                idStrategy = "identifier.uuid7",
-                idDbType = "UUID",
-                idKotlinType = "java.util.UUID",
-                deletedDbType = "UUID",
-                deletedKotlinType = "java.util.UUID",
-                defaultValue = defaultValue,
-            )
-
-            assertStrongIdBacking(result.model, "UUID")
-            assertSemanticSoftDelete(
-                result = result.model,
-                expectedStorageKind = AggregateIdStorageKind.NATIVE_UUID,
-                expectedSentinel = SoftDeleteActiveSentinel.NIL_UUID,
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects nullable deleted column with semantic evidence`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "video_post.deleted",
-                "strategy=identity",
-                "idStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                "deletedStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                "nullable=true",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "BIGINT",
-                idKotlinType = "Long",
-                deletedDbType = "BIGINT",
-                deletedKotlinType = "Long",
-                defaultValue = "0",
-                deletedNullable = true,
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects missing default with semantic evidence`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "video_post.deleted",
-                "strategy=identity",
-                "idStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                "deletedStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                "defaultValue=null",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "BIGINT",
-                idKotlinType = "Long",
-                deletedDbType = "BIGINT",
-                deletedKotlinType = "Long",
-                defaultValue = null,
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects wrong and unsupported default expressions`() {
-        listOf("1", "uuid_nil()", "gen_random_uuid()", "current_timestamp").forEach { defaultValue ->
-            assertSoftDeleteRejected(
-                expectedFragments = listOf(
-                    "video_post.deleted",
-                    "strategy=identity",
-                    "idStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                    "deletedStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                    "defaultValue=$defaultValue",
-                    "expectedSentinel=ZERO",
-                ),
-            ) {
-                assembleSoftDelete(
-                    idStrategy = "identifier.database-identity",
-                    idDbType = "BIGINT",
-                    idKotlinType = "Long",
-                    deletedDbType = "BIGINT",
-                    deletedKotlinType = "Long",
-                    defaultValue = defaultValue,
-                )
-            }
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects cross storage SELF_ID assignment in every direction`() {
-        val nilUuid = "'00000000-0000-0000-0000-000000000000'"
-        val cases = listOf(
-            SoftDeleteStorageCase("identifier.uuid7", "VARCHAR(36)", "String", "UUID", "java.util.UUID", nilUuid),
-            SoftDeleteStorageCase("identifier.uuid7", "UUID", "java.util.UUID", "BIGINT", "Long", "0"),
-            SoftDeleteStorageCase("identifier.uuid7", "UUID", "java.util.UUID", "VARCHAR(36)", "String", nilUuid),
-        )
-
-        cases.forEach { case ->
-            assertSoftDeleteRejected(
-                expectedFragments = listOf(
-                    "video_post.deleted",
-                    "strategy=${case.idStrategy.removePrefix("identifier.").replace("database-identity", "identity")}",
-                    "idStorage=",
-                    "deletedStorage=",
-                    "same storage kind",
-                ),
-            ) {
-                assembleSoftDelete(
-                    idStrategy = case.idStrategy,
-                    idDbType = case.idDbType,
-                    idKotlinType = case.idKotlinType,
-                    deletedDbType = case.deletedDbType,
-                    deletedKotlinType = case.deletedKotlinType,
-                    defaultValue = case.defaultValue,
-                )
-            }
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects character deleted capacity smaller than id capacity`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "video_post.deleted",
-                "strategy=uuid7",
-                "idStorage=Character(capacity=36, kotlinType=String)",
-                "deletedStorage=Character(capacity=35, kotlinType=String)",
-                "capacity",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.uuid7",
-                idDbType = "VARCHAR(36)",
-                idKotlinType = "String",
-                deletedDbType = "VARCHAR(35)",
-                deletedKotlinType = "String",
-                defaultValue = "'00000000-0000-0000-0000-000000000000'",
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects integral deleted range too small`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "video_post.deleted",
-                "strategy=identity",
-                "idStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                "deletedStorage=Integral(bits=32, unsigned=false, kotlinType=Int)",
-                "range",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "BIGINT",
-                idKotlinType = "Long",
-                deletedDbType = "INT",
-                deletedKotlinType = "Int",
-                defaultValue = "0",
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects signed id into same width unsigned deleted`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "strategy=identity",
-                "idStorage=Integral(bits=32, unsigned=false, kotlinType=Int)",
-                "deletedStorage=Integral(bits=32, unsigned=true, kotlinType=Int)",
-                "range",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "INT",
-                idKotlinType = "Int",
-                deletedDbType = "INT UNSIGNED",
-                deletedKotlinType = "Int",
-                defaultValue = "0",
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects unsigned id into same width signed deleted`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "strategy=identity",
-                "idStorage=Integral(bits=32, unsigned=true, kotlinType=Int)",
-                "deletedStorage=Integral(bits=32, unsigned=false, kotlinType=Int)",
-                "range",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "INT UNSIGNED",
-                idKotlinType = "Int",
-                deletedDbType = "INT",
-                deletedKotlinType = "Int",
-                defaultValue = "0",
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete policy accepts unsigned id only when signed deleted is wider`() {
-        val result = assembleSoftDelete(
-            idStrategy = "identifier.database-identity",
-            idDbType = "INT UNSIGNED",
-            idKotlinType = "Int",
-            deletedDbType = "BIGINT",
-            deletedKotlinType = "Long",
-            defaultValue = "0",
-        )
-
-        assertSemanticSoftDelete(
-            result = result.model,
-            expectedStorageKind = AggregateIdStorageKind.INTEGRAL,
-            expectedSentinel = SoftDeleteActiveSentinel.ZERO,
-        )
-    }
-
-    @Test
-    fun `soft delete policy rejects unsupported id and deleted storage evidence`() {
-        val cases = listOf(
-            Pair(
-                SoftDeletePhysicalCase("DECIMAL(19, 0)", "Long", Types.DECIMAL, 19),
-                SoftDeletePhysicalCase("BIGINT", "Long", Types.BIGINT, 64),
-            ),
-            Pair(
-                SoftDeletePhysicalCase("BIGINT", "Long", Types.BIGINT, 64),
-                SoftDeletePhysicalCase("DECIMAL(19, 0)", "Long", Types.DECIMAL, 19),
-            ),
-        )
-
-        cases.forEach { (id, deleted) ->
-            assertSoftDeleteRejected(
-                expectedFragments = listOf(
-                    "video_post.id",
-                    "video_post.deleted",
-                    "strategy=identity",
-                    "jdbcType=${id.jdbcType}",
-                    "jdbcType=${deleted.jdbcType}",
-                    "unsupported",
-                ),
-            ) {
-                assembleSoftDelete(
-                    idStrategy = "identifier.database-identity",
-                    idDbType = id.dbType,
-                    idKotlinType = id.kotlinType,
-                    idJdbcType = id.jdbcType,
-                    idColumnSize = id.columnSize,
-                    deletedDbType = deleted.dbType,
-                    deletedKotlinType = deleted.kotlinType,
-                    deletedJdbcType = deleted.jdbcType,
-                    deletedColumnSize = deleted.columnSize,
-                    defaultValue = "0",
-                )
-            }
-        }
-    }
-
-    @Test
-    fun `soft delete policy rejects Kotlin JDBC storage contradiction`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "video_post.deleted",
-                "strategy=identity",
-                "jdbcType=${Types.BIGINT}",
-                "dbType=BIGINT",
-                "kotlinType=String",
-                "unsupported",
-            ),
-        ) {
-            assembleSoftDelete(
-                idStrategy = "identifier.database-identity",
-                idDbType = "BIGINT",
-                idKotlinType = "Long",
-                deletedDbType = "BIGINT",
-                deletedKotlinType = "String",
-                deletedJdbcType = Types.BIGINT,
-                deletedColumnSize = 64,
-                defaultValue = "0",
-            )
-        }
-    }
-
-    @Test
-    fun `disabled soft delete marker returns null before resolving missing context`() {
-        assertNull(
-            resolveSoftDeleteDirect(
-                columns = emptyList(),
-                deletedEnabled = false,
-                deletedFieldName = null,
-                deletedColumnName = null,
-            )
-        )
-    }
-
-    @Test
-    fun `soft delete resolver reports missing physical id with both endpoint evidence`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "strategy=identity",
-                "id=video_post.id",
-                "idStorage=unresolved",
-                "missing physical ID column",
-                "deleted=video_post.deleted",
-                "deletedStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-            ),
-        ) {
-            resolveSoftDeleteDirect(
-                columns = directIntegralSoftDeleteColumns().filterNot { it.name == "id" },
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete resolver reports missing physical deleted with both endpoint evidence`() {
-        assertSoftDeleteRejected(
-            expectedFragments = listOf(
-                "strategy=identity",
-                "id=video_post.id",
-                "idStorage=Integral(bits=64, unsigned=false, kotlinType=Long)",
-                "deleted=video_post.deleted",
-                "deletedStorage=unresolved",
-                "missing physical deleted column",
-            ),
-        ) {
-            resolveSoftDeleteDirect(
-                columns = directIntegralSoftDeleteColumns().filterNot { it.name == "deleted" },
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete resolver preserves both catalog failures`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            resolveSoftDeleteDirect(
-                columns = listOf(
-                    column(
-                        name = "id",
-                        dbType = "DECIMAL(19, 0)",
-                        kotlinType = "Long",
-                        nullable = false,
-                        primaryKey = true,
-                        jdbcType = Types.DECIMAL,
-                        columnSize = 19,
-                    ),
-                    column(
-                        name = "deleted",
-                        dbType = "DECIMAL(19, 0)",
-                        kotlinType = "Long",
-                        nullable = false,
-                        defaultValue = "0",
-                        managedRole = "soft-delete",
-                        jdbcType = Types.DECIMAL,
-                        columnSize = 19,
-                    ),
-                )
-            )
-        }
-
-        assertTrue(error.message.orEmpty().contains("id=video_post.id"), error.message)
-        assertTrue(error.message.orEmpty().contains("deleted=video_post.deleted"), error.message)
-        val cause = error.cause
-        assertTrue(cause is IllegalArgumentException, "expected first catalog IllegalArgumentException as cause")
-        assertTrue(cause?.message.orEmpty().contains("unsupported aggregate ID storage for video_post.id"), cause?.message)
-        assertEquals(1, error.suppressed.size)
-        assertTrue(error.suppressed.single() is IllegalArgumentException)
-        assertTrue(
-            error.suppressed.single().message.orEmpty()
-                .contains("unsupported aggregate ID storage for video_post.deleted"),
-            error.suppressed.single().message,
-        )
-    }
-
-    @Test
-    fun `soft delete policy rejects unsupported strategy and strategy storage combinations`() {
-        val cases = listOf(
-            DirectSoftDeleteCase("sequence", "BIGINT", "Long", "BIGINT", "Long", "0", "accepted strategies"),
-            DirectSoftDeleteCase("identity", "VARCHAR(19)", "String", "VARCHAR(19)", "String", "'0'", "integral"),
-            DirectSoftDeleteCase("uuid7", "BIGINT", "Long", "BIGINT", "Long", "0", "String or UUID"),
-        )
-
-        cases.forEach { case ->
-            assertSoftDeleteRejected(
-                expectedFragments = listOf(
-                    "video_post.deleted",
-                    "strategy=${case.strategy}",
-                    "idStorage=",
-                    "deletedStorage=",
-                    case.rejectedEvidence,
-                ),
-            ) {
-                resolveSoftDeleteDirect(case)
-            }
-        }
-    }
-
-    @Test
-    fun `managed fields remain visible without source level inheritance metadata`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-            tables = listOf(
-                table(
-                    name = "video_post",
-                    columns = listOf(
-                        column("id", "BIGINT", "Long", false, primaryKey = true),
-                        column("created_at", "TIMESTAMP", "java.time.Instant", false, managedRole = "initialization.request-context"),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-
-        assertTrue(policy.fields.any {
-            it.columnName == "created_at" && it.policyKey == "initialization.request-context"
-        })
-    }
-
-
-    @Test
-    fun `missing DSL deleted and version default columns do not fail and stay disabled`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(
-                idDefaultStrategy = "uuid7",
-            deletedDefaultColumn = "",
-                versionDefaultColumn = "version",
-            ),
-            tables = listOf(
-                table(
-                    name = "video",
-                    columns = listOf(
-                        column("id", "VARCHAR", "String", false, primaryKey = true, idStrategy = "identifier.uuid7"),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-
-        assertNull(policy.fieldByRole(ManagedFieldRole.SOFT_DELETE))
-        assertNull(policy.fieldByRole(ManagedFieldRole.VERSION))
-    }
-
-    @Test
-    fun `missing managed defaults on entity keep protected id managed and add no extra managed fields`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(
-                idDefaultStrategy = "identity",
-                deletedDefaultColumn = "",
-                versionDefaultColumn = "",
-                managedDefaultColumns = listOf("create_user_id"),
-            ),
-            tables = listOf(
-                table(
-                    name = "audit_log",
-                    columns = listOf(
-                        column(
-                            "id",
-                            "BIGINT",
-                            "Long",
-                            false,
-                            primaryKey = true,
-                            idStrategy = "identifier.database-identity",
-                        ),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-
-        assertEquals(listOf("id"), policy.fields.map { it.columnName })
-        assertEquals(emptyList<String>(), policy.fields.filterNot { it.columnName == "id" }.map { it.columnName })
-    }
-
-    @Test
-    fun `non protected managed column becomes read only and is removed from update write surface`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(
-                idDefaultStrategy = "identity",
-                deletedDefaultColumn = "",
-                versionDefaultColumn = "",
-                managedDefaultColumns = emptyList(),
-            ),
-            tables = listOf(
-                table(
-                    name = "video_post",
-                    columns = listOf(
-                        column(
-                            name = "id",
-                            dbType = "BIGINT",
-                            kotlinType = "Long",
-                            nullable = false,
-                            primaryKey = true,
-                            idStrategy = "identifier.database-identity",
-                        ),
-                        column("created_by", "VARCHAR", "String", false, managedRole = "initialization.request-context"),
-                        column("title", "VARCHAR", "String", false),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-        val createdByPolicy = policy.fields.single { it.columnName == "created_by" }
-
-        assertEquals(ManagedCreationInputPolicy.OMIT, createdByPolicy.creationInput)
-        assertEquals(listOf("id", "created_by"), policy.fields.map { it.columnName })
-        assertEquals(listOf("title"), policy.writeSurface.createAllowedFields)
-        assertEquals(listOf("title"), policy.writeSurface.updateAllowedFields)
-    }
-
-    @Test
-    fun `db managed role overrides dsl managed default and remains read only`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(
-                idDefaultStrategy = "identity",
-                deletedDefaultColumn = "",
-                versionDefaultColumn = "",
-                managedDefaultColumns = listOf("created_by"),
-            ),
-            tables = listOf(
-                table(
-                    name = "video_post",
-                    columns = listOf(
-                        column(
-                            name = "id",
-                            dbType = "BIGINT",
-                            kotlinType = "Long",
-                            nullable = false,
-                            primaryKey = true,
-                            idStrategy = "identifier.database-identity",
-                        ),
-                        column("created_by", "VARCHAR", "String", false, managedRole = "scope.tenant"),
-                        column("title", "VARCHAR", "String", false),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-
-        assertEquals(listOf("id", "created_by"), policy.fields.map { it.columnName })
-        assertEquals(listOf("title"), policy.writeSurface.createAllowedFields)
-        assertEquals(listOf("title"), policy.writeSurface.updateAllowedFields)
-    }
-
-    @Test
-    fun `explicit deleted marker overrides DSL default column name`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(
-                idDefaultStrategy = "uuid7",
-                deletedDefaultColumn = "",
-            ),
-            tables = listOf(
-                table(
-                    name = "video_post",
-                    columns = listOf(
-                        column(name = "id", dbType = "BIGINT", kotlinType = "Long", nullable = false, primaryKey = true),
-                        column(name = "is_deleted", dbType = "BIGINT", kotlinType = "Long", nullable = false, defaultValue = "0", managedRole = "soft-delete"),
-                        column(name = "deleted", dbType = "BIGINT", kotlinType = "Long", nullable = false),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val policy = result.model.managedFieldPolicies.single()
-        val deleted = requireNotNull(policy.fieldByRole(ManagedFieldRole.SOFT_DELETE))
-
-        assertEquals("isDeleted", deleted.fieldName)
-        assertEquals("is_deleted", deleted.columnName)
-        assertTrue(deleted.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
-        assertEquals("is_deleted", result.model.aggregatePersistenceProviderControls.single().softDelete?.columnName)
-    }
-
-    @Test
-    fun `identity id remains database identity without explicit strategy`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-            tables = listOf(
-                table(
-                    name = "audit_log",
-                    columns = listOf(
-                        column(
-                            name = "id",
-                            dbType = "BIGINT",
-                            kotlinType = "Long",
-                            nullable = false,
-                            primaryKey = true,
-                            idStrategy = "identifier.database-identity",
-                        )
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val control = result.model.aggregateIdPolicyControls.single()
-        val policy = result.model.managedFieldPolicies.single().requireIdentifier()
-
-        assertEquals("identity", control.strategy)
-        assertEquals(AggregateIdPolicyKind.DATABASE_SIDE, control.kind)
-        assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
-    }
-
-
-    @Test
-    fun `assembler fails fast when generated value marker is declared on a non id column`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "audit_log",
-                                comment = "@AggregateRoot=true;",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "UUID", "UUID", false, isPrimaryKey = true),
-                                    DbColumnSnapshot(
-                                        "created_at",
-                                        "TIMESTAMP",
-                                        "java.time.Instant",
-                                        false,
-                                        idStrategy = "identifier.database-identity",
-                                    ),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            )
-                        )
-                    )
-                )
-            )
-        }
-
-        assertEquals(
-            "managed field policy identifier.database-identity with role IDENTIFIER is incompatible with " +
-                "non-primary-key column audit_log.created_at",
-            error.message,
-        )
-    }
-
-    @Test
-    fun `assembler fails fast when multiple deleted columns are marked explicitly`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "@AggregateRoot=true;",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("deleted", "INT", "Int", false, managedRole = "soft-delete"),
-                                    DbColumnSnapshot("is_deleted", "INT", "Int", false, managedRole = "soft-delete"),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            )
-                        )
-                    )
-                )
-            )
-        }
-
-        assertEquals(
-            "entity com.acme.demo.domain.aggregates.video_post.VideoPost has multiple managed fields with role " +
-                "SOFT_DELETE: deleted, isDeleted",
-            error.message,
-        )
-    }
-
-    @Test
-    fun `assembler fails fast when multiple version columns are marked explicitly`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "@AggregateRoot=true;",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("version", "BIGINT", "Long", false, managedRole = "version"),
-                                    DbColumnSnapshot("lock_version", "BIGINT", "Long", false, managedRole = "version"),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            )
-                        )
-                    )
-                )
-            )
-        }
-
-        assertEquals(
-            "entity com.acme.demo.domain.aggregates.video_post.VideoPost has multiple managed fields with role " +
-                "VERSION: version, lockVersion",
-            error.message,
-        )
     }
 
     @Test
@@ -6106,229 +4787,9 @@ class DefaultCanonicalAssemblerTest {
         assertEquals(emptyList<String>(), assembly.model.aggregateRelations.map { it.fieldName })
     }
 
-    private fun assembleSoftDelete(
-        idStrategy: String,
-        idDbType: String,
-        idKotlinType: String,
-        deletedDbType: String,
-        deletedKotlinType: String,
-        defaultValue: String?,
-        deletedNullable: Boolean = false,
-        idJdbcType: Int? = defaultTestJdbcType(idDbType),
-        idColumnSize: Int? = defaultTestColumnSize(idDbType),
-        deletedJdbcType: Int? = defaultTestJdbcType(deletedDbType),
-        deletedColumnSize: Int? = defaultTestColumnSize(deletedDbType),
-    ) = assembleAggregate(
-        config = projectConfigWithSpecialFieldDefaults(
-            idDefaultStrategy = idStrategy,
-            deletedDefaultColumn = "",
-        ),
-        tables = listOf(
-            table(
-                name = "video_post",
-                columns = listOf(
-                    column(
-                        name = "id",
-                        dbType = idDbType,
-                        kotlinType = idKotlinType,
-                        nullable = false,
-                        primaryKey = true,
-                        idStrategy = idStrategy,
-                        jdbcType = idJdbcType,
-                        columnSize = idColumnSize,
-                    ),
-                    column(
-                        name = "deleted",
-                        dbType = deletedDbType,
-                        kotlinType = deletedKotlinType,
-                        nullable = deletedNullable,
-                        defaultValue = defaultValue,
-                        managedRole = "soft-delete",
-                        jdbcType = deletedJdbcType,
-                        columnSize = deletedColumnSize,
-                    ),
-                    column("title", "VARCHAR(64)", "String", false),
-                ),
-                primaryKey = listOf("id"),
-                aggregateRoot = true,
-            )
-        ),
-    )
-
-    private fun assertSemanticSoftDelete(
-        result: CanonicalModel,
-        expectedStorageKind: AggregateIdStorageKind,
-        expectedSentinel: SoftDeleteActiveSentinel,
-    ) {
-        val softDelete = requireNotNull(result.aggregatePersistenceProviderControls.single().softDelete)
-        assertEquals("deleted", softDelete.fieldName)
-        assertEquals("deleted", softDelete.columnName)
-        assertEquals(expectedStorageKind, softDelete.storageKind)
-        assertEquals(expectedSentinel, softDelete.activeSentinel)
-        assertEquals(SoftDeleteTombstoneStrategy.SELF_ID, softDelete.tombstoneStrategy)
-    }
-
-    private fun assertStrongIdBacking(result: CanonicalModel, expectedBacking: String) {
-        val entity = result.entities.single()
-        val strongId = result.strongIds.single { it.ownerEntityName == entity.name }
-        assertEquals(strongId.typeName, entity.idField.type)
-        assertEquals(expectedBacking, strongId.valueType)
-    }
-
-    private fun assertSoftDeleteRejected(
-        expectedFragments: List<String>,
-        action: () -> Any?,
-    ) {
-        val error = assertThrows(IllegalArgumentException::class.java) { action() }
-        val message = error.message.orEmpty()
-        expectedFragments.forEach { fragment ->
-            assertTrue(message.contains(fragment), "expected <$fragment> in <$message>")
-        }
-    }
-
-    private fun directIntegralSoftDeleteColumns(): List<DbColumnSnapshot> = listOf(
-        column(
-            name = "id",
-            dbType = "BIGINT",
-            kotlinType = "Long",
-            nullable = false,
-            primaryKey = true,
-        ),
-        column(
-            name = "deleted",
-            dbType = "BIGINT",
-            kotlinType = "Long",
-            nullable = false,
-            defaultValue = "0",
-            managedRole = "soft-delete",
-        ),
-    )
-
-    private fun resolveSoftDeleteDirect(case: DirectSoftDeleteCase) = resolveSoftDeleteDirect(
-        columns = listOf(
-            column(
-                name = "id",
-                dbType = case.idDbType,
-                kotlinType = case.idKotlinType,
-                nullable = false,
-                primaryKey = true,
-            ),
-            column(
-                name = "deleted",
-                dbType = case.deletedDbType,
-                kotlinType = case.deletedKotlinType,
-                nullable = false,
-                defaultValue = case.defaultValue,
-                managedRole = "soft-delete",
-            ),
-        ),
-        strategy = case.strategy,
-    )
-
-    private fun resolveSoftDeleteDirect(
-        columns: List<DbColumnSnapshot>,
-        strategy: String = "identity",
-        deletedEnabled: Boolean = true,
-        deletedFieldName: String? = "deleted",
-        deletedColumnName: String? = "deleted",
-        idColumnName: String = "id",
-    ) = AggregateSoftDeletePolicyResolver.resolve(
-        table = table(
-            name = "video_post",
-            columns = columns,
-            primaryKey = listOf(idColumnName),
-        ),
-        resolvedPolicy = ResolvedManagedEntityPolicy(
-            entityName = "VideoPost",
-            entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            fields = buildList {
-                add(
-                    resolvedManagedField(
-                        fieldName = "id",
-                        columnName = idColumnName,
-                        policyKey = when (strategy) {
-                            "identity" -> "identifier.database-identity"
-                            else -> "identifier.$strategy"
-                        },
-                        role = ManagedFieldRole.IDENTIFIER,
-                    )
-                )
-                if (deletedEnabled) {
-                    add(
-                        resolvedManagedField(
-                            fieldName = requireNotNull(deletedFieldName),
-                            columnName = requireNotNull(deletedColumnName),
-                            policyKey = "soft-delete",
-                            role = ManagedFieldRole.SOFT_DELETE,
-                        )
-                    )
-                }
-            },
-            writeSurface = ResolvedWriteSurfacePolicy(),
-        ),
-    )
-
-    private fun resolvedManagedField(
-        fieldName: String,
-        columnName: String,
-        policyKey: String,
-        role: ManagedFieldRole,
-    ): ResolvedManagedFieldPolicy = ResolvedManagedFieldPolicy(
-        fieldName = fieldName,
-        columnName = columnName,
-        fieldType = "Long",
-        nullable = false,
-        selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
-        definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
-        policyKey = policyKey,
-        role = role,
-        creationInput = ManagedCreationInputPolicy.OMIT,
-        explicitValue = ManagedExplicitValuePolicy.PRESERVE_IF_VALID,
-        lifecycles = setOf(ManagedFieldLifecycle.ENTITY_ADMISSION),
-        handlerQualifier = policyKey,
-        handlerSlot = null,
-        semanticValueType = "Long",
-        valueAdapterQualifier = null,
-        persistence = PersistenceParticipation(
-            insert = ManagedValueAuthority.FRAMEWORK,
-            update = if (role == ManagedFieldRole.SOFT_DELETE) {
-                ManagedValueAuthority.PERSISTENCE_PROVIDER
-            } else {
-                ManagedValueAuthority.NONE
-            },
-        ),
-    )
-
-    private data class SoftDeleteStorageCase(
-        val idStrategy: String,
-        val idDbType: String,
-        val idKotlinType: String,
-        val deletedDbType: String,
-        val deletedKotlinType: String,
-        val defaultValue: String,
-    )
-
-    private data class SoftDeletePhysicalCase(
-        val dbType: String,
-        val kotlinType: String,
-        val jdbcType: Int,
-        val columnSize: Int,
-    )
-
-    private data class DirectSoftDeleteCase(
-        val strategy: String,
-        val idDbType: String,
-        val idKotlinType: String,
-        val deletedDbType: String,
-        val deletedKotlinType: String,
-        val defaultValue: String,
-        val rejectedEvidence: String,
-    )
-
     private fun assembleOrderWithId(idColumn: DbColumnSnapshot): CanonicalModel =
         assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "identity"),
+            config = baseAggregateConfig(),
             tables = listOf(
                 table(
                     name = "order",
@@ -6370,32 +4831,6 @@ class DefaultCanonicalAssemblerTest {
         config = baseAggregateConfig().copy(typeRegistry = TypeRegistryConfig(entries = typeRegistry.entries)),
         snapshots = listOfNotNull(db, design, valueObjects),
     ).model
-
-    private fun projectConfigWithSpecialFieldDefaults(
-        idDefaultStrategy: String,
-        deletedDefaultColumn: String = "",
-        versionDefaultColumn: String = "",
-        managedDefaultColumns: List<String> = emptyList(),
-    ): ProjectConfig = baseAggregateConfig(
-        artifactLayout = ArtifactLayoutConfig(
-            aggregate = PackageLayout("domain.aggregates"),
-        ),
-    ).copy(
-        managedFields = ManagedFieldDefaultsConfig(
-            identifierDefaultPolicy = identifierPolicyKey(idDefaultStrategy),
-            columnPolicyDefaults = buildMap {
-                if (deletedDefaultColumn.isNotBlank()) put(deletedDefaultColumn, "soft-delete")
-                if (versionDefaultColumn.isNotBlank()) put(versionDefaultColumn, "version")
-                managedDefaultColumns.forEach { put(it, "initialization.request-context") }
-            },
-        )
-    )
-
-    private fun identifierPolicyKey(value: String): String = when (value) {
-        "identity", "db_identity", "database-identity" -> "identifier.database-identity"
-        "uuid7", "assigned" -> "identifier.$value"
-        else -> value
-    }
 
     private fun supportedVersionTypes(): List<String> = listOf(
         "Short", "kotlin.Short", "java.lang.Short",
@@ -6439,7 +4874,6 @@ class DefaultCanonicalAssemblerTest {
         parentRef: Boolean = false,
         references: String? = null,
         idStrategy: String? = null,
-        managedRole: String? = null,
         jdbcType: Int? = defaultTestJdbcType(dbType),
         columnSize: Int? = defaultTestColumnSize(dbType),
         // Active relation-contract tests should use parentRef/references directly.
@@ -6458,7 +4892,7 @@ class DefaultCanonicalAssemblerTest {
         enumItems = enumItems,
         parentRef = parentRef || !referenceTable.isNullOrBlank(),
         references = references,
-        managed = idStrategy ?: managedRole ?: defaultTestIdStrategy(isPrimaryKey, kotlinType),
+        allocation = idStrategy ?: defaultTestIdStrategy(isPrimaryKey, kotlinType),
         jdbcType = jdbcType,
         columnSize = columnSize,
     )
@@ -6475,14 +4909,9 @@ class DefaultCanonicalAssemblerTest {
         referenceTable: String? = null,
         generatedValueDeclared: Boolean = false,
         generatedValueStrategy: String? = null,
-        deleted: Boolean? = null,
-        version: Boolean? = null,
-        managed: Boolean? = null,
-        exposed: Boolean? = null,
         parentRef: Boolean = false,
         references: String? = null,
         idStrategy: String? = null,
-        managedRole: String? = null,
         jdbcType: Int? = defaultTestJdbcType(dbType),
         columnSize: Int? = defaultTestColumnSize(dbType),
     ): DbColumnSnapshot = DbColumnSnapshot(
@@ -6494,17 +4923,7 @@ class DefaultCanonicalAssemblerTest {
         isPrimaryKey = primaryKey,
         parentRef = parentRef || !referenceTable.isNullOrBlank(),
         references = references,
-        managed = idStrategy ?: managedRole ?: when {
-            deleted == true -> "soft-delete"
-            version == true -> "version"
-            managed == true -> "initialization.request-context"
-            exposed == true -> "scope.tenant"
-            else -> defaultTestIdStrategy(
-                primaryKey = primaryKey,
-                kotlinType = kotlinType,
-                dbGenerated = generatedValueDeclared || generatedValueStrategy != null,
-            )
-        },
+        allocation = idStrategy ?: defaultTestIdStrategy(primaryKey, kotlinType, generatedValueDeclared || generatedValueStrategy != null),
         jdbcType = jdbcType,
         columnSize = columnSize,
     )
@@ -6529,7 +4948,7 @@ class DefaultCanonicalAssemblerTest {
                     "String",
                     false,
                     primaryKey = true,
-                    idStrategy = "identifier.uuid7",
+                    idStrategy = "uuid7",
                     jdbcType = Types.VARCHAR,
                     columnSize = 36,
                 )
@@ -6549,7 +4968,7 @@ class DefaultCanonicalAssemblerTest {
                     "java.util.UUID",
                     false,
                     primaryKey = true,
-                    idStrategy = "identifier.uuid7",
+                    idStrategy = "uuid7",
                     jdbcType = Types.OTHER,
                     columnSize = 16,
                 )
@@ -6560,7 +4979,7 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `schema managed policy rejects retired snowflake with supported strategy diagnostic`() {
+    fun `identifier allocation rejects retired snowflake with supported strategy diagnostic`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             assembleOrderWithId(
                 column(
@@ -6569,16 +4988,15 @@ class DefaultCanonicalAssemblerTest {
                     "Long",
                     false,
                     primaryKey = true,
-                    idStrategy = "identifier.snowflake",
+                    idStrategy = "snowflake",
                     jdbcType = Types.BIGINT,
                     columnSize = 64,
                 )
             )
         }
 
-        assertTrue(error.message!!.contains("rejected value 'identifier.snowflake'"), error.message)
-        assertTrue(error.message!!.contains("order.id.managed"), error.message)
-        assertTrue(error.message!!.contains("supported application-side strategy: uuid7"), error.message)
+        assertTrue(error.message!!.contains("snowflake"), error.message)
+        assertTrue(error.message!!.contains("order.id.allocation"), error.message)
     }
 
     @Test
@@ -6591,7 +5009,7 @@ class DefaultCanonicalAssemblerTest {
                     "String",
                     false,
                     primaryKey = true,
-                    idStrategy = "identifier.uuid7",
+                    idStrategy = "uuid7",
                     jdbcType = null,
                     columnSize = 36,
                 )
@@ -6605,7 +5023,7 @@ class DefaultCanonicalAssemblerTest {
     fun `aggregate reference rejects storage that differs from root backing`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "identity"),
+                config = baseAggregateConfig(),
                 tables = listOf(
                     table(
                         name = "order",
@@ -6616,7 +5034,7 @@ class DefaultCanonicalAssemblerTest {
                                 "java.util.UUID",
                                 false,
                                 primaryKey = true,
-                                idStrategy = "identifier.uuid7",
+                                idStrategy = "uuid7",
                             )
                         ),
                         primaryKey = listOf("id"),
@@ -6660,11 +5078,11 @@ class DefaultCanonicalAssemblerTest {
         kotlinType: String,
         dbGenerated: Boolean = false,
     ): String? = when {
-        dbGenerated -> "identifier.database-identity"
+        dbGenerated -> "database-identity"
         !primaryKey -> null
         kotlinType in setOf("Long", "kotlin.Long", "Int", "kotlin.Int", "Short", "kotlin.Short") ->
-            "identifier.database-identity"
-        kotlinType == "String" -> "identifier.uuid7"
+            "database-identity"
+        kotlinType == "String" -> "uuid7"
         else -> null
     }
 
@@ -6694,9 +5112,6 @@ class DefaultCanonicalAssemblerTest {
             modules = mapOf("application" to "demo-application"),
             generators = emptyMap(),
             templates = TemplateConfig("ddd-default", emptyList(), ConflictPolicy.SKIP),
-            managedFields = ManagedFieldDefaultsConfig(
-                identifierDefaultPolicy = "identifier.uuid7",
-            ),
         )
     }
 
@@ -6714,9 +5129,6 @@ class DefaultCanonicalAssemblerTest {
             generators = generators,
             templates = TemplateConfig("ddd-default", emptyList(), ConflictPolicy.SKIP),
             artifactLayout = artifactLayout,
-            managedFields = ManagedFieldDefaultsConfig(
-                identifierDefaultPolicy = "identifier.uuid7",
-            ),
         )
     }
 

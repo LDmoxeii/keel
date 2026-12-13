@@ -3,28 +3,20 @@ aggregates:
     context: website.demand
     description: 官网客户
     fields:
-      id: { managed: identifier.uuid7, type: uuid }
-      tenantId: { managed: scope.tenant, required: true, type: long }
-      rootOrgId: { managed: initialization.request-context, required: true, type: long }
+      id: { type: uuid }
       companyName: { max: 255, required: true, type: string }
       domain: { max: 255, required: true, type: string }
-      updatedUserId: { managed: enrichment.audit-actor.updated-user-id, type: long }
-      createdAt: { managed: enrichment.audit-time.created-at, required: true, type: datetime }
-      updatedAt: { managed: enrichment.audit-time.updated-at, required: true, type: datetime }
     indexes:
       - { columns: [domain] }
     table: website_customer
-    unique:
-      - { columns: [tenantId, companyName] }
   WebsiteDemand:
     context: website.demand
     description: 官网需求单
     fields:
-      id: { managed: identifier.uuid7, type: uuid }
+      id: { type: uuid }
       customerId: { references: WebsiteCustomer, required: true, type: uuid }
       status: { required: true, type: DemandStatus }
       content: { required: true, type: text }
-      createdAt: { managed: enrichment.audit-time.created-at, required: true, type: datetime }
     table: website_demand
 contexts:
   website.demand:
