@@ -714,6 +714,87 @@ class KeelRegenerationTest {
         assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
     }
 
+    @Test
+    fun `restoring the parent of a successful deletion ignores the obsolete snapshot`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val model = dir.resolve("model/order.api.model.yaml")
+        val files = listOf(model, dir.resolve("keel.lock"), dir.resolve(PAGE_ENDPOINT_DTO), dir.resolve(PAGE_ENDPOINT_HANDLER))
+        val original = files.associateWith(Files::readString)
+        Files.writeString(model, original.getValue(model).substringBefore("  PageOrders:"))
+        assertEquals(0, update(dir).exit)
+        assertFalse(Files.exists(dir.resolve(PAGE_ENDPOINT_HANDLER)))
+        original.forEach { (path, content) -> Files.writeString(path, content) }
+        val dry = update(dir, "--dry-run")
+        assertEquals(0, dry.exit, dry.err)
+        assertEquals(0, update(dir).exit)
+        original.forEach { (path, content) -> assertEquals(content, Files.readString(path)) }
+    }
+
+    @Test
+    fun `successful pending additions cannot grant ownership after restoring the parent lock`() {
+        val dir = copyFixture()
+        val model = dir.resolve("model/order.api.model.yaml")
+        val complete = Files.readString(model)
+        Files.writeString(model, complete.substringBefore("  PageOrders:"))
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "parent without page")
+        val lock = dir.resolve("keel.lock")
+        val before = Files.readString(lock)
+        Files.writeString(model, complete)
+        assertEquals(0, update(dir).exit)
+        Files.writeString(lock, before)
+        Files.delete(dir.resolve(PAGE_ENDPOINT_DTO))
+        val handler = dir.resolve(PAGE_ENDPOINT_HANDLER)
+        Files.writeString(handler, "// unrelated\n")
+        val rejected = update(dir)
+        assertEquals(3, rejected.exit, rejected.err)
+        assertTrue(rejected.err.contains("UNMANAGED_PATH_OCCUPIED"))
+        assertEquals(4, accept(dir).exit)
+        assertEquals(before, Files.readString(lock))
+        assertEquals("// unrelated\n", Files.readString(handler))
+    }
+
+    @Test
+    fun `accept retires the conflict claim on its parent without losing the pure base`() {
+        val dir = copyFixture()
+        val model = dir.resolve("model/order.api.model.yaml")
+        val complete = Files.readString(model)
+        Files.writeString(model, complete.substringBefore("  PageOrders:"))
+        installHandlerOverride(dir, "// initial", TODO_TEXT)
+        // Commit the same LF representation as the override, even on autocrlf checkouts.
+        val config = dir.resolve("keel.yaml")
+        Files.writeString(config, Files.readString(config).replace("\r\n", "\n"))
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "parent before conflict")
+        val lock = dir.resolve("keel.lock")
+        val parent = Files.readString(lock)
+        replaceTodoLine(dir.resolve(HANDLER), "// ours")
+        installHandlerOverride(dir, "// initial", "// theirs")
+        Files.writeString(model, complete)
+        assertEquals(3, update(dir).exit)
+        Files.writeString(dir.resolve(HANDLER), "// resolved\n")
+        assertEquals(0, accept(dir).exit)
+        val pending = dir.resolve("build/keel/regeneration/pending")
+        val tree = pending.resolve(Files.readAllLines(pending.resolve("current")).first())
+        val pure = Files.list(tree).use { paths ->
+            paths.filter { it.toString().endsWith(".src") }.map { Files.readString(it) }.toList()
+        }
+        assertTrue(pure.any { it.contains("// theirs") })
+        assertTrue(pure.none { it.contains("// resolved") })
+        Files.writeString(lock, parent)
+        Files.writeString(dir.resolve(PAGE_ENDPOINT_HANDLER), "// unrelated\n")
+        val retry = update(dir)
+        assertEquals(3, retry.exit, retry.err)
+        assertTrue(retry.err.contains("UNMANAGED_PATH_OCCUPIED"))
+        assertEquals(parent, Files.readString(lock))
+    }
+
     private fun commitStoredBaseline(project: Path) {
         val path = project.resolve("keel.lock")
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))

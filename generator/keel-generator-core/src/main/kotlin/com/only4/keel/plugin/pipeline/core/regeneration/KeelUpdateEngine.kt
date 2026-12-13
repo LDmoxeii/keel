@@ -59,8 +59,7 @@ class KeelUpdateEngine(
                 generatorHome(config),
             )
         }
-        val continuingConflict = pending != null && pending.fingerprint != lock.fingerprint
-        return applyRegeneration(identity, lock, base, theirs, lockPath, continuingConflict)
+        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.conflict == true)
     }
 
     private fun adopt(
@@ -86,7 +85,7 @@ class KeelUpdateEngine(
             writeGeneratedArtifacts()
             val outputs = theirs.keys.sorted().filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
                 .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-            Pending(projectDir).publish(null, identity, theirs)
+            Pending(projectDir).publish(null, identity, theirs.mapValues { it.value.content })
             KeelLockCodec.write(lockPath, identity.copy(outputs = outputs))
         }
         if (verbose || dryRun) {
@@ -235,7 +234,7 @@ class KeelUpdateEngine(
         }
         writeGeneratedArtifacts()
 
-        Pending(projectDir).publish(lock, identity, theirs)
+        Pending(projectDir).publish(lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty())
         if (conflicts.isNotEmpty()) {
             err.println("conflicts (${conflicts.size}):")
             conflicts.forEach { path -> err.println("  $path") }

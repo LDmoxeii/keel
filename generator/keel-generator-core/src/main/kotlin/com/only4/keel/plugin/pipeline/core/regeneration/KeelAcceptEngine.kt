@@ -63,7 +63,7 @@ class KeelAcceptEngine(
         }
         val recorded = lock.outputsByPath
         val suppressed = lock.suppressed.toMutableSet()
-        val conflict = pending?.takeIf { it.fingerprint != lock.fingerprint }
+        val conflict = pending?.takeIf { it.conflict }
         val managed = conflict?.tree?.keys ?: recorded.keys
         for (output in outputs) {
             val path = output.path
@@ -82,6 +82,10 @@ class KeelAcceptEngine(
             throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first: ${unrendered.sorted()}")
         }
         suppressed += planned - outputs.map { it.path }.toSet()
+        if (conflict != null) {
+            // Retain the pure tree for further edits, but finish the parent-lock continuation.
+            Pending(projectDir).publish(lock, identity, artifacts.mapValues { it.value.content })
+        }
         KeelLockCodec.write(lockPath, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))
         if (verbose) {
             outputs.forEach { output -> out.println("accept ${output.path}") }
