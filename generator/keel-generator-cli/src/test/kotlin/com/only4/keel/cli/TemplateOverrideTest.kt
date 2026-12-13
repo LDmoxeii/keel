@@ -42,7 +42,7 @@ class TemplateOverrideTest {
             .trim()
         val baseHash = CliTestSupport.parityFixture.resolve("expected-tree.sha256").toFile().readText().trim()
         // A13 的 CLI 侧直接对 CLI 写出的目录取哈希，与 Gradle keelGenerate 侧各自独立命中同一期望值。
-        val actualHash = CliTestSupport.treeHash(out)
+        val actualHash = CliTestSupport.parityHash(out)
 
         assertEquals(overrideHash, actualHash)
         assertNotEquals(baseHash, actualHash)

@@ -52,10 +52,16 @@ object CliTestSupport {
     fun fileCount(root: Path): Int =
         Files.walk(root).use { paths -> paths.filter(Files::isRegularFile).count().toInt() }
 
-    /** 对 CLI 实际写出的目录整棵树取哈希；临时输出目录里只有本次渲染的产物。 */
-    fun treeHash(root: Path): String {
+    /** parity 模型没有聚合，单独核对 CLI 的空 DDL，其余产物与 Gradle 共用基线。 */
+    fun parityHash(root: Path): String {
+        val schema = root.resolve("build/keel/views/schema.sql")
+        org.junit.jupiter.api.Assertions.assertEquals("\n", schema.readText())
+        return treeHash(root, schema)
+    }
+
+    fun treeHash(root: Path, exclude: Path? = null): String {
         val files = Files.walk(root).use { paths ->
-            paths.filter(Files::isRegularFile).map { it.toString() }.toList()
+            paths.filter { it != exclude && Files.isRegularFile(it) }.map { it.toString() }.toList()
         }
         return TreeHash.sha256(root, files)
     }
