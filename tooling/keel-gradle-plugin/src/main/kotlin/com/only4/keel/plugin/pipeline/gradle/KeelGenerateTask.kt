@@ -14,9 +14,10 @@ abstract class KeelGenerateTask : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        val config = sourceTaskConfig(keelProjectConfig(project))
+        val inputs = authoringInputs(project)
+        val config = sourceTaskConfig(inputs.config)
         cleanGeneratedSourceOutputDirectories(project.rootProject, config)
-        buildSourceRunner(project, config, exportEnabled = true).run(config)
+        buildSourceRunner(project, config, exportEnabled = true, model = inputs.model).run(config)
         recordManagedGeneratedSourceOutputDirectories(project.rootProject, config)
     }
 }

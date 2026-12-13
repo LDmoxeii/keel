@@ -117,6 +117,24 @@ class KeelAgentSnapshotFunctionalTest {
     }
 
     @Test
+    fun `custom model edits invalidate generation and saved plan evidence together`() {
+        val project = Files.createTempDirectory("agent-functional-custom-model")
+        FunctionalFixtureSupport.copyFixture(project, "model-sample")
+        val config = project.resolve("keel.yaml")
+        config.writeText(Files.readString(config).replace("dir: model", "dir: design"))
+        val slice = Files.move(project.resolve("model"), project.resolve("design")).resolve("_shared.model.yaml")
+        fun freshness(): String = jsonMapper.readTree(project.resolve("build/keel/agent/ownership.json").toFile())
+            .required("evidence").first().required("freshness").asText()
+
+        FunctionalFixtureSupport.runner(project, "keelGenerateSources", "keelPlan", "keelAgentSnapshot").build()
+        assertEquals("fresh", freshness())
+        slice.writeText(Files.readString(slice).replace("name: CLOSED", "name: ARCHIVED"))
+        val updated = FunctionalFixtureSupport.runner(project, "keelGenerateSources", "keelAgentSnapshot").build()
+        assertEquals(TaskOutcome.SUCCESS, updated.task(":keelGenerateSources")?.outcome)
+        assertEquals("stale", freshness())
+    }
+
+    @Test
     fun `enum ownership snapshot reports checked in authoring source`() {
         val projectDir = Files.createTempDirectory("agent-functional-enum-ownership")
         FunctionalFixtureSupport.copyFixture(projectDir, "model-sample")

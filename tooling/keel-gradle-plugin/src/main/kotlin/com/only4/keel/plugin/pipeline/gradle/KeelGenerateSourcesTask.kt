@@ -1,6 +1,5 @@
 package com.only4.keel.plugin.pipeline.gradle
 
-import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.Classpath
@@ -16,16 +15,14 @@ import java.io.File
 
 @DisableCachingByDefault(because = "Uses local managed-root history to clean stale generated outputs safely")
 abstract class KeelGenerateSourcesTask : DefaultTask() {
-    private var cachedConfig: ProjectConfig? = null
-
-    private fun currentConfig(): ProjectConfig =
-        cachedConfig ?: generatedSourceTaskConfig(keelAuthoringConfig(project)).also { cachedConfig = it }
+    private val authoring by lazy { authoringInputs(project) }
+    private val config by lazy { generatedSourceTaskConfig(authoring.inferredConfig()) }
 
     @get:Input
     val inputSnapshot: String
         get() = generatedSourceTaskInputSnapshot(
             rootProject = project.rootProject,
-            config = currentConfig(),
+            config = config,
         )
 
     @get:InputFiles
@@ -33,7 +30,8 @@ abstract class KeelGenerateSourcesTask : DefaultTask() {
     val inputFiles: FileCollection
         get() = generatedSourceTaskInputFiles(
             project = project,
-            config = currentConfig(),
+            config = config,
+            model = authoring.model,
         )
 
     @get:Classpath
@@ -45,7 +43,7 @@ abstract class KeelGenerateSourcesTask : DefaultTask() {
         get() = project.files(
             generatedSourceManagedOutputDirectories(
                 rootProject = project.rootProject,
-                config = currentConfig(),
+                config = config,
             )
         )
 
@@ -55,9 +53,8 @@ abstract class KeelGenerateSourcesTask : DefaultTask() {
 
     @TaskAction
     fun generateSources() {
-        val config = currentConfig()
         cleanGeneratedSourceOutputDirectories(project.rootProject, config)
-        buildGeneratedSourceRunner(project, config).run(config)
+        buildSourceRunner(project, config, exportEnabled = true, generatedSourcesOnly = true, model = authoring.model).run(config)
         ensureGeneratedSourceOutputDirectories(project.rootProject, config)
         recordManagedGeneratedSourceOutputDirectories(project.rootProject, config)
     }

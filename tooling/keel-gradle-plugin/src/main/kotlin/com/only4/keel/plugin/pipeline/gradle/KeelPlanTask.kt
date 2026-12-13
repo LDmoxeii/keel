@@ -18,18 +18,19 @@ abstract class KeelPlanTask : DefaultTask() {
 
     @TaskAction
     fun runPlan() {
-        val config = sourceTaskConfig(keelProjectConfig(project))
+        val inputs = authoringInputs(project)
+        val config = sourceTaskConfig(inputs.config)
         val outputFile = project.layout.buildDirectory.file("keel/plan.json").get().asFile
         outputFile.parentFile.mkdirs()
         try {
-            val result = buildSourceRunner(project, config, exportEnabled = false).run(config)
+            val result = buildSourceRunner(project, config, exportEnabled = false, model = inputs.model).run(config)
             writePlanReport(
                 outputFile = outputFile,
                 report = PlanReport(
                     items = result.planItems,
                     outcome = PlanOutcome.SUCCEEDED,
                     diagnostics = result.diagnostics,
-                    evidence = planEvidence(project, config),
+                    evidence = planEvidence(project, config, inputs.model),
                 )
             )
         } catch (error: PipelineDiagnosticsException) {
@@ -39,7 +40,7 @@ abstract class KeelPlanTask : DefaultTask() {
                     items = emptyList(),
                     outcome = PlanOutcome.FAILED,
                     diagnostics = error.diagnostics,
-                    evidence = planEvidence(project, config),
+                    evidence = planEvidence(project, config, inputs.model),
                 )
             )
             throw error

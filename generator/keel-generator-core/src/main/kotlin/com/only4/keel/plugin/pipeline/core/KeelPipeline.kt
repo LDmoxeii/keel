@@ -29,7 +29,6 @@ import com.only4.keel.plugin.pipeline.generator.flow.FlowArtifactPlanner
 import com.only4.keel.plugin.pipeline.generator.types.ValueObjectArtifactPlanner
 import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.model.loader.KeelModelLoader
-import com.only4.keel.plugin.pipeline.api.PipelineCapabilityKind
 import com.only4.keel.plugin.pipeline.renderer.pebble.PebbleArtifactRenderer
 import com.only4.keel.plugin.pipeline.renderer.pebble.PresetTemplateResolver
 import com.only4.keel.plugin.pipeline.source.ir.IrAnalysisSourceProvider
@@ -49,12 +48,15 @@ object KeelPipeline {
         if (!hasAggregates || "aggregate" in config.generators) config
         else config.copy(generators = config.generators + ("aggregate" to GeneratorConfig()))
 
-    fun authoringSourceProviders(model: KeelModel): List<SourceProvider> = listOf(
-        ModelSchemaSourceProvider(model),
-        ModelDesignSourceProvider(model),
-        ModelEnumSourceProvider(model),
-        ModelValueObjectSourceProvider(model),
+    private val authoringSources = listOf(
+        ModelSchemaSourceProvider,
+        ModelDesignSourceProvider,
+        ModelEnumSourceProvider,
+        ModelValueObjectSourceProvider,
     )
+
+    fun authoringSourceProviders(model: KeelModel): List<SourceProvider> =
+        authoringSources.map { it.create(model) }
 
     fun analysisSourceProviders(): List<SourceProvider> = listOf(
         IrAnalysisSourceProvider(),
@@ -89,13 +91,8 @@ object KeelPipeline {
             analysisSourceProviders().map(SourceProvider::descriptor) +
             (authoringGeneratorProviders() + analysisGeneratorProviders()).map(GeneratorProvider::descriptor)
 
-    /** 声明输入源的描述符不需要模型实例；id 与 [authoringSourceProviders] 一一对应。 */
-    fun authoringSourceDescriptors(): List<PipelineCapabilityDescriptor> = listOf(
-        "model-schema",
-        "model-design",
-        "model-enum",
-        "model-value-object",
-    ).map { id -> PipelineCapabilityDescriptor.identityOnly(id, PipelineCapabilityKind.SOURCE) }
+    fun authoringSourceDescriptors(): List<PipelineCapabilityDescriptor> =
+        authoringSources.map { it.descriptor }
 }
 
 /**

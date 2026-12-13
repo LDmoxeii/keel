@@ -56,11 +56,9 @@ import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.json.PipelineJson
-import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.core.KeelPipeline
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
-import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.Classpath
@@ -122,12 +120,8 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         }
 
         val extensionInspection = inspectExtensions(config, redactor, diagnostics)
-        // 模型缺失/损坏只应让声明输入源缺席；分析通道不读模型，不能跟着一起消失。
-        val model = runCatching { KeelModelLoader.load(project.projectDir.toPath()) }.getOrNull()
-        val modelSourceProviders = model?.let { builtInAuthoringSourceProviders(it) }
-            .orEmpty().associateBy { provider -> provider.id }
-        val sourceProviders =
-            modelSourceProviders + builtInAnalysisSourceProviders().associateBy { provider -> provider.id }
+        val model = optionalModel(project)
+        val sourceProviders = inputProviders(model)
         val generatorProviders = builtInAuthoringGeneratorProviders() + builtInAnalysisGeneratorProviders()
         val descriptors = normalizeCapabilityDescriptors(
             sourceProviders.values.map { provider -> provider.descriptor } +
@@ -1162,40 +1156,6 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         }
     }
 
-    private fun collectLocalInputs(
-        project: Project,
-        config: ProjectConfig,
-        sourceProviders: Map<String, SourceProvider>,
-    ): CollectedLocalInputs {
-        val bySource = sourceProviders.keys
-            .filter { sourceId -> isSourceInputsConfigured(config, sourceId) }
-            .associateWith { sourceId ->
-            val locations = try {
-                sourceProviders[sourceId]?.localInputPaths(config).orEmpty()
-            } catch (_: Exception) {
-                emptyList()
-            }
-            collectInputBytes(project, locations)
-        }
-        val templateInputs = collectInputBytes(project, config.templates.overrideDirs)
-        val registryInputs = config.typeRegistry.registryFile.takeIf { it.isNotBlank() }
-            ?.let { collectInputBytes(project, listOf(it)) }
-            .orEmpty()
-        val ordinary = buildMap<String, ByteArray> {
-            for ((sourceId, inputs) in bySource) {
-                if (sourceId in MODEL_SOURCE_IDS) putAll(inputs)
-            }
-            putAll(collectInputBytes(project, COMMON_INPUT_PATHS))
-            putAll(templateInputs)
-            putAll(registryInputs)
-            putAll(bySource["ir-analysis"].orEmpty())
-        }
-        // `PlanEvidence` 只记录一个 localInputIdentity，声明通道与分析通道必须用同一份口径，
-        // 否则刚生成的计划会在下一次快照里被判成 stale。
-        val analysis = ordinary
-        return CollectedLocalInputs(bySource = bySource, ordinary = ordinary, analysis = analysis)
-    }
-
     private fun verifyLocalInputsUnchanged(
         config: ProjectConfig?,
         sourceProviders: Map<String, SourceProvider>,
@@ -1228,30 +1188,6 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                 message = "Local project inputs changed while the Agent API snapshot was being assembled.",
                 hint = "Stop concurrent input edits and run keelAgentSnapshot again.",
             )
-        }
-    }
-
-    private fun collectInputBytes(project: Project, locations: List<String>): Map<String, ByteArray> = buildMap {
-        locations.map { location -> project.file(location) }.forEach { location ->
-            val files: Sequence<File> = when {
-                location.isFile -> sequenceOf(location)
-                location.isDirectory -> location.walkTopDown().filter { file -> file.isFile }
-                else -> sequenceOf()
-            }
-            files.forEach { file ->
-                val path = identityPath(file)
-                put(path, file.readBytes())
-            }
-        }
-    }
-
-    private fun identityPath(file: File): String {
-        val root = project.rootProject.projectDir.canonicalFile.toPath()
-        val target = file.canonicalFile.toPath()
-        return if (target.startsWith(root)) {
-            root.relativize(target).toString().replace('\\', '/')
-        } else {
-            "external/${stableSuffix(target.toString())}/${file.name}"
         }
     }
 
@@ -1368,81 +1304,5 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         val status: AgentSnapshotStatus,
         val reason: String? = null,
         val externalIoSafe: Boolean = true,
-    )
-}
-
-internal data class CollectedLocalInputs(
-    val bySource: Map<String, Map<String, ByteArray>>,
-    val ordinary: Map<String, ByteArray>,
-    val analysis: Map<String, ByteArray>,
-)
-
-internal fun sameLocalInputState(
-    first: CollectedLocalInputs,
-    second: CollectedLocalInputs,
-): Boolean {
-    fun CollectedLocalInputs.entries(): Map<String, ByteArray> = buildMap {
-        bySource.toSortedMap().forEach { (sourceId, inputs) ->
-            inputs.toSortedMap().forEach { (path, bytes) ->
-                put("source/$sourceId/$path", bytes)
-            }
-        }
-        ordinary.toSortedMap().forEach { (path, bytes) -> put("ordinary/$path", bytes) }
-        analysis.toSortedMap().forEach { (path, bytes) -> put("analysis/$path", bytes) }
-    }
-
-    val firstEntries = first.entries()
-    val secondEntries = second.entries()
-    return firstEntries.keys == secondEntries.keys && firstEntries.all { (path, bytes) ->
-        bytes.contentEquals(secondEntries.getValue(path))
-    }
-}
-
-/** 生成输入的最小公共集合：项目配置与模型切片目录。 */
-private val COMMON_INPUT_PATHS = listOf("keel.yaml", "model")
-
-internal fun planEvidence(
-    project: Project,
-    config: ProjectConfig,
-): PlanEvidence {
-    val identity = AgentIdentity()
-    val resolvedConfig = config
-    val localInputs = run {
-        // 与快照阶段同口径：模型缺失只影响声明输入源，分析输入仍然参与身份计算。
-        val modelProviders = runCatching {
-            builtInAuthoringSourceProviders(KeelModelLoader.load(project.projectDir.toPath()))
-                .associateBy { provider -> provider.id }
-        }.getOrElse { emptyMap() }
-        val providers = modelProviders + builtInAnalysisSourceProviders().associateBy { provider -> provider.id }
-        val options = providers.keys
-            .filter { sourceId -> isSourceInputsConfigured(resolvedConfig, sourceId) }
-            .flatMap { sourceId -> providers[sourceId]?.localInputPaths(resolvedConfig).orEmpty() } +
-            resolvedConfig.templates.overrideDirs +
-            listOfNotNull(resolvedConfig.typeRegistry.registryFile.takeIf { it.isNotBlank() }) +
-            COMMON_INPUT_PATHS.map(project::file).map(File::getAbsolutePath)
-        val root = project.rootProject.projectDir.canonicalFile.toPath()
-        buildMap<String, ByteArray> {
-            options.map { location -> project.file(location) }.forEach { location ->
-                val files: Sequence<File> = when {
-                    location.isFile -> sequenceOf(location)
-                    location.isDirectory -> location.walkTopDown().filter { file -> file.isFile }
-                    else -> sequenceOf()
-                }
-                files.forEach { file ->
-                    val target = file.canonicalFile.toPath()
-                    val path = if (target.startsWith(root)) {
-                        root.relativize(target).toString().replace('\\', '/')
-                    } else {
-                        "external/${AgentHashing.sha256(target.toString()).take(12)}/${file.name}"
-                    }
-                    put(path, file.readBytes())
-                }
-            }
-        }
-    }
-    return PlanEvidence(
-        configurationIdentity = identity.configurationIdentity(config),
-        localInputIdentity = localInputs.takeIf { it.isNotEmpty() }?.let { bytes -> identity.localInputIdentity(bytes) },
-        containsLiveExternalInput = false,
     )
 }

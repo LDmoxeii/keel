@@ -389,6 +389,41 @@ class PipelinePluginTest {
     }
 
     @Test
+    fun `generated sources track the selected model slices instead of a conventional directory`() {
+        val (project, slice) = customModelProject()
+        val task = project.tasks.create("generateForTest", KeelGenerateSourcesTask::class.java)
+        val files = task.inputFiles.files.map { it.canonicalFile }
+        assertTrue(slice.canonicalFile in files)
+        assertFalse(slice.parentFile.resolve("ignored.model.yaml").canonicalFile in files)
+    }
+
+    @Test
+    fun `plan identity follows model dir and include`() {
+        val (project, slice) = customModelProject()
+        val config = keelProjectConfig(project)
+        fun identity() = planEvidence(project, config).localInputIdentity
+        val before = identity()
+        slice.parentFile.resolve("ignored.model.yaml").writeText("not valid: [")
+        assertEquals(before, identity())
+        slice.writeText("project: { name: renamed }\ncontexts: {}\n")
+        assertTrue(before != identity())
+    }
+
+    private fun customModelProject(): Pair<org.gradle.api.Project, File> {
+        val dir = tempProjectDir("pipeline-custom-model")
+        writeKeelYaml(dir.toPath()) {
+            project(basePackage = "com.acme.demo")
+            modules("domain" to "domain")
+            model(dir = "design", includes = listOf("live.model.yaml"))
+        }
+        val slice = dir.resolve("design/live.model.yaml")
+        slice.parentFile.mkdirs()
+        slice.writeText("project: { name: demo }\ncontexts: {}\n")
+        slice.parentFile.resolve("ignored.model.yaml").writeText("not included")
+        return ProjectBuilder.builder().withProjectDir(dir).build() to slice
+    }
+
+    @Test
     fun `model aggregates wire generated roots without generator keys`() {
         val dir = tempProjectDir("pipeline-model-generated")
         writeKeelYaml(dir.toPath()) {
@@ -399,7 +434,7 @@ class PipelinePluginTest {
         val project = ProjectBuilder.builder().withProjectDir(dir).build()
         val model = dir.resolve("model").apply { mkdirs() }
         model.resolve("_shared.model.yaml").writeText("project: { name: demo }\ncontexts: {}\n")
-        assertTrue(generatedSourceModuleRoles(keelAuthoringConfig(project)).isEmpty())
+        assertTrue(generatedSourceModuleRoles(authoringInputs(project).inferredConfig()).isEmpty())
         model.resolve("invoice.model.yaml").writeText(
             """
             contexts:
@@ -414,7 +449,7 @@ class PipelinePluginTest {
                   code: { type: string, max: 64, required: true }
             """.trimIndent()
         )
-        assertEquals(setOf("domain", "adapter"), generatedSourceModuleRoles(keelAuthoringConfig(project)))
+        assertEquals(setOf("domain", "adapter"), generatedSourceModuleRoles(authoringInputs(project).inferredConfig()))
         assertTrue(keelProjectConfig(project).generators.isEmpty())
     }
 

@@ -87,7 +87,7 @@ class PipelinePlugin : Plugin<Project> {
 
         project.gradle.projectsEvaluated {
             val config = try {
-                keelAuthoringConfig(project)
+                authoringInputs(project).inferredConfig()
             } catch (failure: RuntimeException) {
                 project.logger.info(
                     "Keel dependency inference was skipped because project configuration is invalid; " +
@@ -126,14 +126,21 @@ internal const val KEEL_TASK_GROUP = "keel"
 internal fun keelProjectConfig(project: Project): ProjectConfig =
     KeelConfigLoader.load(project.projectDir.toPath().toAbsolutePath().normalize()).config
 
-internal fun keelAuthoringConfig(project: Project): ProjectConfig {
-    val dir = project.projectDir.toPath().toAbsolutePath().normalize()
-    val loaded = KeelConfigLoader.load(dir)
-    if (!loaded.yamlTree.has("model") && !dir.resolve("model").toFile().isDirectory) return loaded.config
-    val model = KeelModelLoader.load(loaded.yamlTree, dir)
-    val config = KeelPipeline.modelConfig(loaded.config, model.aggregates.isNotEmpty())
-    if ("endpoint" in config.generators || model.endpoints.values.none { it.transport == Transport.HTTP }) return config
-    return config.copy(generators = config.generators + ("endpoint" to GeneratorConfig()))
+internal class AuthoringInputs(val config: ProjectConfig, val model: KeelModel?) {
+    fun inferredConfig(): ProjectConfig {
+        if (model == null) return config
+        val inferred = KeelPipeline.modelConfig(config, model.aggregates.isNotEmpty())
+        if ("endpoint" in inferred.generators || model.endpoints.values.none { it.transport == Transport.HTTP }) return inferred
+        return inferred.copy(generators = inferred.generators + ("endpoint" to GeneratorConfig()))
+    }
+}
+
+internal fun authoringInputs(project: Project): AuthoringInputs {
+    val loaded = KeelConfigLoader.load(project.projectDir.toPath())
+    val model = if (loaded.yamlTree.has("model") || loaded.projectDir.resolve("model").toFile().isDirectory) {
+        KeelModelLoader.load(loaded.yamlTree, loaded.projectDir)
+    } else null
+    return AuthoringInputs(loaded.config, model)
 }
 
 internal fun shouldInferPipelineDependencies(config: ProjectConfig): Boolean =
@@ -643,10 +650,11 @@ private fun sanitizedGeneratorSnapshot(generator: GeneratorConfig?): Map<String,
 internal fun generatedSourceTaskInputFiles(
     project: Project,
     config: ProjectConfig,
+    model: KeelModel?,
 ): FileCollection {
     val inputs = mutableListOf<Any>()
     inputs += project.file(KeelConfigLoader.FILE_NAME)
-    inputs += project.file("model")
+    model?.sources?.mapTo(inputs) { it.toFile() }
     config.typeRegistry.enumManifestFiles.mapTo(inputs) { project.file(it) }
     config.typeRegistry.valueObjectManifestFiles.mapTo(inputs) { project.file(it) }
     config.typeRegistry.registryFile.takeIf { it.isNotBlank() }?.let { registryFile ->
@@ -713,6 +721,7 @@ internal fun buildSourceRunner(
     config: ProjectConfig,
     exportEnabled: Boolean,
     generatedSourcesOnly: Boolean = false,
+    model: KeelModel? = null,
 ): PipelineRunner = KeelRunnerAssembly.build(
     projectDir = project.projectDir.toPath(),
     config = config,
@@ -720,6 +729,7 @@ internal fun buildSourceRunner(
     exportEnabled = exportEnabled,
     generatedSourcesOnly = generatedSourcesOnly,
     analysis = false,
+    model = model,
     outDir = project.projectDir.toPath(),
     transformPlanItem = { item -> rebaseGeneratedSourcePlanItemForGradle(project.rootProject, config, item) },
 )
@@ -735,9 +745,6 @@ internal fun buildAnalysisRunner(project: Project, config: ProjectConfig, export
         outDir = project.projectDir.toPath(),
         transformPlanItem = { item -> rebaseGeneratedSourcePlanItemForGradle(project.rootProject, config, item) },
     )
-
-internal fun buildGeneratedSourceRunner(project: Project, config: ProjectConfig): PipelineRunner =
-    buildSourceRunner(project, config, exportEnabled = true, generatedSourcesOnly = true)
 
 internal fun buildRunner(project: Project, config: ProjectConfig, exportEnabled: Boolean): PipelineRunner =
     buildSourceRunner(project, config, exportEnabled)
