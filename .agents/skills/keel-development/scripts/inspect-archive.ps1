@@ -42,13 +42,19 @@ $result = foreach ($dir in ($records.Keys | Sort-Object)) {
     if (-not $entry.name -or -not $entry.schema) { throw "状态文件缺少名称或格式：$dir" }
     if ($Name -and $entry.name -cne $Name) { continue }
     $receipts = @($entry.Receipts | Sort-Object -Unique)
-    $required = @("$dir/brief.md", "$dir/verification.md") + $receipts
+    $missingDocuments = @("$dir/brief.md", "$dir/verification.md" | Where-Object { $_ -cnotin $files })
+    # 报告仍能引用已退出 Git 的回执。只按选中的树分类，不从工作区或旧版本补齐。
+    $missingReceipts = @($receipts | Where-Object { $_ -cnotin $files })
     [pscustomobject]@{
+        Revision = $Revision
         Name = $entry.name
         Schema = $entry.schema
         Directory = $dir
-        Receipts = $receipts
-        Missing = @($required | Where-Object { $_ -cnotin $files })
+        MissingDocuments = $missingDocuments
+        ReceiptReferences = $receipts
+        TrackedReceipts = @($receipts | Where-Object { $_ -cin $files })
+        MissingReceipts = $missingReceipts
+        Missing = $missingDocuments + $missingReceipts
     }
 }
 if ($Name -and -not $result) { throw "在 $Revision 中找不到归档：$Name" }

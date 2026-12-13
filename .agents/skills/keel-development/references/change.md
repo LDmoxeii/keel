@@ -29,13 +29,34 @@
 
 不能用当前变更列表代替 Git 归档清单。Comet 0.5.9 的 `native status` 在本仓库只列出第四版归档，直接查询第三版时即便退出码为零也可能返回 `phase: invalid`。查不到历史结论时，按变更名运行[归档检查脚本](../scripts/inspect-archive.ps1)，再读对应目录的 `brief.md` 和 `verification.md`，不要启动旧变更。
 
+默认只读 `HEAD`，也可用 `-Revision` 指定快照。#240 起，归档的 `runtime/` 不再跟踪。克隆仓库可以获得已提交的简报和验收报告，不能据此断言报告引用的回执也在当前版本。
+
 ```powershell
 $inspect = './.agents/skills/keel-development/scripts/inspect-archive.ps1'
-& $inspect -Name issue-115-generator-semantics-refresh
-& $inspect | Where-Object { $_.Missing.Count }
+$archives = @(& $inspect)
+$archives | Where-Object { $_.MissingDocuments.Count }
+$archives | Where-Object { $_.MissingReceipts.Count } | Select-Object Name, MissingReceipts
+
+# 对同一归档分别检查当前树和 #240 之前的树，不把旧证据计入当前版本。
+$name = 'issue-115-generator-semantics-refresh'
+& $inspect -Name $name
+$old = & $inspect -Revision 36198f84 -Name $name
+$old.TrackedReceipts | ForEach-Object { git show "36198f84:$_" }
 ```
 
-默认只读 `HEAD`，也可用 `-Revision` 指定 Git 快照。整理历史资料前，先核对报告直接引用的检查回执。`.gitignore` 不会移除已跟踪的文件。若 `Missing` 非空，检查对应快照中的简报、验收报告和引用路径。文件存在不等于验收可重放；诊断通过也不证明未完成的归档事务可以恢复。
+- `MissingDocuments` 表示简报或验收报告缺失。`ReceiptReferences` 是报告直接引用的回执路径；其中仅 `TrackedReceipts` 随所选快照保存，`MissingReceipts` 未随该快照保存。`Missing` 汇总两类缺失。
+- 只有本机文件、或仅旧版本有回执时，都不能声称当前快照有回执。浅克隆缺少历史提交时应明确说明无法核查。文件存在也不代表验收可重放，更不证明未完成的归档事务可以恢复。
+
+## 换机或更换工作树
+
+随 Git 保存项目配置、受管技能、规则和路由运行文件。记忆操作见[按需使用与记录记忆](../../comet/reference/memory.md)。`.codex/hooks.json` 含当前检出的绝对路径，只在本机生成。进入目标工作树后先运行 `comet doctor . --scope project --json`，检查 Codex 技能、规则、路由版本和受管 Hook，不能只看退出码。
+
+已获项目更新授权时可在目标工作树运行以下命令，再检查 Git 差异和诊断结果。不要把另一个工作树的 Hook、个人记忆或运行目录复制进仓库。
+
+```powershell
+comet update . --scope project --platform codex --current-project --skip-self-update --yes
+comet doctor . --scope project --json
+```
 
 ## 恢复工作
 
