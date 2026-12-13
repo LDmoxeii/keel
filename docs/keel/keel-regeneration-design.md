@@ -231,7 +231,7 @@ Base 重放要求"任意历史版本可渲染"，而 Gradle 无法同时加载�
 
 两个入口必须共享同一个 `render`——否则 Base 与 Theirs 不可比。
 
-已实现形态：`keel-generator-cli` 提供 `keel render / update / accept` 三个子命令，三者都接受 `--plugin <jar>`（与 Gradle 的 `keelPipeline` 配置同源），`installDist` 产出 `bin/keel`；Gradle 插件只负责读 `keel.yaml`、解析 `keelPipeline` jar 列表并注册 `keelPlan` / `keelGenerate` / `keelGenerateSources` / `keelUpdate` / `keelAccept` 等任务。CLI 与 Gradle 任务都进入共享的 `KeelRenderer` / `KeelUpdateEngine` / `KeelAcceptEngine`，没有第二套分类或合并逻辑。
+[CLI](../../tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelCli.kt) 和 [Gradle 再生成任务](../../tooling/keel-gradle-plugin/src/main/kotlin/com/only4/keel/plugin/pipeline/gradle/KeelRegenerationTasks.kt) 只负责接入工程。纯生成候选由 [KeelRenderer](../../generator/keel-generator-core/src/main/kotlin/com/only4/keel/plugin/pipeline/core/KeelPipeline.kt) 产生。要改三方合并的行为，先看[更新引擎](../../regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/KeelUpdateEngine.kt)；要判断何时可以推进锁，核对[接纳引擎](../../regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/KeelAcceptEngine.kt)。两条入口使用同一组扩展，CLI 的 `--plugin` 对应 Gradle 实际解析的扩展类路径。
 
 ### 7.2 配置外置（D-038）
 

@@ -60,30 +60,32 @@
 
 ### 4.3 成员矩阵
 
-| 成员 | 所属层 | 职责 | 交付形态 |
-|---|---|---|---|
-| Skill | 核心 | 给 AI 的操作协议与知识 | 可安装的 skill 包 |
-| 骨架生成器 | 核心 | 当前模型、配置和模板 → 纯生成候选 | 生成内核 |
-| 持续再生成 | 核心 | 可信旧基线、当前工作区、新候选 → 更新、冲突或拒绝 | 同一更新引擎供 CLI 与 Gradle 使用 |
-| 视图生成器 | 核心 | 模型 + 证据 → 图 / DDL / 契约；派生物不进 git | 同一 CLI（视图产物随 render 计划产出） |
-| 运行时 | 核心 | 约束 AI 不写错的语义骨架 | JVM 库 |
-| 契约 | 核心 | AI 产出物之间的稳定接口 | JVM 库 |
-| 分析器 | 核心 | 提取实际结构、判断受管声明漂移 | 编译器、观测与核验模块 |
-| 基础设施 | 配套层 | AI 可装配的能力件；依赖基线由 archetype 固定 | JVM 库 |
+| 职责 | 应该在哪一层解决问题 | 当前工程入口 |
+|---|---|---|
+| 结构模型 | 只声明需要一致的结构事实，装配与校验切片，不复制业务实现 | [模型加载](../../model/keel-model-loader/build.gradle.kts) |
+| 骨架生成 | 按模型、配置和模板生成候选，不拿工作区里的手写结果充当基线 | [生成内核](../../generator/keel-generator-core/build.gradle.kts) |
+| 持续再生成 | 比较可信旧基线、工作区和新候选，决定合并、报告冲突或拒绝写入 | [更新与接纳](../../regeneration/keel-regeneration/build.gradle.kts) |
+| 运行时 | 在业务调用中执行调度、事务与持久化约束，不决定业务意图 | [运行时核心](../../runtime/keel-runtime-core/build.gradle.kts) |
+| 契约 | 为跨边界发布的操作和消息提供最小共享类型，不要求调用方引入服务端实现 | [契约 API](../../contract/keel-contract-api/build.gradle.kts) |
+| 分析与核验 | 观察实际代码关系、比对受管声明。观察到一条调用不等于业务已正确执行 | [结构观测](../../analyzer/keel-analyzer-observe/build.gradle.kts) · [声明核验](../../analyzer/keel-analyzer-verification/build.gradle.kts) |
+| 派生视图 | 展示结构与证据，不作为反向生成输入 | [模型视图](../../model/keel-model-view/build.gradle.kts) · [流程图](../../generator/diagram/keel-generator-diagram/build.gradle.kts) |
+| 工程入口 | 解析命令和接入构建，复用生成与更新引擎，不各写一套合并语义 | [命令行](../../tooling/keel-cli/build.gradle.kts) · [Gradle 插件](../../tooling/keel-gradle-plugin/build.gradle.kts) |
+| 智能体协作 | 展示当前工程事实，按任务给出操作指引，区分使用框架和开发框架 | [事实快照](../../generator/keel-generator-agent/build.gradle.kts) · [下游技能](../../skill/keel-authoring/SKILL.md) · [框架开发技能](../../.agents/skills/keel-development/SKILL.md) |
+| 配套基础设施 | 项目按需装配通用能力，独立于核心发布 | only-engine |
 
 ### 4.4 证据三层
 
-人验收时看的是证据，不是逐行代码。证据有三种，来源与消费者都不同：
+人按风险选择直接体验、测试结果与源码差异。以下三类证据回答不同问题，不能彼此替代：
 
 | 证据 | 回答 | 产出者 | 形态 |
 |---|---|---|---|
 | 契约证据 | 对外接口长什么样 | 视图生成器（endpoint 投影） | 契约代码 / 契约文件 |
 | 对齐证据 | 代码还符不符合模型 | 分析器 `verify` | 漂移报告 + 退出码 |
-| 事实证据 | 代码实际怎么连起来 | 分析器 `observe` | 调用边、入口、事件流 |
+| 事实证据 | 代码实际怎么连起来 | 源码观测与编译器分析 | 调用边、入口、事件流 |
 
-**图是事实证据的呈现**：不是分析器的功能，也不属于骨架生成器。模型决定"画什么"，分析器决定"事实是什么"，视图生成器把两者合成 `flow.json`，archify 负责视觉。这样核验（判对错）与出图（讲故事）互不牵连。
+**图是事实证据的呈现。** 设计目标是图中每条边都能追溯到一条或多条观测记录。允许合并和折叠，不要求边集合完全相等。视图负责选择和呈现，不反向决定核验结果。
 
-可测判据：图中每条边都能追溯到 `observe` 的一条或多条调用记录，映射不上的边是生成器缺陷。图有等价类合并与折叠，因此不做"边集合完全相等"，只要求可追溯。
+当前 [`keel observe`](../public/commands/observe.md) 可以在源码无法编译时观察结构；[流程图生成](../public/generator/analysis-evidence.md)消费编译器分析产物，不能把前者的 JSON 直接交给后者。模型与生成基线的[摘要对比](../public/commands/evidence.md)也不代表源码通过了核验。
 
 **证据包 AI 优先。** 证据的第一消费者是 AI（`keel.agent.*` 证据包），不是人；图只是事实证据的一个表现层。因此事实证据的 schema 以机器可读为准，图从同一份数据派生，不单独定义一套数据（D-056）。
 

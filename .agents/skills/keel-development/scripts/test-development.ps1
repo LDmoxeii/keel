@@ -23,7 +23,8 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $skill 'references') -Fi
     if ("references/$($file.Name)" -notin $linked) { throw "Unreachable reference: $($file.Name)" }
 }
 & (Join-Path $PSScriptRoot 'validate-local-markdown-links.ps1') -RepoRoot $repo -Paths @(
-    'AGENTS.md', '.agents/skills/keel-development/SKILL.md', '.agents/skills/keel-development/references'
+    'AGENTS.md', '.agents/skills/keel-development/SKILL.md', '.agents/skills/keel-development/references',
+    'docs/keel/keel-product-family-positioning.md', 'docs/keel/keel-regeneration-design.md'
 ) -Label 'Keel development'
 
 $facts = Get-Content -Raw -LiteralPath $FactsFile | ConvertFrom-Json
