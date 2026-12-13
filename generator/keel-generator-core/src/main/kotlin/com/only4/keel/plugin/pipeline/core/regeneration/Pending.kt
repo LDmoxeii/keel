@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core.regeneration
 
+import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,6 +13,7 @@ internal data class Snapshot(
     val tree: Map<String, String>,
     val conflict: Boolean,
     val retainedOwned: Set<String>,
+    val modelAddons: List<ArtifactAddonId>,
 ) {
     // A conflict leaves the lock behind. Only an unchanged adopted projection
     // is still expected to match that parent instead of the newly written pure file.
@@ -53,7 +55,12 @@ internal class Pending(project: Path) {
         require(digest.matches(candidate) && (expected == candidate || conflict)) { "unrelated lock" }
         val files = mutableMapOf<String, String>()
         val retainedOwned = mutableSetOf<String>()
-        lines.drop(7).forEachIndexed { index, line ->
+        val owners = lines.drop(7).takeWhile { it.startsWith("addon ") }.map {
+            val parts = it.split(' ')
+            require(parts.size == 3)
+            ArtifactAddonId(parts[1], parts[2])
+        }
+        lines.drop(7 + owners.size).forEachIndexed { index, line ->
             val path = String(Base64.getDecoder().decode(line.substringAfter(' ')), Charsets.UTF_8)
             require(safeSourcePath(path) && path !in files)
             val bytes = Files.readAllBytes(dir.resolve("$index.src"))
@@ -62,7 +69,7 @@ internal class Pending(project: Path) {
             require(Digests.sha256(bytes) == hash.removePrefix("retained:")) { path }
             files[path] = String(bytes, Charsets.UTF_8)
         }
-        return Snapshot(candidate, files, conflict, retainedOwned)
+        return Snapshot(candidate, files, conflict, retainedOwned, owners)
     }
 
     fun publish(
@@ -82,6 +89,7 @@ internal class Pending(project: Path) {
                 if (conflict) "conflict:${requireNotNull(parent).fingerprint}" else parent?.fingerprint ?: "adoption",
                 identity.generatorCoordinate, identity.generatorVersion, identity.extensionsDigest, identity.modelDigest,
             )
+            identity.modelAddons.forEach { lines += "addon ${it.extensionId} ${it.contributionId}" }
             tree.entries.forEachIndexed { index, (path, content) ->
                 Files.writeString(stage.resolve("$index.src"), content)
                 val tag = if (conflict && path in retainedOwned) "retained:" else ""

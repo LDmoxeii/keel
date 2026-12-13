@@ -39,7 +39,7 @@ class KeelModelLoaderTest {
         assertEquals(listOf("a.model.yaml", "b.model.yaml"), model.extensions.map { it.file })
         assertEquals("extensions.acme.test.badges", model.extensions.first().path)
         val badges = TestModels.parseYaml(model.canonicalYaml())["extensions"]["acme.test"]["badges"]
-        assertEquals(TestModels.parseYaml("""[{custom: [true, 3, "003", "123", "true", null]}, {custom: []}]"""), badges)
+        assertEquals(TestModels.parseYaml("""[{custom: []}, {custom: [true, 3, "003", "123", "true", null]}]"""), badges)
     }
 
     @Test

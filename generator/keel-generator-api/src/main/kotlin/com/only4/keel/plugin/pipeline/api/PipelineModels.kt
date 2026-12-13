@@ -723,6 +723,8 @@ enum class PlanOutcome {
     FAILED,
 }
 
+data class ArtifactAddonId(val extensionId: String, val contributionId: String)
+
 data class PipelineResult(
     val planItems: List<ArtifactPlanItem> = emptyList(),
     val renderedArtifacts: List<RenderedArtifact> = emptyList(),
@@ -730,4 +732,5 @@ data class PipelineResult(
     val warnings: List<String> = emptyList(),
     val managedFieldPolicies: List<ResolvedManagedEntityPolicy> = emptyList(),
     val diagnostics: PipelineDiagnostics? = null,
+    val installedAddons: Set<ArtifactAddonId> = emptySet(),
 )

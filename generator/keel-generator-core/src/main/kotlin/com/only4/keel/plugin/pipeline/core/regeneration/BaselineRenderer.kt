@@ -44,7 +44,7 @@ internal class BaselineRenderer(
             extract(workspace, inputs.distinct().filter(::exists), checkout)
             val model = KeelModelLoader.load(loaded.yamlTree, workspace)
             return generationIdentity(
-                workspace, lock.generatorVersion, Digests.canonicalModelDigest(model.canonicalYaml()), extensionJars,
+                workspace, lock.generatorVersion, Digests.canonicalModelDigest(model.canonicalYaml()), extensionJars, model,
             ).fingerprint
         }
         // A checkout with autocrlf=true may have rendered CRLF bytes before Git normalized them.

@@ -78,12 +78,13 @@ fun verifyProject(
         )
     }
     val plan = KeelRenderer(projectDir).plan(loaded.config, plugins)
+    plan.warnings.forEach(err::println)
     val expected = plan.renderedArtifacts
         .filter { it.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE && it.outputPath !in lock.suppressed }
         .associateBy { it.outputPath }
     val drift = mutableListOf<VerificationDrift>()
     val currentModelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
-    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(projectDir, runningVersion, currentModelDigest, plugins)
+    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(projectDir, runningVersion, currentModelDigest, plugins, model)
     if (identity.fingerprint != lock.fingerprint) {
         drift += VerificationDrift("generation", 1, "signature-mismatch", lock.fingerprint, identity.fingerprint)
     }

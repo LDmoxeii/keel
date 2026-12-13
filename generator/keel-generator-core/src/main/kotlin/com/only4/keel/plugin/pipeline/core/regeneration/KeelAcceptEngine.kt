@@ -25,7 +25,8 @@ class KeelAcceptEngine(
         val lock = KeelLockCodec.read(lockPath)
             ?: throw KeelPreconditionException("$lockPath: 期望 存在的 lock；实际 未找到")
         val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
-        val artifacts = KeelRenderer(projectDir).plan(loaded.config, pluginJars).renderedArtifacts
+        val plan = KeelRenderer(projectDir).plan(loaded.config, pluginJars)
+        val artifacts = plan.renderedArtifacts
             .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
             .associateBy { artifact -> artifact.outputPath }
         val planned = artifacts.keys
@@ -37,13 +38,14 @@ class KeelAcceptEngine(
             .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
             .sorted()
             .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        val identity = generationIdentity(projectDir, currentVersion, Digests.canonicalModelDigest(model.canonicalYaml()), pluginJars)
+        val identity = generationIdentity(projectDir, currentVersion, Digests.canonicalModelDigest(model.canonicalYaml()), pluginJars, model)
         val pending = try {
             Pending(projectDir).read(lock)
         } catch (failure: KeelPreconditionException) {
             err.println(failure.message)
             null
         }
+        plan.requireModelAddons(identity, lock, pending?.takeIf { it.conflict })
         val replayedOutputs = if (pending?.fingerprint != identity.fingerprint) {
             if (pending?.conflict == true) {
                 throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: resolve the conflict and run keel update first")

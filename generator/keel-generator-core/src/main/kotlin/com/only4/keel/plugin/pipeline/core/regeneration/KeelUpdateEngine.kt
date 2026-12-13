@@ -4,6 +4,7 @@ import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
+import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.api.RenderedArtifact
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -38,11 +39,12 @@ class KeelUpdateEngine(
         val modelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
         val lockPath = projectDir.resolve(config.regeneration.lockFile)
         val working = KeelLockCodec.read(lockPath)
-        val theirs = renderTheirs(config)
+        val plan = KeelRenderer(projectDir).plan(config, pluginJars)
+        val theirs = renderTheirs(plan)
         theirs.entries.firstOrNull { ConflictMarkerScanner.hasMarkers(it.value.content) }?.let {
             throw KeelConflictException("conflict markers in rendered source: ${it.key}")
         }
-        val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars)
+        val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars, model)
         val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
         val committed by lazy { replay.committed() }
         val lock = working ?: committed
@@ -53,6 +55,7 @@ class KeelUpdateEngine(
             null
         }
         val conflict = pending?.takeIf { it.conflict }
+        plan.requireModelAddons(identity, lock, conflict)
         preflightRegeneration(
             projectDir,
             theirs.keys + lock?.outputs.orEmpty().map { it.path } + conflict?.tree.orEmpty().keys,
@@ -277,8 +280,7 @@ class KeelUpdateEngine(
 
     private fun String.toLf(): String = replace("\r\n", "\n")
 
-    private fun renderTheirs(config: ProjectConfig): Map<String, TheirsArtifact> {
-        val result = KeelRenderer(projectDir).plan(config, pluginJars)
+    private fun renderTheirs(result: PipelineResult): Map<String, TheirsArtifact> {
         generatedArtifacts = result.renderedArtifacts
             .filter { artifact -> artifact.outputKind != ArtifactOutputKind.CHECKED_IN_SOURCE }
         return result.renderedArtifacts

@@ -3,8 +3,11 @@ package com.only4.keel.plugin.pipeline.core.regeneration
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import java.nio.file.Files
 import java.nio.file.Path
+
+internal val addonOrder = compareBy<ArtifactAddonId>({ it.extensionId }, { it.contributionId })
 
 data class LockOutput(
     val path: String,
@@ -25,9 +28,16 @@ data class KeelLock(
     val modelDigest: String,
     val outputs: List<LockOutput>,
     val suppressed: List<String>,
+    val modelAddons: List<ArtifactAddonId> = emptyList(),
 ) {
+    // Keep the v2 five-field signature. Only model consumers add ownership to extension identity.
+    private val effectiveExtensionsDigest: String
+        get() = if (modelAddons.isEmpty()) extensionsDigest else generationDigest(
+            listOf(extensionsDigest) + modelAddons.flatMap { listOf(it.extensionId, it.contributionId) },
+        )
+
     val fingerprint: String
-        get() = generationDigest(listOf(generatorCoordinate, generatorVersion, configDigest, modelDigest, extensionsDigest))
+        get() = generationDigest(listOf(generatorCoordinate, generatorVersion, configDigest, modelDigest, effectiveExtensionsDigest))
 
     val outputsByPath: Map<String, String>
         get() = outputs.associate { output -> output.path to output.merged }
@@ -39,6 +49,7 @@ object KeelLockCodec {
     const val SCHEMA = "keel.lock/v2"
     const val DEFAULT_GENERATOR_COORDINATE = "io.github.ldmoxeii:keel-generator"
 
+    private val json = ObjectMapper()
     private val mapper = ObjectMapper(YAMLFactory().enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION))
         .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
     private val lockKeys = setOf("schema", "generator", "config", "model", "extensions", "generation", "outputs", "suppressed")
@@ -88,7 +99,15 @@ object KeelLockCodec {
             throw KeelLockException("$path: suppressed: 期望 字符串数组；实际 $suppressedNode")
         }
         val extensions = requireObject(root, "extensions", path)
-        rejectUnknownKeys(extensions, modelKeys, path, "extensions")
+        rejectUnknownKeys(extensions, setOf("digest", "modelAddons"), path, "extensions")
+        val modelAddons = extensions.get("modelAddons")?.let { owners ->
+            if (!owners.isArray || owners.isEmpty) throw KeelLockException("$path: invalid extensions.modelAddons")
+            owners.mapIndexed { index, node ->
+                val location = "extensions.modelAddons[$index]"
+                rejectUnknownKeys(node, setOf("extension", "contribution"), path, location)
+                ArtifactAddonId(requireText(node, "extension", path, location), requireText(node, "contribution", path, location))
+            }
+        }.orEmpty()
         val generation = requireObject(root, "generation", path)
         rejectUnknownKeys(generation, setOf("fingerprint"), path, "generation")
         val lock = KeelLock(
@@ -99,6 +118,7 @@ object KeelLockCodec {
             extensionsDigest = requireText(extensions, "digest", path, "extensions"),
             modelDigest = requireText(model, "digest", path, "model"),
             outputs = outputs,
+            modelAddons = modelAddons,
             suppressed = suppressedNode.map { node -> node.asText() },
         )
         validate(path, lock)
@@ -119,6 +139,12 @@ object KeelLockCodec {
         checkField(lock.configDigest.matches(digest), "config.digest")
         checkField(lock.modelDigest.matches(digest), "model.digest")
         checkField(lock.extensionsDigest.matches(digest), "extensions.digest")
+        checkField(lock.modelAddons == lock.modelAddons.distinct().sortedWith(addonOrder) &&
+            lock.modelAddons.all { owner ->
+                listOf(owner.extensionId, owner.contributionId).all { id ->
+                    id.isNotEmpty() && id.none { it.isWhitespace() || it.isISOControl() }
+                }
+            }, "extensions.modelAddons")
         checkField(lock.outputs.all { it.merged.matches(digest) }, "outputs.merged")
         val paths = lock.outputs.map { it.path } + lock.suppressed
         checkField(paths.all(::safeSourcePath) && paths.map { file ->
@@ -144,6 +170,13 @@ object KeelLockCodec {
             appendLine("  digest: ${lock.modelDigest.yamlScalar()}")
             appendLine("extensions:")
             appendLine("  digest: ${lock.extensionsDigest.yamlScalar()}")
+            if (lock.modelAddons.isNotEmpty()) {
+                appendLine("  modelAddons:")
+                for (owner in lock.modelAddons) {
+                    appendLine("    - extension: ${json.writeValueAsString(owner.extensionId)}")
+                    appendLine("      contribution: ${json.writeValueAsString(owner.contributionId)}")
+                }
+            }
             appendLine("generation:")
             appendLine("  fingerprint: ${lock.fingerprint.yamlScalar()}")
             if (lock.outputs.isEmpty()) {

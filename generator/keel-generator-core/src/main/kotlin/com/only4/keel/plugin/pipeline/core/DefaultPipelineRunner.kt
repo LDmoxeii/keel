@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.api.ArtifactModelInput
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
@@ -62,8 +63,8 @@ class DefaultPipelineRunner(
             .flatMap { it.plan(config, model) }
             .map { ProvenancedPlanItem(it) }
 
-        val inputs = modelSchema?.extensions.orEmpty().groupBy { it.extensionId to it.contributionId }
-        val installed = artifactAddons.map { it.extensionId to it.contribution.id }.toSet()
+        val inputs = modelSchema?.extensions.orEmpty().groupBy { ArtifactAddonId(it.extensionId, it.contributionId) }
+        val installed = artifactAddons.map { ArtifactAddonId(it.extensionId, it.contribution.id) }.toSet()
         val warnings = inputs.filterKeys { it !in installed }.values.flatten().map {
             "${it.file}:${it.path}: artifact add-on not installed"
         }
@@ -80,7 +81,7 @@ class DefaultPipelineRunner(
                         config = config,
                         model = model,
                         options = providerOptions,
-                        modelInputs = inputs[binding.extensionId to provider.id].orEmpty()
+                        modelInputs = inputs[ArtifactAddonId(binding.extensionId, provider.id)].orEmpty()
                             .map { ArtifactModelInput(it.file, it.path, it.content) },
                     )
                 )
@@ -112,6 +113,7 @@ class DefaultPipelineRunner(
             renderedArtifacts = renderedArtifacts,
             writtenPaths = writtenPaths,
             warnings = warnings,
+            installedAddons = installed,
             managedFieldPolicies = model.managedFieldPolicies,
             diagnostics = assembly.diagnostics,
         )
