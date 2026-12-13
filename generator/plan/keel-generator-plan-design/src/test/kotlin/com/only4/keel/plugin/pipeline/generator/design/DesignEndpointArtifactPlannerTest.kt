@@ -4,6 +4,7 @@ import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.CanonicalTypeIdentity
 import com.only4.keel.plugin.pipeline.api.CanonicalTypeKind
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
+import com.only4.keel.plugin.pipeline.api.EndpointHttpRoute
 import com.only4.keel.plugin.pipeline.api.FieldModel
 import com.only4.keel.plugin.pipeline.api.GeneratorConfig
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
@@ -159,6 +160,28 @@ class DesignEndpointArtifactPlannerTest {
             ).single()
             assertEquals("order.$name", item.context["endpointReference"])
         }
+    }
+
+    @Test
+    fun `only model HTTP routes add a build owned adapter binding independent of payload shape`() {
+        val block = designBlock(
+            tag = "endpoint", family = "endpoint", name = "SaveEndpoint", operationName = "site.save",
+        )
+        val config = config(mapOf("adapter" to "web", "contract" to "api"))
+        fun plan(route: EndpointHttpRoute?) = DesignEndpointArtifactPlanner().plan(
+            config, CanonicalModel(designBlocks = listOf(block.copy(httpRoute = route))),
+        ).filter { it.moduleRole == "adapter" }
+
+        val route = EndpointHttpRoute("POST", "/save", false)
+        val binding = plan(route).single()
+        assertEquals("design/endpoint-http.kt.peb", binding.templateId)
+        assertEquals(false, binding.context["hasInput"])
+        assertEquals(false, binding.context["noBody"])
+        val changed = plan(route.copy(path = "/save-new", noResponseBody = true)).single()
+        assertEquals(binding.outputPath, changed.outputPath)
+        assertEquals("\"/save-new\"", changed.context["pathLiteral"])
+        assertEquals(true, changed.context["noBody"])
+        assertEquals(0, plan(null).size)
     }
 
     private fun config(

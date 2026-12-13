@@ -1,0 +1,19 @@
+package {{ packageName }}
+
+{% for import in imports(imports) -%}
+import {{ import }}
+{% endfor %}
+
+@Configuration("keel.http.configuration.{{ owner }}", proxyBeanMethods = false)
+class {{ type }}HttpBinding {
+    @Bean("keel.http.{{ owner }}")
+    fun binding() = EndpointMvcBinding.{% if hasInput %}json{% else %}special{% endif %}(
+        operationName = {{ type }}.OPERATION_NAME,
+        requestType = {{ type }}.Request::class,
+        responseType = {{ type }}.Response::class,
+        method = HttpMethod.{{ method }},
+        path = {{ pathLiteral | raw }},
+{% if not hasInput %}        requestMapper = EndpointMvcRequestMapper { {{ type }}.Request() },
+{% endif %}{% if noBody %}        responsePolicy = EndpointMvcResponsePolicy.none(status = 204),
+{% endif %}    )
+}

@@ -810,6 +810,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             request = request,
             response = response,
             modelElementId = modelElementId,
+            httpRoute = httpRoute,
         )
     }
 

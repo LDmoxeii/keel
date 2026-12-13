@@ -59,7 +59,23 @@ Handler 可以调用 `Mediator.commands` 或 `Mediator.queries`，但不能用�
 - ordinary JSON body preset：`EndpointMvcBinding.json(...)`；
 - path/query/header 或特殊 response：`EndpointMvcBinding.special(...)`。
 
-普通 JSON operation 可以注册为一个 Spring bean：
+在模型的 `endpoints` 下声明普通 HTTP 入口，`keelGenerateSources` 会将 typed bean 写到 adapter 的构建目录。修改或删除路由后重新生成，不要另写同一 operation 的 bean 或 add-on。确需特殊映射时，使用没有普通 HTTP 声明的契约，单独手写 typed binding。
+
+```yaml
+endpoints:
+  SaveSettings:
+    context: settings
+    transport: http
+    method: POST
+    path: /settings
+    input:
+      config: { type: json, required: true }
+    responseBody: none
+```
+
+有输入时用应用 MVC converter 读取 JSON；无输入时直接构造 Request，不解析 body。只有显式的 `responseBody: none` 才生成成功状态 204 和空 body，不能同时声明结果字段或分页。其他普通入口默认 200，编码发布的 Response；内部 Command 的 Unit 不决定 HTTP 状态。
+
+普通 JSON operation 的生成注册等价于：
 
 ```kotlin
 @Bean

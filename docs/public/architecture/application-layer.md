@@ -16,7 +16,7 @@ Application layer 也不应该把领域不变量挪到 handler 里。Command han
 
 ## 生成骨架
 
-cap4k generation 可以为 Command、Query、Capability、Endpoint contract、Subscriber 和相关 handler wiring 提供稳定骨架；Provider Endpoint Handler 与 HTTP binding 是 adapter-owned checked-in code，当前不由 authoring generator 生成或覆盖。Scheduled Reaction 仍保持为 application/job implementation surface；项目需要按技术设计显式放置 `MediaProcessingPollingFallbackJob` 这类入口，而不是假定存在 design-json generator 提供的内置 Job skeleton。
+cap4k generation 可以为 Command、Query、Capability、Endpoint contract、Subscriber 和相关 handler wiring 提供稳定骨架；Provider Endpoint Handler 是 adapter 中独立维护的源码，普通 HTTP binding 则由模型生成到 adapter 构建目录。Scheduled Reaction 仍保持为 application/job implementation surface；项目需要按技术设计显式放置 `MediaProcessingPollingFallbackJob` 这类入口，而不是假定存在 design-json generator 提供的内置 Job skeleton。
 
 这些骨架与手写 Job surface 让 `PublishContentCmd`、`StartMediaProcessingCmd`、`GetContentDetailQry`、`ContentPublicationReadyDomainEventSubscriber`、`MediaProcessingPollingFallbackJob`、`TriggerMediaProcessing` 和 `GetMediaProcessingStatus` 这类入口可被一致定位。
 

@@ -1,0 +1,19 @@
+schema: comet.native.delta.v1
+capability: endpoint-http-binding
+base_version: 1
+operations:
+  - id: model-owned-http-route
+    operation: add
+    title: 模型路由与唯一运行时来源
+    body: |-
+      修订既有“Generator and API Payload boundary”中禁止新增普通生成 Binding 的规则；其他独立契约、Handler、运行时及 API Payload 退役规则仍适用。`transport: http` 与 method、path、context 直接声明生成的普通 Binding，不加项目级或 operation 级启用开关/旧路由别名。生成 adapter 的构建托管 typed bean，引用发布请求/响应与 OPERATION_NAME；不生成业务 Handler、Controller、第二份路由目录或 RPC 配置。确需手写的自定义 mapping 继续用 typed 手写来源，但一个 operation 不得同时生成普通 Binding 又注册手写 Binding；凡使用普通 HTTP 模型，现有重复手写与临时 add-on 都要移除。修改或删除路由后旧注册不残留，重复 operation 与方法路径冲突明确失败。
+  - id: http-wire-mapping
+    operation: add
+    title: 请求和响应由 Endpoint 契约决定
+    body: |-
+      普通请求用现有 MVC converter 将 JSON 读入 Request；模型无输入时不读取/反序列化 JSON，构造类型正确的 Request。显式无响应体的 Endpoint 由响应契约定状态和空 body，不由内部 Unit 推断。D3：保存官网配置成功必须 204 无 body、删除 success 字段并更新实际调用方，其他 Endpoint 的响应独立建模，失败继续进入现有错误处理。
+  - id: http-real-integration
+    operation: add
+    title: 真实分发、权限与 Analyzer
+    body: |-
+      Provider 经 Mediator 调既有 Handler。复用 S1 已完成的真实启动 fixture；在官网隔离副本验收 `/website/demands` 和配置保存端点，既有权限、租户上下文和失败映射不变，遗留路径没有别名，Analyzer 观察同入口和 Handler，不重复登记。

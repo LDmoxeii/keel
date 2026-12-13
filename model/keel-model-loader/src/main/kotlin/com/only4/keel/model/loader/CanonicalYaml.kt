@@ -122,6 +122,7 @@ internal object CanonicalYaml {
         "output" to if (endpoint.pageElement != null) null else fieldMap(endpoint.output) { valueFieldNode(it) },
         "pageElement" to text(endpoint.pageElement),
         "path" to text(endpoint.path),
+        "responseBody" to text(if (endpoint.noResponseBody) "none" else null),
         "transport" to text(endpoint.transport.wire),
     )
 
