@@ -64,7 +64,7 @@ Allowed results: `modified`, `verified-no-change`, `not-applicable`. Every row r
 
 - [ ] Full Gradle check: `./gradlew check`
 - [ ] Focused tests:
-- [ ] Capability contract validation: `./scripts/validate-capability-contract.ps1`
+- [ ] Capability contract validation: `./.agents/skills/keel-development/scripts/validate-capability-contract.ps1`
 - [ ] Static validation:
 - [ ] Not run because:
 

@@ -95,6 +95,6 @@ strategic DDD quality, or Analyzer business truth.
   diagnostics, section reasons, encoded files, and snapshot hashes byte-identical.
 - Reordered inputs produce byte-identical `runtime.json` and snapshot hashes.
 - JSON round-trip uses the shared Jackson codec only.
-- Retired tests and `scripts/validate-current-runtime-facts.ps1` prove no active retired facts.
+- Retired tests and `.agents/skills/keel-development/scripts/validate-current-runtime-facts.ps1` prove no active retired facts.
 - Focused tests, `./gradlew check`, `git diff --check`, and Comet Verify pass; unavailable external
   execution is reported `NOT_PERFORMED` rather than successful.

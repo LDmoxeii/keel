@@ -8,7 +8,7 @@
 
 | 层 | 内容 | 形态 | 上限 |
 |---|---|---|---|
-| L0 清单 | 项目、context、聚合 / 操作 / 入口数量、模型摘要、lock commit | 快照 | 8KB |
+| L0 清单 | 项目、context、聚合 / 操作 / 入口数量、模型摘要、生成指纹 | 快照 | 8KB |
 | L1 域索引 | 每个元素一行：类型、名称、落点路径、所属 context、行号 | 快照 | 64KB |
 | L2 元素详情 | 单元素的字段、引用、生成物路径、核验状态 | 查询 | 8KB / 元素 |
 
@@ -32,7 +32,7 @@ keel evidence --project <dir> --layer l2 --element <id> [--stdout]
 
 - **R1** L1 按元素一行，覆盖全部聚合、操作、入口、事件。
 - **R2** 输出为 JSON，字段顺序稳定；同一输入重复执行逐字节相同。
-- **R3** 每条输出带 `modelDigest` 与 `lockCommit` 锚点。
+- **R3** 每层输出带当前模型的 `modelDigest`、锁定模型的 `lockedModelDigest` 及锁定的 `generationFingerprint`。L2 的 `verification` 在摘要一致时为 `lock-backed`，不一致时为 `model-drift`；两者都不是源码核验结论。
 - **R4** 超过上限时按固定优先级截断，写出 `truncated: true` 与省略数量，不静默丢弃。
 - **R5** 不内联源码正文。
 - **R6** 图视图从同一份事实派生，不另行采集。

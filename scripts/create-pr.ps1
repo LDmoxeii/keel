@@ -127,27 +127,8 @@ function Resolve-TrackedPullRequestTemplate {
     }
 }
 
-function Assert-PrBranchPolicy {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string] $BaseBranch,
-
-        [Parameter(Mandatory = $true)]
-        [string] $HeadBranch
-    )
-
-    if ($BaseBranch -cne "master") {
-        throw "Unsupported base branch '$BaseBranch'. Allowed base: master."
-    }
-
-    if ($HeadBranch -match '[:~^?*\[\\\s]' -or $HeadBranch.StartsWith('-') -or $HeadBranch.EndsWith('.') -or $HeadBranch.Contains('..') -or $HeadBranch.Contains('@{')) {
-        throw "Working branch pull requests to master must use an unqualified same-repository head branch, not '$HeadBranch'."
-    }
-
-    if ($HeadBranch -notmatch '^(feature|fix|docs)/[^/]+(?:/[^/]+)*$') {
-        throw "Working branch pull requests to master must use a short-lived feature/*, fix/*, or docs/* head branch, not '$HeadBranch'."
-    }
-}
+$governance = Join-Path $PSScriptRoot '../.agents/skills/keel-development/scripts'
+. (Join-Path $governance 'branch-policy.ps1')
 
 function Invoke-ValidationScript {
     param(
@@ -164,7 +145,7 @@ function Invoke-ValidationScript {
     )
 
     $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
-    $validationScript = Join-Path $PSScriptRoot "validate-pr-body.ps1"
+    $validationScript = Join-Path $governance "validate-pr-body.ps1"
     $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $validationScript, "-Template", $TemplatePath, "-BodyFile", $ResolvedBodyFile, "-Base", $BaseBranch, "-RequireChangeType")
     if ($ResolvedFactsFile) { $arguments += @("-FactsFile", $ResolvedFactsFile, "-ChangedFilesFile", $ResolvedChangedFilesFile) }
     $output = & $pwsh @arguments 2>&1

@@ -21,7 +21,7 @@ The repository has one pull-request entry point: `scripts/create-pr.ps1`. This c
 - create a pull request only after validation succeeds;
 - verify the resulting pull request and body after creation.
 
-`scripts/validate-pr-body.ps1` owns the body structure and capability-evidence checks. Deterministic CI remains the required merge gate; external AI review is advisory only.
+`.agents/skills/keel-development/scripts/validate-pr-body.ps1` owns the body structure and capability-evidence checks. Deterministic CI remains the required merge gate; external AI review is advisory only.
 
 ## Retired compatibility behavior
 

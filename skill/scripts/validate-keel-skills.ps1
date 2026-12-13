@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Skill-only dispatcher: repository-wide Public Docs and AgentFacts alignment belongs to
-# scripts/validate-capability-contract.ps1.
+# .agents/skills/keel-development/scripts/validate-capability-contract.ps1.
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $checkDir = Join-Path $PSScriptRoot 'checks'
@@ -21,7 +21,7 @@ $previousFactsFile = $env:KEEL_CAPABILITY_CONTRACT_FACTS
 Push-Location -LiteralPath $repoRoot
 try {
   if (-not (Test-Path -LiteralPath $FactsFile -PathType Leaf)) {
-    & (Join-Path $repoRoot 'scripts/export-capability-contract-facts.ps1') -OutputFile $FactsFile | Out-Null
+    & (Join-Path $repoRoot '.agents/skills/keel-development/scripts/export-capability-contract-facts.ps1') -OutputFile $FactsFile | Out-Null
   }
   $resolvedFactsFile = (Resolve-Path -LiteralPath $FactsFile).Path
   $env:KEEL_CAPABILITY_CONTRACT_FACTS = $resolvedFactsFile

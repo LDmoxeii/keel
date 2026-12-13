@@ -3,7 +3,7 @@ package com.only4.keel.plugin.pipeline.agent
 import com.only4.keel.plugin.pipeline.api.AgentSupportedCapability
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
 
-internal object PipelineCapabilityFactProjection {
+object PipelineCapabilityFactProjection {
     fun supported(descriptor: PipelineCapabilityDescriptor) = AgentSupportedCapability(
         capabilityId = descriptor.capabilityId,
         providerId = descriptor.providerId,

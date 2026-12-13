@@ -15,6 +15,8 @@ keel evidence --project <dir> --layer l2 --element <id> [--plugin <jar>] [--stdo
 
 `id` 是模型里的键路径。例如 `operations.SubmitOrder` 与 `endpoints.SubmitOrder` 是两个不同元素，查询 `l2` 时直接使用 `l1` 返回的完整 ID。超过体积上限的列表按固定顺序裁剪，并标明 `truncated` 和 `omitted`。
 
+三层的 `modelDigest` 表示当前模型，`lockedModelDigest` 和 `generationFingerprint` 来自上次锁定的生成基线。修改模型但尚未更新时，L2 的 `verification` 为 `model-drift`，仍可读取新字段；列出的路径不证明源码已同步。摘要一致时为 `lock-backed`，仅表示模型与锁一致，不能替代 [keel verify](verify.md) 对实际源码的核验。
+
 证据条目来自当前模型源文件和锁定输出；证据包不是业务真相，也不会反向成为生成输入。
 
 ## 退出码

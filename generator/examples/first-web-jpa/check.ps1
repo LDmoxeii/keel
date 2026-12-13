@@ -5,16 +5,16 @@ $PSNativeCommandUseErrorActionPreference = $true
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $wrapper = if ($IsWindows) { 'gradlew.bat' } else { 'gradlew' }
 $launcher = if ($IsWindows) { 'keel.bat' } else { 'keel' }
-$cli = Join-Path $repo "generator/keel-generator-cli/build/install/keel/bin/$launcher"
+$cli = Join-Path $repo "tooling/keel-cli/build/install/keel/bin/$launcher"
 $testRoot = Join-Path $repo "build/first-web-jpa/$([Guid]::NewGuid())/first-slice"
 
 Push-Location -LiteralPath $repo
 try {
     $tasks = @(
         'publishMavenPublicationToFunctionalRepoRepository'
-        ':generator:keel-generator-gradle-plugin:publishPluginMavenPublicationToFunctionalRepoRepository'
-        ':generator:keel-generator-gradle-plugin:publishKeelPipelinePluginMarkerMavenPublicationToFunctionalRepoRepository'
-        ':generator:keel-generator-cli:installDist'
+        ':tooling:keel-gradle-plugin:publishPluginMavenPublicationToFunctionalRepoRepository'
+        ':tooling:keel-gradle-plugin:publishKeelPipelinePluginMarkerMavenPublicationToFunctionalRepoRepository'
+        ':tooling:keel-cli:installDist'
         '--max-workers=2'
     )
     if ($IsWindows) { & .\gradlew.bat @tasks } else { & sh ./gradlew @tasks }
