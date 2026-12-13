@@ -34,8 +34,7 @@ private data class ImportBlock(
 private const val NAME = """[\p{L}_][\p{L}\p{Nd}_]*"""
 private val packageLine = Regex("""package $NAME(?:\.$NAME)*""")
 private val explicitImport = Regex("""import ($NAME(?:\.$NAME)+)""")
-private val moreImports = Regex("""(?:^|\*/)\s*import\b""")
-private val continuation = Regex("""(?:^|\*/)\s*(?:as\b|\.)""")
+private val headerToken = Regex("""/\*|\*/|//|import\b|as\b|\S""")
 
 // Only recognize a contiguous, unambiguous header. In particular, do not search for
 // import lines inside comments or string literals, or merge a prefix of a split block.
@@ -54,13 +53,24 @@ private fun importBlock(text: String): ImportBlock? {
         end++
     }
     if (pkg.isEmpty() && names.isEmpty()) return null
-    var inHeader = true
-    for (index in end until lines.size) {
-        val line = lines[index].trimStart()
-        if (moreImports.containsMatchIn(line)) return null
-        if (!inHeader || line.isBlank() || line.startsWith("//")) continue
-        if (continuation.containsMatchIn(line)) return null
-        if (!line.startsWith("/*") && !line.startsWith('*')) inHeader = false
-    }
+    if (!endsImportBlock(lines, end)) return null
     return ImportBlock(lines, pkg, start, end, names)
+}
+
+// Look through header comments only as far as the next token. An import-like line
+// inside a declaration (for example a multiline string) is ordinary body text.
+private fun endsImportBlock(lines: List<String>, end: Int): Boolean {
+    var depth = 0
+    for (index in end until lines.size) {
+        for (token in headerToken.findAll(lines[index])) {
+            when (token.value) {
+                "/*" -> depth++
+                "*/" -> if (--depth < 0) return false
+                "//" -> if (depth == 0) break
+                "import", "as", ".", ";" -> if (depth == 0) return false
+                else -> if (depth == 0) return true
+            }
+        }
+    }
+    return depth == 0
 }

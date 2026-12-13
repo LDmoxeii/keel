@@ -1022,7 +1022,7 @@ class KeelRegenerationTest {
         val original = Files.readString(handler)
         val anchor = "import org.springframework.stereotype.Service"
         val ours = original.replace(anchor, "import jakarta.validation.Valid\nimport java.time.Clock\n$anchor")
-            .replace("// stable", "// handwritten  保留")
+            .replace("// stable", "// handwritten  保留\n    val example = \"\"\"\n    import example.Type\n    \"\"\"")
         Files.writeString(handler, ours.replace("\n", "\r\n"))
         Files.writeString(template, Files.readString(template).replace(anchor, "import java.time.Instant\nimport java.time.Clock\n$anchor"))
         val result = update(dir)
