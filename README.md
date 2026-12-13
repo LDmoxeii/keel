@@ -21,6 +21,7 @@ Keel 的生成器不替代业务判断。它把已建模的业务意图、设计
 - DDD 战术建模：围绕 Aggregate、Entity、Value Object、Command、Query、Capability、Domain Event、Integration Event 等概念组织业务代码。
 - Clean Architecture 分层：把 domain、application、adapter、start 的责任和依赖方向拆清楚。
 - 生成器支撑作者流程：用 `model/` 下的模型切片、`types.valueObjectManifests`、`types.enumManifests` 和 `keel.yaml` 生成可审阅骨架。
+- [领域源码归属](docs/public/reference/outputs.md)：根和子实体是 `SHARED` 入库源码，业务行为写在成员中；Endpoint、Query、Capability 消息是受限的 `ANNOTATED` 声明。模型定义业务与约束，[公司模板](docs/public/reference/db-schema.md)统一补齐项目原生映射。
 - 明确所有权边界：通过 `keelAgentSnapshot`、`keelPlan` 和生成计划先审阅输出类型、目标 root、冲突策略、模板与 author-owned surface，再执行生成。
 - 分析证据：通过 `keelAnalysisPlan` 与 `keelAnalysisGenerate` 输出确定性的 Flow JSON 与 archify 候选，辅助实现后的复盘。
 - 参考项目锚点：`cap4k-reference-content-studio` 提供四层多模块项目、发布流程、Value Object 类型输入和外部能力边界示例。
@@ -92,7 +93,7 @@ plugins {
 - `keelPlan`：根据当前输入生成 `build/keel/plan.json`，用于审阅生成输出和所有权。
 - `keelGenerate`：按计划生成 checked-in source 或 output artifact。
 - `keelGenerateSources`：生成参与源码集的 generated source。
-- `keelUpdate`：支持未提交输入，按纯生成快照或 `keel.lock/v2` 的输入指纹重放基线，对 `SHARED` 文件做三方合并，`OWNED` 文件漂移时拒绝覆盖。
+- `keelUpdate`：支持未提交输入，按纯生成快照或 `keel.lock/v2` 的输入指纹重放基线，对 `SHARED` 文件做三方合并，`ANNOTATED` 仅允许添加声明注解和安全导入，`OWNED` 文件漂移时拒绝覆盖。
 - `keelAccept`：冲突解决后显式确认，按已渲染输入指纹与最终源码字节更新锁。
 - `keelAnalysisPlan`：生成 `build/keel/analysis-plan.json`。
 - `keelAnalysisGenerate`：生成固定在 `build/keel/views/flows/` 的 Flow JSON、archify candidates 与 detail 子图。

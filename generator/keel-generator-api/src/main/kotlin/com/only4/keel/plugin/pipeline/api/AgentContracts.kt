@@ -202,6 +202,7 @@ data class AgentOwnershipItem(
     val outputKind: ArtifactOutputKind,
     val conflictPolicy: ConflictPolicy,
     val resolvedOutputRoot: String = "",
+    val ownership: ArtifactOwnership? = null,
 )
 
 data class AgentOwnershipSection(

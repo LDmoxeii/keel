@@ -22,7 +22,7 @@ cap4k 的生成骨架是作者实现业务逻辑的合同。它给出稳定命�
 
 不同业务逻辑应该落在不同 surface：
 
-- Aggregate behavior：状态推进、不变量、领域事实触发，例如 `Content` 的审核、媒体就绪和发布准备。
+- Aggregate behavior：优先在 `SHARED` 实体中写成员方法，保留业务状态的私有 setter。参考项目中的独立扩展不是新项目的必需文件。示例：状态推进、不变量、领域事实触发，例如 `Content` 的审核、媒体就绪和发布准备。
 - Factory：聚合创建和默认状态，例如内容草稿创建。
 - Value Object：不可变值语义、构造校验和值相等，例如 `MediaProcessingResultSnapshot`。
 - Command handler：加载 Aggregate、zero-trust validation、调用行为并处理 no-op；外层 Command 自动稳定化与完成 Unit of Work。

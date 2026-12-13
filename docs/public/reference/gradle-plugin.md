@@ -19,7 +19,7 @@ plugins {
 | `keelPlan` | `build_evidence_only` | `true` | `model/` 下的模型切片、enum manifest、value-object manifest、keelPipeline 扩展 jar | `build/keel/plan.json` |
 | `keelGenerate` | `managed_outputs` | `true` | source-generation plan | 写出 source-generation plan 中的文件 |
 | `keelGenerateSources` | `managed_outputs` | `true` | generated source/resource task config | `<module>/build/generated/keel/main/kotlin` 与 `<module>/build/generated/keel/main/resources` |
-| `keelUpdate` | `managed_outputs` | `true` | `keel.lock`、模型切片、当前与历史生成器 | 重写 `SHARED` 产物（三方合并），校验 `OWNED` 产物，冲突以标记保留 |
+| `keelUpdate` | `managed_outputs` | `true` | `keel.lock`、模型切片、当前与历史生成器 | 三方合并 `SHARED`，仅允许 `ANNOTATED` 声明添加注解与安全导入，校验 `OWNED`，冲突以标记保留 |
 | `keelAccept` | `managed_outputs` | `true` | `keel.lock` 与已解决冲突的产物 | 推进 `keel.lock` 到已渲染的生成指纹与最终源码哈希 |
 | `keelAnalysisPlan` | `build_evidence_only` | `false` | `analysis.inputDirs` | `build/keel/analysis-plan.json` |
 | `keelAnalysisGenerate` | `managed_outputs` | `false` | analysis plan | 导出固定根下的 Flow JSON、archify candidates 与 detail 子图 |
@@ -76,7 +76,7 @@ dependencies {
 | `keelAgentSnapshot` | read-only project/capability inspection；默认不连接 live external source。 |
 | `keelPlan` / `keelGenerate` | ordinary source generation，读取模型切片和 type manifests。 |
 | `keelGenerateSources` | 输出 `GENERATED_SOURCE` 与 `GENERATED_RESOURCE`，roots 分别在 `<module>/build/generated/keel/main/kotlin` 与 `<module>/build/generated/keel/main/resources`。 |
-| `keelUpdate` / `keelAccept` | 再生成与显式确认：按 lock 重渲染后三方合并 `SHARED` 产物、校验 `OWNED` 产物，冲突解决后由 `keelAccept` 推进 lock。 |
+| `keelUpdate` / `keelAccept` | 再生成与显式确认：按 lock 重渲染后三方合并 `SHARED`、核对 `ANNOTATED` 消息结构和 `OWNED` 文件，冲突解决后由 `keelAccept` 推进 lock。 |
 | `keelAnalysisPlan` / `keelAnalysisGenerate` | analysis/observation path，使用 source id `ir-analysis` 和 generator id `flow`；输出固定在 `build/keel/views/flows/`。 |
 
 新项目结构由官方 GitHub Template 或团队自己的模板/人工流程建立；pipeline plugin 不提供项目初始化 task。

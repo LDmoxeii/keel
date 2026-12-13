@@ -3734,6 +3734,8 @@ class AggregateArtifactPlannerTest {
             "demo-domain/src/main/kotlin/com/acme/demo/domain/catalog/shared/types/Status.kt",
             manifestEnum.outputPath,
         )
+        assertEquals(ArtifactOutputKind.GENERATED_SOURCE, localEnum.outputKind)
+        assertEquals(ConflictPolicy.OVERWRITE, localEnum.conflictPolicy)
         assertEquals(ArtifactOutputKind.CHECKED_IN_SOURCE, manifestEnum.outputKind)
         assertEquals(ConflictPolicy.SKIP, manifestEnum.conflictPolicy)
         assertEquals("com.acme.demo.domain.model.video_post.enums", localEnum.context["packageName"])

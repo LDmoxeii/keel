@@ -25,9 +25,9 @@ schema 表达 persistence surface，不是业务模型的全部。参考项目�
 - model field `content.releasePolicy` 声明 `type: "ReleasePolicy"`，连接 enum manifest。
 - model field `mediaProcessingTask.resultSnapshot` 声明 `type: "MediaProcessingResultSnapshot"`，连接 JSON-backed Value Object。
 - model field `mediaProcessingTask.contentId` 和 `paidPublicationTask.contentId` 声明 `references: "Content"`，表达跨聚合引用事实。
-- 字段的托管策略通过 model field 的 `managed` 声明；数据库注释保持描述用途，不承载机器可解释的标记。
+- 只有主键声明 `allocation`；`id: { type: uuid }` 默认使用 UUID7。审计、版本和租户隔离由[项目模板与原生映射](../reference/db-schema.md)提供。
 
-物理 schema 声明列、主键、外键和约束；model field 声明逻辑类型、引用和托管策略。schema 可以帮助 generator 理解字段和 persistence mapping，但不能替代 Aggregate 行为。表之间存在外键，也不表示一个 Aggregate 可以直接修改另一个 Aggregate。
+物理 schema 声明列、主键、外键和约束；model field 声明逻辑类型、引用和主键分配。schema 可以帮助 generator 理解字段和 persistence mapping，但不能替代 Aggregate 行为。表之间存在外键，也不表示一个 Aggregate 可以直接修改另一个 Aggregate。
 
 ## design/design.json
 
@@ -71,11 +71,11 @@ start module 不属于 generator module mapping；它由项目结构本身保留
 
 ## keel.yaml Configuration
 
-在 `keel new` 创建的 Web/JPA 工程中，`model/*.model.yaml` 装配后只要有聚合，就会规划实体、Strong ID、工厂、行为、Schema、仓储及相应的托管字段目录。无需在 `keel.yaml` 增加 `generators.aggregate: {}`；空模型不生成聚合代码。
+在 `keel new` 创建的 Web/JPA 工程中，`model/*.model.yaml` 装配后只要有聚合，就会规划入库实体和工厂，以及构建侧 Strong ID、Schema、标准仓储与身份元数据。无需在 `keel.yaml` 增加 `generators.aggregate: {}`；空模型不生成聚合代码。
 
-修改模型后，用 `keel update --project .` 写入工厂和行为等需提交的源码。执行 Gradle `clean build` 时，`keelGenerateSources` 会为 domain 和 adapter 重建托管源码并接入 Kotlin 编译。application 可直接使用 domain 公开的 `S*.predicate`；模型中声明了 `transport: http`、`context`、`method` 和 `path` 的入口会在 adapter 生成 typed Binding，由 start 的 HTTP starter 注册，无需额外开关或手写注册。
+修改模型后，用 `keel update --project .` 写入工厂和实体等需提交的源码。执行 Gradle `clean build` 时，`keelGenerateSources` 会为 domain 和 adapter 重建托管源码并接入 Kotlin 编译。application 可直接使用 domain 公开的 `S*.predicate`；模型中声明了 `transport: http`、`context`、`method` 和 `path` 的入口会在 adapter 生成 typed Binding，由 start 的 HTTP starter 注册，无需额外开关或手写注册。
 
-`keel.yaml` 把输入面连接到 generator；构建脚本只声明 plugin。参考项目 root `keel.yaml` 中的关键配置包括：
+`keel.yaml` 选择模型目录、类型清单和项目模板；构建脚本声明插件。例如：
 
 ```yaml
 project:
@@ -89,17 +89,15 @@ modules:
 types:
   enumManifests: [design/enums.json]
   valueObjectManifests: [design/value-objects.json]
-sources:
-  design-json:
-    options:
-      files: [design/design.json]
-  db:
-    options:
-      url: "jdbc:postgresql://localhost:5432/content"
-      schema: public
+model:
+  dir: model
+  include: ["*.model.yaml"]
+templates:
+  preset: ddd-default
+  overrideDirs: [codegen/templates]
 ```
 
-这段配置的 public authoring 含义是：作者把 schema、design JSON 和 type manifests 声明为输入；generator 消费这些输入并输出计划与骨架。它不是业务规则位置，也不是让构建配置承载领域判断。
+业务字段和约束来自模型。覆盖目录里的 `aggregate/entity.kt.peb` 统一生成项目父类与原生注解，业务方法写在具体实体中。
 
 ## Feedback Signals
 

@@ -3,6 +3,7 @@ package com.only4.keel.plugin.pipeline.gradle
 import com.only4.keel.cli.runCli
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.model.view.ddl.DdlRenderer
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.plugin.pipeline.core.regeneration.Digests
@@ -36,7 +37,20 @@ class KeelRegenerationTest {
         val result = KeelRenderer(projectDir).render(KeelConfigLoader.load(projectDir).config, emptyList(), outDir)
         val paths = result.writtenPaths.map { path -> outDir.relativize(Path.of(path)).toString().replace('\\', '/') }
 
-        assertTrue(paths.any { it.contains("/aggregates/order/Order.kt") })
+        assertFalse(paths.any { it.endsWith("Behavior.kt") })
+        for (root in listOf("Order", "Invoice", "Product")) {
+            val entity = paths.single { it.endsWith("/aggregates/${root.lowercase()}/$root.kt") }
+            assertTrue(entity.startsWith("domain/src/main/kotlin/"))
+            val content = Files.readString(outDir.resolve(entity))
+            assertTrue(content.contains("private set"))
+            assertTrue(content.contains("internal set"))
+        }
+        for (file in listOf("OrderId.kt", "EntityIdentityContribution.kt", "SOrder.kt", "OrderRepository.kt")) {
+            assertTrue("/build/generated/keel/main/kotlin/" in paths.single { it.endsWith("/$file") })
+        }
+        val order = paths.single { it.endsWith("/aggregates/order/Order.kt") }
+        assertTrue(Files.readString(outDir.resolve(order)).contains("""UniqueConstraint(name = "uk_order_code", columnNames = ["code"])"""))
+        assertFalse(paths.any { it.substringAfterLast('/').startsWith("Unique") })
         assertTrue(paths.any { it.contains("/_share/meta/order/SOrder.kt") })
         assertTrue(paths.any { it.contains("OrderRepository.kt") })
         assertFalse(paths.any { it.endsWith("HttpBinding.kt") })
@@ -55,8 +69,59 @@ class KeelRegenerationTest {
         val model = KeelModelLoader.load(projectDir)
         val ddl = DdlRenderer.render(model)
         assertTrue(ddl.contains("CREATE TABLE IF NOT EXISTS order ("))
+        assertTrue(ddl.contains("CONSTRAINT uk_order_code UNIQUE (code)"))
         assertTrue(ddl.contains("CREATE TABLE IF NOT EXISTS invoice ("))
         assertTrue(ddl.contains("CREATE TABLE IF NOT EXISTS product ("))
+    }
+
+    @Test
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    fun `business enum keeps behavior and stored numbers across updates without a build duplicate`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val plan = KeelRenderer(dir).plan(KeelConfigLoader.load(dir).config)
+        val enumPath = plan.planItems.single { it.outputPath.endsWith("/OrderStatus.kt") }.outputPath
+        assertTrue(enumPath.startsWith("domain/src/main/kotlin/"))
+        val source = dir.resolve(enumPath)
+        val custom = Files.readString(source).replace("    companion object", "    fun canSubmit() = this == DRAFT\n\n    companion object")
+        Files.writeString(source, custom)
+        addOptionalField(dir)
+        val update = update(dir)
+        assertEquals(0, update.exit, update.err)
+        assertEquals(custom, Files.readString(source))
+        val locked = KeelLockCodec.read(dir.resolve("keel.lock"))!!.outputs.map { it.path }.toSet()
+        val checkedIn = plan.planItems.filter { it.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
+        assertEquals(checkedIn.map { it.outputPath }.toSet(), locked)
+        assertTrue(locked.none { "/build/" in it || it.startsWith("build/") })
+        assertTrue(locked.any { it.endsWith("/OrderFactory.kt") })
+        assertTrue(locked.any { it.endsWith("/Order.kt") })
+        assertTrue(enumPath in locked)
+        Files.walk(dir.resolve("domain")).use { files ->
+            assertEquals(listOf(source), files.filter { it.fileName.toString() == "OrderStatus.kt" }.toList())
+        }
+        val result = KotlinCompilation().apply {
+            sources = listOf(
+                SourceFile.kotlin("OrderStatus.kt", custom),
+                SourceFile.kotlin("Probe.kt", """
+                    import com.example.regen.domain.shared.enums.OrderStatus
+                    fun verify() {
+                        val converter = OrderStatus.Converter()
+                        check(OrderStatus.DRAFT.canSubmit())
+                        check(!OrderStatus.SUBMITTED.canSubmit())
+                        listOf(OrderStatus.DRAFT, OrderStatus.SUBMITTED, OrderStatus.CANCELLED)
+                            .forEachIndexed { index, status ->
+                                check(converter.convertToDatabaseColumn(status) == index + 1)
+                                check(converter.convertToEntityAttribute(index + 1) === status)
+                            }
+                    }
+                """.trimIndent()),
+            )
+            inheritClassPath = true
+            jvmTarget = "17"
+        }.compile()
+        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+        result.classLoader.loadClass("ProbeKt").getMethod("verify").invoke(null)
     }
 
     @Test

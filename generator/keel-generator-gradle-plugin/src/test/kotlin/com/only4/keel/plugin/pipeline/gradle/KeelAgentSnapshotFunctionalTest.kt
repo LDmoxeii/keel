@@ -120,6 +120,14 @@ class KeelAgentSnapshotFunctionalTest {
     fun `enum ownership snapshot reports checked in authoring source`() {
         val projectDir = Files.createTempDirectory("agent-functional-enum-ownership")
         FunctionalFixtureSupport.copyFixture(projectDir, "model-sample")
+        Files.writeString(projectDir.resolve("model/query.model.yaml"), """
+            operations:
+              FindOrder:
+                kind: query
+                context: order
+                output:
+                  status: { type: Status, required: true }
+        """.trimIndent())
 
         val result = FunctionalFixtureSupport.runner(projectDir, "keelPlan", "keelAgentSnapshot").build()
 
@@ -135,6 +143,12 @@ class KeelAgentSnapshotFunctionalTest {
             }
         assertEquals("checked_in_source", enumItem.get("outputKind").asText())
         assertEquals("skip", enumItem.get("conflictPolicy").asText())
+        assertEquals("shared", enumItem.get("ownership").asText())
+        fun item(name: String) = ownership.get("items").requireArrayNode()
+            .single { it.get("outputPath").asText().endsWith("/$name.kt") }
+        assertEquals("shared", item("Order").get("ownership").asText())
+        assertEquals("annotated", item("FindOrderQry").get("ownership").asText())
+        assertTrue(!item("OrderId").hasNonNull("ownership"))
         assertEquals("demo-domain/src/main/kotlin", enumItem.get("resolvedOutputRoot").asText())
     }
 

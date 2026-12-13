@@ -7096,9 +7096,9 @@ class PebbleArtifactRendererTest {
         )
         assertBuildingBlockAnnotation(manifestEnum, tag = "enum", name = "OrderStatus", family = "enum")
 
-        val dbDerivedEnum = renderTemplate(
+        val fieldDerivedEnum = renderTemplate(
             templateId = "aggregate/enum.kt.peb",
-            outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/order/enums/Visibility.kt",
+            outputPath = "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/aggregates/order/enums/Visibility.kt",
             context = mapOf(
                 "packageName" to "com.acme.demo.domain.aggregates.order.enums",
                 "typeName" to "Visibility",
@@ -7106,7 +7106,9 @@ class PebbleArtifactRendererTest {
                 "items" to listOf(mapOf("value" to 0, "name" to "HIDDEN", "description" to "Hidden")),
             ),
         )
-        assertFalse(dbDerivedEnum.contains("analysis.metadata"))
+        assertFalse(fieldDerivedEnum.contains("analysis.metadata"))
+        assertTrue(fieldDerivedEnum.contains("HIDDEN(0,"))
+        assertTrue(fieldDerivedEnum.contains("AttributeConverter<Visibility, Int>"))
     }
 
     @Test

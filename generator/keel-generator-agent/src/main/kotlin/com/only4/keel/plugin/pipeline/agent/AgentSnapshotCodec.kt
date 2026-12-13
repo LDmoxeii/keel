@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.agent
 
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.AgentAnalysisSection
 import com.only4.keel.plugin.pipeline.api.AgentCapabilitiesSection
 import com.only4.keel.plugin.pipeline.api.AgentDiagnostic
@@ -193,6 +194,9 @@ class AgentSnapshotCodec(
         items = section.items
             .map { item ->
                 item.copy(
+                    ownership = item.ownership.takeIf {
+                        item.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE
+                    },
                     outputPath = normalizePath(item.outputPath),
                     resolvedOutputRoot = normalizePath(item.resolvedOutputRoot),
                 )
