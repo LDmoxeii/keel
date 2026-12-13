@@ -62,9 +62,29 @@ try {
 '@
     Set-Content -LiteralPath $item -Value ($source -replace '}\s*$', $member)
     Set-Content -LiteralPath $extensions -Value $extension -NoNewline
+    # 对照实体、工厂和手写扩展，验证证据只列出这个聚合真正受管的文件。
+    function Read-ItemEvidence {
+        $evidence = & $cli evidence --project $testRoot --layer l2 --element aggregates.Item --stdout | ConvertFrom-Json
+        $expected = @($item, "$aggregate/factory/CatalogItemFactory.kt")
+        if (Compare-Object $expected $evidence.generatedPaths -CaseSensitive) {
+            throw "Unexpected Item evidence paths: $($evidence.generatedPaths)"
+        }
+        return $evidence
+    }
+    $before = Read-ItemEvidence
     $model = 'model/_shared.model.yaml'
     Set-Content -LiteralPath $model -Value ((Get-Content -Raw $model).Replace('max: 64', 'max: 65'))
+    $pending = Read-ItemEvidence
+    if ($pending.verification -ne 'model-drift' -or $pending.modelDigest -eq $before.modelDigest -or
+        $pending.lockedModelDigest -ne $before.modelDigest -or $pending.generationFingerprint -ne $before.generationFingerprint) {
+        throw 'Expected new model and original locked baseline before update'
+    }
     & $cli update --project $testRoot
+    $updated = Read-ItemEvidence
+    if ($updated.verification -ne 'lock-backed' -or $updated.modelDigest -ne $pending.modelDigest -or
+        $updated.lockedModelDigest -ne $updated.modelDigest -or $updated.generationFingerprint -eq $before.generationFingerprint) {
+        throw 'Expected the updated model and lock to agree'
+    }
     if ((Get-Content -Raw $extensions) -cne $extension) { throw 'Lost project extension' }
     Test-SliceIr 'member'
 

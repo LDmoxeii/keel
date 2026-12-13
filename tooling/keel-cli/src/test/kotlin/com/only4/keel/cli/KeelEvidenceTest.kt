@@ -68,6 +68,22 @@ class KeelEvidenceTest {
     fun l2ReportsOnlyLockedArtifactsOwnedByTheExactModelElement(@TempDir project: Path) {
         CliTestSupport.copyParityFixture(project)
         Files.writeString(
+            project.resolve("model/items.model.yaml"),
+            """
+            aggregates:
+              Item:
+                context: order.submit
+                table: catalog_item
+                fields:
+                  id: { type: uuid }
+              Extra:
+                context: order.submit
+                table: catalog_item_extra
+                fields:
+                  id: { type: uuid }
+            """.trimIndent(),
+        )
+        Files.writeString(
             project.resolve("model/order-submit-extra.model.yaml"),
             """
             operations:
@@ -110,5 +126,10 @@ class KeelEvidenceTest {
         assertEquals(listOf(submitPath), l2("operations.SubmitOrder"))
         assertEquals(listOf(otherPath), l2("operations.SubmitOrderExtra"))
         assertEquals(listOf(paths.single { it.endsWith("/FindOrderQry.kt") }), l2("operations.FindOrder"))
+        val itemPaths = l2("aggregates.Item")
+        assertEquals(
+            listOf("CatalogItem.kt", "CatalogItemFactory.kt"),
+            itemPaths.map { it.substringAfterLast('/') }.sorted(),
+        )
     }
 }

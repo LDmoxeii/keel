@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.generator.aggregate
 
+import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.AggregateIdPolicyKind
 import com.only4.keel.plugin.pipeline.api.AggregateRelationType
@@ -140,6 +141,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                 artifactLayout = artifactLayout,
                 moduleRole = "domain",
                 templateId = "aggregate/entity.kt.peb",
+                origin = ArtifactOrigin.AggregateTable(entity.tableName),
                 packageName = entity.packageName,
                 typeName = entity.name,
                 context = mapOf(
