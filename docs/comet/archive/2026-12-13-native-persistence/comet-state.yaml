@@ -1,0 +1,129 @@
+schema: comet.native.v4
+name: native-persistence
+language: en
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/keel-domain-authoring/native-persistence
+  target_branch: feature/keel-domain-authoring
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A12
+    source: brief.md
+    text: 用公司模板一次补齐项目自有原生映射，业务模型不声明纯技术字段。证明父类属性可持久化、原生版本并发冲突有效、审计由项目负责且无重复赋值。仅显式选择共享表隔离的映射启用
+      Hibernate 租户区分，不额外启动 Keel 租户赋值器。
+    result: passed
+    reason:
+      text: 模型只声明身份和业务属性。公司模板选择审计父类或共享表父类，项目回调负责审计，Hibernate
+        独占版本及租户赋值。并发冲突后保留胜者数据，审计计数为2、版本为1。
+      truncated: false
+  - id: A13
+    source: brief.md
+    text: 在真实 JPA/H2 中用两个租户验证列表、条件、按 ID
+      直接读取及同租户写入，拒绝跨租户读改删、必需租户缺失、租户身份不符及错误会话复用。覆盖访客切换和异常还原；未覆盖的访问路径保留必要的显式限制。
+    result: passed
+    reason:
+      text: 双租户列表、条件、总数、直接查找及同租户写入通过；跨租户读改删、缺失或矛盾身份、伪造租户及错误会话复用均拒绝，访客异常后上下文恢复。改删限定事务内按ID加载，明确排除脱管合并、原生SQL和批量DML。
+      truncated: false
+builder_handoff:
+  candidate_id: da0a8ae49523b822295dd986b983978daa7189c8
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a26f1c-409e-7020-8073-df6b453b297c
+  iteration: 1
+  summary:
+    text: 仅新增 generator/examples/native-persistence
+      下业务模型、公司模板片段、Company.kt、NativeTest.kt 和 check.ps1。项目自行持有原生映射、审计和会话边界，未修改
+      Keel 核心或官网。写入限定为当前事务按 ID 加载的实体，不承诺 detached merge、原生 SQL、批量 DML 自动隔离。
+    truncated: false
+  addressed_acceptance_ids:
+    - A12
+    - A13
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-13T19:22:21+08:00
+blockers: []
+verification:
+  candidate_id: da0a8ae49523b822295dd986b983978daa7189c8
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a26f22-0d35-7200-86dc-1f0b3099d9e0
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: 公司模板生成与原生持久化
+        truncated: false
+      result: passed
+      note:
+        text: 复核 pwsh -NoProfile -File generator/examples/native-persistence/check.ps1 的
+          build/native-proof.log，两次构建成功。H2 建表仅 Ticket 含 tenant；父类审计回读、重复
+          flush、过期版本写入拒绝均通过。
+        truncated: false
+      acceptance_ids:
+        - A12
+    - name:
+        text: Hibernate 双租户隔离与事务上下文
+        truncated: false
+      result: passed
+      note:
+        text: 复核 :domain:test --tests '*NativeTest'，3
+          项通过，无失败或跳过。build/native-ea8700f3/domain/build/test-results/test/TEST-example.nativeproof.NativeTest.xml
+          第27–45行确认查询租户谓词及受控改删路径。
+        truncated: false
+      acceptance_ids:
+        - A13
+    - name:
+        text: 候选范围与证据一致性
+        truncated: false
+      result: passed
+      note:
+        text: git diff --check 77fb98c8 HEAD 返回0，git status --short --branch
+          干净。为确认既有证据适用，git diff --no-index --quiet
+          比对样例与实际运行项目的模型、Company.kt、NativeTest.kt，均一致。
+        truncated: false
+      acceptance_ids:
+        - A12
+        - A13
+  summary:
+    text: 独立只读复验 A12、A13 通过。候选仅新增 generator/examples/native-persistence 下
+      Company.kt、NativeTest.kt、catalog.model.yaml、company.peb、check.ps1。已核对正式目标、实现、构建日志和实际
+      SQL，复用有效证据，未修改工作树。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-13T19:22:21+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-13T19:22:21+08:00
