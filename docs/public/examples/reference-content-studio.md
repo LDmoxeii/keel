@@ -29,7 +29,7 @@
 
 参考项目的主要设计输入在 sibling repo 的 `design/` 和 schema 中：
 
-- `design/design.json`：描述 command、query、capability、domain event、integration event、domain service 等 building blocks。
+- 对照 [模型输入](../reference/model-input.md) 阅读业务场景中的操作和事件；不要把参考项目文件布局视为框架契约。
 - `design/value-objects.json`：通过 `types.valueObjectManifests` 管理 `MediaProcessingResultSnapshot`。
 - `design/enums.json`：通过 `types.enumManifests` 管理 `ReleasePolicy` 和 `MediaProcessingResultStatus`。
 - `cap4k-reference-content-studio-start/src/main/resources/db/schema/content-studio-schema.sql`：提供 generator 读取的数据库结构和字段类型标记，例如 `media_processing_task.result_snapshot`。

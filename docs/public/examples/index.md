@@ -10,7 +10,7 @@
 - [Run The Reference Project](run-the-reference-project.md)：README 已验证的启动入口、`.http` 阅读顺序和本地观察路径。
 - [Default Publication Flow](default-publication-flow.md)：从内容草稿到审核、媒体处理回调、最终发布的默认路径。
 - [Value Object And Type Inputs](value-object-and-type-inputs.md)：`MediaProcessingResultSnapshot`、`ReleasePolicy`、`MediaProcessingResultStatus` 与 type input manifests。
-- [Generation And Analysis Evidence](generation-and-analysis-evidence.md)：`design/design.json`、schema、plan、analysis flows、drawing board 和测试证据面。
+- [Generation And Analysis Evidence](generation-and-analysis-evidence.md)：区分模型、生成计划与源码观测。
 
 ## How To Use
 
@@ -18,6 +18,6 @@
 
 读架构页时，先看 [Architecture](../architecture/index.md) 对四层职责的说明，再用本章里的参考项目映射到 `domain`、`application`、`adapter`、`start` 四个模块。这样可以把 Clean Architecture 规则、generated skeleton、handwritten logic 和测试边界放在同一组文件里检查。
 
-真正要理解完整代码时，请进入 sibling repo `cap4k-reference-content-studio`。inspection surfaces 包括 `design/design.json`、`design/value-objects.json`、`design/enums.json`、schema、source、`.http` 文件、smoke tests、contract tests 和 domain tests。
+参考项目中的业务测试和 `.http` 示例用于理解业务场景；当前输入格式以 [模型输入](../reference/model-input.md) 为准。
 
 运行 README 中的 generation / analysis 命令后，还可以在本地 `build/keel/` 下查看 `plan.json` 和 `analysis-plan.json`，并在 `build/keel/views/flows/` 下查看 flow artifacts。

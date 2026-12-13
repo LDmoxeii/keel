@@ -1,8 +1,6 @@
 # Inputs And Sources
 
-generator inputs 是作者已经明确写下的架构和设计事实。它们来自 Gradle extension、DB/schema、`design/design.json`、type manifests 和 source-analysis input，而不是来自一次生成后的猜测。输入越清楚，`keelPlan`、`keelGenerate` 和 analysis evidence 越容易审查。
-
-本页解释输入类别和它们回答的问题。精确的 `keel.yaml` 字段、JSON schema、物理 schema 说明和 manifest 格式请查 [keel.yaml](../reference/keel-yaml.md)、[Design JSON](../reference/design-json.md)、[DB Schema](../reference/db-schema.md)、[Value Object Manifest](../reference/value-object-manifest.md) 和 [Enum Manifest](../reference/enum-manifest.md)。
+源生成读取 [模型切片](../reference/model-input.md)、[keel.yaml](../reference/keel-yaml.md) 及其选择的类型和模板。分析通道读取实际源码；两类输入不能互相替代。
 
 ## 模型中的 add-on 制品
 
@@ -32,45 +30,9 @@ extensions:
 
 Validator 生成注解及嵌套校验器骨架；手写校验逻辑和运行时 JSON Schema 不属于模型输入。
 
-## Gradle Extension
+## 结构与物理映射
 
-public pipeline plugin id 是 `io.github.ldmoxeii.keel.pipeline`。项目通过 Gradle extension 把 module layout、source input、type manifests、templates、generators 和 analysis input 连接起来。
-
-Gradle extension 回答的是：
-
-- base package 是什么。
-- domain、application、adapter、start module 分别在哪里。
-- generator 应读取哪些 schema、design JSON 和 type manifest 文件。
-- source generation 和 analysis generation 各自使用哪些 input dirs。
-- output root 和 task behavior 如何配置。
-
-Gradle extension 不是业务规则位置。它只声明 generator 读什么、写哪里，以及如何把输出接入项目结构。
-
-## DB And Schema
-
-DB/schema 是 persistence surface 输入。它可以表达：
-
-- 哪些 table 对应 Aggregate Root 或 Entity。
-- primary key、foreign key、unique constraint 和 column type。
-- 物理字段如何映射到 model field，以及主键和约束如何约束该映射。
-- model field 的 `type`、`references` 和主键专属的 `allocation`：声明业务类型、引用目标与身份分配。
-
-引用关系和主键分配写在 model field 上；数据库注释只作为描述文本，不是机器输入。普通 `description` 即使含有旧标记样式的文字，也不会改变字段语义。schema 能帮助 generator 生成 aggregate family、repository、factory、Strong ID、mapping 和 persistence adapter 相关结构。它不能替代 Aggregate 行为，也不能把外键关系变成跨聚合直接修改权限。
-
-物理 schema 的列、键、外键和约束边界见 [DB Schema](../reference/db-schema.md)。
-
-## design/design.json
-
-`design/design.json` 是 source generation 的主要 building-block 输入。常用 tag 包括：
-
-- `command`
-- `query`
-- `capability`
-- `domain_event`
-- `integration_event`
-- `domain_service`
-
-这些 tag 说明项目需要哪些 application entry、external capability contract、payload、event、service 或 coordination anchor。它们驱动 skeleton shape，不写业务判断。比如 `command` 可以让 Command surface 稳定存在，但何时调用 Aggregate、如何校验、如何 attach event，仍由手写 logic 决定。
+在模型中声明聚合、受管字段和约束；技术列与公司约定走 [项目原生映射](../reference/db-schema.md)。DDL 是只读视图。操作和入口分别建模，命令处理器的业务判断与事务选择写在代码中。
 
 ## Type Inputs
 
@@ -96,33 +58,8 @@ compiler analysis output root 是 `build/cap4k-code-analysis`。analysis generat
 
 `design-elements.json` 仍是可选 input。Compiler analysis may also emit design and aggregate metadata, but Flow uses only graph relationships. `keelAnalysisPlan` / `keelAnalysisGenerate` use source id `ir-analysis` and route to generator id `flow`.
 
-这条路径用于观察已经存在的代码结构。Flow artifacts 是 observation evidence，不是 Design JSON 输入；analysis path 不生成 ordinary source skeleton，也不是 `keelPlan` / `keelGenerate` 的输入替身。
+这条路径用于观察已经存在的代码结构。Flow artifacts 是 observation evidence，不是 模型输入；analysis path 不生成 ordinary source skeleton，也不是 `keelPlan` / `keelGenerate` 的输入替身。
 
-## Reference Project Examples
+## 核对结果
 
-[Reference Content Studio](../examples/reference-content-studio.md) 提供可对照的输入面：
-
-- `design/design.json`：Command、Query、Capability、Endpoint、payload、event 和 domain service 锚点。
-- `design/value-objects.json`：通过 `types.valueObjectManifests` 管理 `MediaProcessingResultSnapshot`。
-- `design/enums.json`：通过 `types.enumManifests` 管理 `ReleasePolicy` 和 `MediaProcessingResultStatus`。
-- start module schema：表达 aggregate table、type marker、引用和 persistence surface。
-- root Gradle extension：声明 module path、types、sources 和 analysis configuration。
-- 本地 `build/keel/views/flows/`：运行 analysis task 后生成的 Flow JSON、archify candidates、detail 子图和 index。
-
-读 reference project 时，不要把本地 `build/keel/plan.json` 或 `build/keel/analysis-plan.json` 当作 committed source truth。它们是在本地运行相关任务后得到的 generated evidence，用来审查输入和输出是否一致。
-
-## Input Feedback
-
-进入 generation 前，authoritative input validation 来自 source provider parse、canonical assembly、`keelPlan` diagnostics 和 `keelAgentSnapshot`。如果输入有问题，应回到 `diagnostics.json`、`plan.json` 和对应 source contract 修正输入；不要在这些真实 owner 之外复制第二套输入规则。
-
-这些信号说明输入需要回到 authoring loop：
-
-- schema 中的 Aggregate table 和模型边界不一致。
-- `design/design.json` 中的 `command` / `query` 职责混淆。
-- `capability` 或 `integration_event` 没有清晰 published language。
-- `types.valueObjectManifests` 的类型没有值对象语义。
-- `types.enumManifests` 把复杂规则压成枚举值。
-- `analysis.inputDirs` 指向的 IR 输出不完整，缺少 `nodes.json`、`rels.json` 或 `aggregate-elements.json`；没有 Aggregate element 时后者也必须为 `[]`。
-- plan 中的 module placement 不能被 Gradle extension 和 architecture 解释。
-
-输入审查的目标是让 generator 读取正确事实。缺少事实时，先修正模型、schema、design JSON 或 manifests，再进入 plan review。
+先检查 `keelPlan` 的产物和归属，再按 [输出边界](../reference/outputs.md) 更新。核验实际声明使用 [keel verify](../commands/verify.md)，行为用项目测试验证。

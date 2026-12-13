@@ -7,17 +7,17 @@
 | 错误 | 正确合同 |
 | --- | --- |
 | 把 generator 当作 CRUD scaffold。 | Generator 写出明确 architecture 和 design inputs 的结果；business behavior 仍属于 handwritten domain/application code。 |
-| 等 generated files 出现后才写 `design.json`。 | 先写 schema、`design/design.json`、`types.enumManifests`、`types.valueObjectManifests`，再 review `plan.json`。 |
+| 把 SQL 当作生成输入直接修改。 | 修改模型切片，重新导出 DDL 视图，实际数据库迁移独立处理。 |
 | generation 前跳过 `plan.json` review。 | materialization 前检查 `generatorId`、`templateId`、`outputKind`、`resolvedOutputRoot`、`outputPath` 和 `conflictPolicy`。 |
 | 手改 `build/generated/keel/main/kotlin`。 | `GENERATED_SOURCE` 由 build 拥有；改 inputs、templates 或 checked-in skeletons。 |
 | 把 `build/keel/*` 当作 committed source truth。 | `build/keel/agent/`、`plan.json`、`analysis-plan.json` 是 `build/` 下的本地 generated evidence。 |
 
-## Design JSON Boundaries
+## Model Boundaries
 
 | 错误 | 正确合同 |
 | --- | --- |
-| 把 adapter protocol details 放进 `capability` 或 `domain_service` entries。 | `capability` 表达 application-facing external capability；protocol mapping 属于 adapter handler。 |
-| 把 `integration_event` 当作 transport runtime configuration。 | `integration_event` 是 published-language contract 和 skeleton signal；transport details 不属于 domain design input。 |
+| 把协议字段塞入领域规则。 | 外部能力契约表达业务需要，协议转换属于 adapter。 |
+| 把发布事件当作传输配置。 | 用 `events` 声明发布的事实，运行时装配负责传输。 |
 
 ## Command And Query Mistakes
 

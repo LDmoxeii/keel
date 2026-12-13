@@ -10,7 +10,7 @@ verification 是 authoring 螺旋的反馈面。它不只是证明某个命令�
 
 - 业务规则是否在 domain/application 的手写位置，而不是 adapter 或 build-owned generated source。
 - Command、Query、Capability、Subscriber 和 Scheduled Reaction 是否各自承担正确职责。
-- `design/design.json`、schema、`types.enumManifests`、`types.valueObjectManifests` 和 source 是否使用一致命名。
+- `*.model.yaml`、schema、`types.enumManifests`、`types.valueObjectManifests` 和 source 是否使用一致命名。
 - module placement 是否符合 [Architecture](../architecture/index.md)。
 - `build/keel/plan.json` 中的 `outputPath`、`templateId`、`moduleRole` 和 `conflictPolicy` 是否保护生成骨架与手写逻辑。
 
@@ -44,14 +44,14 @@ HTTP examples 是运行路径证据。参考项目的 [Run The Reference Project
 
 generation evidence 说明 generator 如何理解输入和 ownership。参考项目中：
 
-- committed evidence：`design/design.json`、`design/value-objects.json`、`design/enums.json`、schema、source、tests 和 `.http`。
+- committed evidence：模型切片、`keel.yaml`、类型清单、`keel.lock`、入库源码与测试。
 - local generated evidence：运行 generation 入口后出现的 `build/keel/plan.json`。
 
 `build/keel/plan.json` 适合审查 generator output ownership。它可以暴露 module placement、template choice、output kind 和 conflict policy 问题。它不应该被解释为业务规则来源，也不应该替代 source 和 tests。
 
 当 plan evidence 和 source 不一致时，反馈路径通常是：
 
-1. 回到 generator input projection，检查 schema、design JSON、manifest 和 Gradle extension。
+1. 检查模型切片、类型清单、`keel.yaml` 与实际构建依赖。
 2. 回到 technical design，检查 module 和 layer boundary。
 3. 回到 implementation，检查是否和 generated skeleton ownership 对抗。
 

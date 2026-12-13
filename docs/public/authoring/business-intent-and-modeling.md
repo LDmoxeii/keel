@@ -1,6 +1,6 @@
 # Business Intent And Modeling
 
-业务意图和建模是 authoring 螺旋的第一圈。这里先回答“这个 business slice 为什么存在、哪些事实会改变、哪些词必须稳定、哪些边界应该被保护”，再进入 generator inputs。没有这一层，`design/design.json`、schema 或生成骨架只能得到一些名字，不能得到业务判断。
+业务意图和建模是 authoring 螺旋的第一圈。这里先回答“这个 business slice 为什么存在、哪些事实会改变、哪些词必须稳定、哪些边界应该被保护”，再进入 generator inputs。没有这一层，`*.model.yaml`、schema 或生成骨架只能得到一些名字，不能得到业务判断。
 
 [Reference Content Studio](../examples/reference-content-studio.md) 的默认意图很小：内容作者创建草稿，审核通过后触发媒体处理，媒体处理成功 callback 到来后内容发布。这条路径用 Command、Domain Event Subscriber、Integration Event 和 external Capability 表达，不暗示框架内置长流程编排能力。
 

@@ -4,7 +4,7 @@ cap4k 的生成结果应被理解为“稳定骨架 + 手写业务逻辑”的�
 
 public docs 中提到的 skeleton 有两类 ownership。第一类是 checked-in skeletons，它们可以作为仓库里的可见入口长期维护，例如 Command、Query、Capability、Endpoint contract、Subscriber 或 Capability Handler。第二类是 build-owned generated source，它们属于构建期间由 generator 维护的输出，不应被当作手写业务逻辑的主要落点。
 
-当一个用例需要实现 Command Handler、Query Handler、Subscriber reaction 或 Capability Handler 时，应先找到生成骨架给出的稳定位置，再在约定的 handwritten logic location 中补业务代码。Scheduled Reaction / Job 则应落在项目明确选择的 application implementation surface，而不是假定存在 design-json 生成骨架。这样代码审查能快速分辨哪些结构来自 design tags，哪些判断来自团队手写。
+当一个用例需要实现 Command Handler、Query Handler、Subscriber reaction 或 Capability Handler 时，应先找到生成骨架给出的稳定位置，再在约定的 handwritten logic location 中补业务代码。Scheduled Reaction / Job 则应落在项目明确选择的 application implementation surface，而不是假定存在 自动生成的任务骨架。这样代码审查能快速分辨哪些结构来自 模型，哪些判断来自团队手写。
 
 在 cap4k 中，`command`、`query`、`capability`、`endpoint`、`domain_event`、`integration_event`、`domain_service` 等 design tags 可以驱动不同类型的 skeleton。生成部分提供的是 shape；字段语义、行为调用、事件条件、read model 选择和协议转换仍由手写逻辑负责。cap4k 不生成内置持久化编排 skeleton；额外编排 provider 必须作为明确技术设计边界引入。
 

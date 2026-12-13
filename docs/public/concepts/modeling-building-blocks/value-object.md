@@ -10,6 +10,6 @@ Value semantics 与 query projection 是两个问题。JSON-backed Value Object 
 
 参考项目入口是 [reference-content-studio.md](../../examples/reference-content-studio.md)。在 `cap4k-reference-content-studio` 中，`MediaProcessingResultSnapshot` 由 `types.valueObjectManifests` 生成，是一个 JSON-backed 值对象，并通过 `media_processing_task.result_snapshot` 持久化。它是阅读“复合结果快照如何成为一个领域值”的推荐锚点。
 
-设计边界是值语义。Value Object 不应承担跨聚合流程，不应持有 Repository，不应调用外部能力，也不应为了复用而包含无关字段。常见误用包括继续在 command 和 entity 中散落裸字符串标识、把可变生命周期对象误建成 Value Object、把 adapter payload 当作领域值直接复用、或把 generated building-block metadata 误认为 normal `design.json` input tag。
+设计边界是值语义。Value Object 不应承担跨聚合流程，不应持有 Repository，不应调用外部能力，也不应为了复用而包含无关字段。常见误用包括继续在 command 和 entity 中散落裸字符串标识、把可变生命周期对象误建成 Value Object、把 adapter payload 当作领域值直接复用。
 
 判断 Value Object 是否用对时，可以看它是否不可变、是否按值比较、字段是否构成一个业务概念。Strong ID 应消除裸 ID 漂移；Business Enum 应通过 `types.enumManifests` 走相邻类型输入路径；JSON-backed converter 只承担持久化转换，生成代码和手写语义边界保持清晰。

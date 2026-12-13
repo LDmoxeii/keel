@@ -8,7 +8,7 @@
 
 用 [`keel new`](docs/public/commands/new.md) 创建新项目。
 
-Keel 是面向后端业务系统的 DDD 战术框架与生成器协作工具，用 Clean Architecture、明确的生成/手写边界和可审阅证据帮助团队把业务模型落成代码。
+Keel 是面向人机协作的工程开发框架。以 Kotlin/JVM、Spring Web、DDD 与 Clean Architecture 为当前实践，让已有业务工程在多轮模型变更中保留手写逻辑，暴露冲突，并能核验实现。
 
 ## 它解决什么问题
 
@@ -18,6 +18,7 @@ Keel 的生成器不替代业务判断。它把已建模的业务意图、设计
 
 ## 核心亮点
 
+- 持续再生成：修改 [模型切片](docs/public/reference/model-input.md) 后通过 `keel update` 合并受管源码；检查冲突和手写逻辑，解决冲突后再 `keel accept`，用 `keel verify` 独立核验声明。
 - DDD 战术建模：围绕 Aggregate、Entity、Value Object、Command、Query、Capability、Domain Event、Integration Event 等概念组织业务代码。
 - Clean Architecture 分层：把 domain、application、adapter、start 的责任和依赖方向拆清楚。
 - 生成器支撑作者流程：用 `model/` 下的模型切片、`types.valueObjectManifests`、`types.enumManifests` 和 `keel.yaml` 生成可审阅骨架。

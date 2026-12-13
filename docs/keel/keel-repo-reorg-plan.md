@@ -1,6 +1,6 @@
 # Keel 仓库重组方案（方案 A）
 
-> 状态：已选定方案 A。目录重组（第 1、2 步）已落地；配置外置与 CLI（第 4、5 步）已实现（C3）；其余步骤未实施。
+> 历史设计：记录 Cap4k → Keel 时选用方案 A 的背景，不是当前模块清单或待执行计划。模型协作原则以 [产品定位](keel-product-family-positioning.md#4-产品族结构) 为准；物理边界见 [Gradle settings](../../settings.gradle.kts)。
 > 定位见 [keel-product-family-positioning.md](./keel-product-family-positioning.md)，生成器机制见 [keel-regeneration-design.md](./keel-regeneration-design.md)。
 > 本文只回答一个问题：三个仓怎么变成两个仓、模块怎么落位、按什么顺序动。
 

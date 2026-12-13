@@ -6,7 +6,7 @@ Committed inspection surfaces include design inputs, schema, source, tests, and 
 
 ## Design Inputs And Source
 
-`design/design.json` is the main building-block input for Commands, Queries, Capabilities, Endpoints, events, and Domain Services. Value Object and enum manifests are adjacent type inputs. Schema, Kotlin source, tests, and `.http` examples provide implementation and behavior evidence.
+The assembled model defines managed structures. Inspect the plan, generated sources and verification result separately.
 
 ## Generation Plan
 

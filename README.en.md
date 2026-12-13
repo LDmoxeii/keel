@@ -8,7 +8,7 @@
 
 [中文文档](README.md)
 
-Keel is a simplified DDD tactical framework designed for AI-assisted implementation and human review.
+Keel is an engineering framework for people and AI to evolve software together. Its current Kotlin/JVM and Spring Web implementation combines DDD, continuous regeneration and structural verification to keep changes reviewable without overwriting hand-written behavior.
 
 ## Mainline
 

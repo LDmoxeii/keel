@@ -1,6 +1,6 @@
 # Domain Layer
 
-Domain layer 是 cap4k 项目中最靠近业务真相的层。它负责表达业务事实、生命周期、不变量和领域语言；其他层可以调用它，但不能把 adapter protocol、runtime config 或外部 payload 细节带进来。
+Domain layer 是 Keel 项目中最靠近业务真相的层。它负责表达业务事实、生命周期、不变量和领域语言；其他层可以调用它，但不能把 adapter protocol、runtime config 或外部 payload 细节带进来。
 
 ## 负责
 
@@ -22,9 +22,9 @@ cap4k generation 可以在 domain module 中生成稳定骨架，例如 aggregat
 
 ## 手写逻辑
 
-手写逻辑应该落在 Aggregate behavior、Factory、Domain Service 和 domain tests 中。参考项目锚点包括 `ContentBehavior.kt`、`ContentFactory.kt`、`ContentPublicationReadyDomainEvent`、`ContentBehaviorTest.kt` 和 `ContentFactoryTest.kt`。
+业务方法直接写在入库的 `SHARED` 根或子实体内，创建规则由 Factory 表达。新聚合默认不另建行为文件。参见 [源码归属](../reference/outputs.md)。
 
-`ContentBehavior.kt` 应表达内容状态如何改变，`ContentFactory.kt` 应表达创建规则和默认值，domain tests 应直接验证业务语言，而不是通过 HTTP smoke path 间接猜测领域行为。测试名称和断言应该让读者看出业务规则，而不是只看出生成骨架存在。
+领域测试直接验证业务语言和不变量，而不是通过 HTTP smoke path 间接猜测领域行为。参考工程中的 `ContentBehavior.kt` 是该项目的具体组织方式，不是新项目必需的文件。
 
 ## 依赖方向
 

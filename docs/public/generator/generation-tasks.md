@@ -86,7 +86,7 @@ keelAnalysisPlan -> keelAnalysisGenerate
 
 该任务会把 Kotlin root 注册进 Kotlin `main` source set，把 resource root 注册进 `main` resources，并建立 `compileKotlin` / `processResources` 对生成任务的依赖。运行 source generation 时，Keel 会先清理受控 roots，再按当前计划重建；删除输入中的 persistence projection、Endpoint RPC selection 或其他 generated artifact 后，旧 source/resource 会随完整重建消失。这些 roots 由 build 拥有，常见 `conflictPolicy` 是 `OVERWRITE`。作者不应把它们作为长期手写业务逻辑或 metadata 位置，也不应把 generated snapshot 当成设计输入。
 
-如果需要修改业务行为或装配 metadata，应回到 checked-in skeleton 的 handwritten slot、domain/application implementation、schema、design JSON 或 generator configuration，而不是手改 build-owned output。
+如果需要修改业务行为或装配 metadata，应回到 checked-in skeleton 的 handwritten slot、domain/application implementation、模型切片 或 generator configuration，而不是手改 build-owned output。
 
 ## keelUpdate
 

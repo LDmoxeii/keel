@@ -4,7 +4,7 @@ Domain Event 是领域模型在状态变化之后记录的不可变历史事实�
 
 当 Aggregate 完成一次状态转移，并且其他流程需要基于这个事实继续工作时，应附加 Domain Event。cap4k 唯一的运行时作者入口是接收一个具体事件类型的方法级 Spring `@EventListener` Handler；生成代码中名为 `*Subscriber` 的 class 只是放置 reaction methods 的 application-layer 容器，不是另一套分发 API。Handler 在当前 Command 事务和 UoW 中同步、串行、fail-fast 执行，可以发送嵌套 Command、查询 Query 或调用 Capability；处理期间产生的新事件进入下一因果 frontier，不能递归重入当前 frontier。Repository 查询观察的是查询时的当前 UoW 状态，不是事件发生时快照。
 
-在 cap4k 中，Domain Event 位于 domain layer，`design.json` 支持 `domain_event` tag 生成事件骨架。`fields` 是生成 payload 的唯一来源；`aggregates` 只确定事件归属、package 和相关 handler/subscriber 规划，不会隐式添加 Aggregate、Entity、Strong ID 或 snapshot 字段。没有 `fields` 时会生成无 payload 的 marker event。generator 可以表达事件类型、显式字段和目录位置；事件何时产生、字段含义、订阅者如何解释这个事实，都需要手写业务语义来决定。Domain Event 与 Integration Event 的边界在于受众：Domain Event 是领域内部事实，Integration Event 是跨边界 published language。
+在 Keel 中，领域事件通过模型的 `events`（`kind: domain`）声明，发布意图和发生条件由领域行为及测试表达。
 
 参考项目入口是 [reference-content-studio.md](../../examples/reference-content-studio.md)。在 `cap4k-reference-content-studio` 中，`ContentPublicationReadyDomainEvent` 和 `ContentBehavior.kt` 展示事件在 Aggregate 状态变化之后产生；`ContentPublicationReadyDomainEventSubscriber` class 中的方法级 Handler 展示 downstream reaction 如何通过明确 Command 继续应用反应。
 

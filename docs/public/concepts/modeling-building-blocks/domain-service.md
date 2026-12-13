@@ -6,7 +6,7 @@ Domain Service 表达不自然归属于单个 Aggregate、Entity 或 Value Objec
 
 分类树排序是一个容易混淆的例子。如果同一父节点下的 sibling order 必须在一次事务里保持一致，优先考虑让 `CategoryTree`、`CategoryParent` 或类似 Root 拥有这组子节点顺序；插入节点并调整相邻兄弟位置就是这个聚合的行为。如果每个分类节点都是独立 Aggregate，Domain Service 可以计算移动方案或资格判断，但不应该伪装成单个节点聚合内部行为，也不应该自己承担持久化提交。
 
-Domain Service 与 Aggregate、Value Object、Business Enum、Domain Event 协作。它可以返回 decision object 或领域结果，由 Command 决定后续事务组织。cap4k 的 `design.json` 支持 `domain_service` tag 来表达生成骨架；generator 生成的是位置和结构，具体决策规则、返回语义和错误边界需要手写。
+Domain Service 可以返回领域判断结果，由应用层负责协调。直接用 Kotlin 表达规则和错误边界，不用建模语言重复实现。
 
 cap4k 不再提供专用 Aggregate Specification carrier，也不会在 Unit of Work 稳定化阶段自动调用 Specification。需要显式业务判断时，先确认它应该是 Aggregate / Value Object 不变量还是 Domain Service decision；物理唯一性、非空和引用完整性等持久化约束继续由数据库 schema 保底。
 

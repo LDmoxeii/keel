@@ -11,7 +11,7 @@ cap4k authoring 是一个螺旋式循环：
 1. 先说清业务意图、用语和边界。
 2. 再把边界放进 Aggregate、Value Object、Event、external capability 和 policy。
 3. 再设计 Clean Architecture 中的 module、Command、Query、Capability、Subscriber、Scheduled Reaction、adapter、persistence 和可选编排 provider 责任。
-4. 再把这些设计投影到 schema、`design/design.json`、`design/value-objects.json`、`design/enums.json`、type manifests 和 Gradle extension configuration。
+4. 将受管结构写入 `*.model.yaml`，按需配置类型清单和项目模板。
 5. 再读 generation plan，确认 ownership、module placement、`templateId` 和 `conflictPolicy`。
 6. 再生成骨架，并在预期的 handwritten surface 中实现业务逻辑。
 7. 再用静态审查、focused tests、HTTP examples、generation evidence 和 analysis evidence 复核。
@@ -24,7 +24,7 @@ cap4k authoring 是一个螺旋式循环：
 - [Spiral Authoring Loop](spiral-authoring-loop.md)：核心页面，说明意图、模型、技术设计、生成输入、计划审查、生成、手写实现、验证和反馈如何循环。
 - [Business Intent And Modeling](business-intent-and-modeling.md)：先写业务意图、通用语言、边界、Aggregate、Value Object、Event、external capabilities 和 policies。
 - [Technical Design](technical-design.md)：把模型放进 Clean Architecture、module、Command/Query/Capability、events、Subscriber、Scheduled Reaction、adapter、persistence 和 testing 责任。
-- [Generator Input Projection](generator-input-projection.md)：把设计投影到 schema、`design/design.json`、`types.enumManifests`、`types.valueObjectManifests`、module layout 和 Gradle extension configuration。
+- [Generator Input Projection](generator-input-projection.md)：将受管结构投影到模型切片，在 `keel.yaml` 选择项目配置。
 - [Plan Review And Generation](plan-review-and-generation.md)：阅读 `keelAgentSnapshot`、`keelPlan`、`keelGenerate`、`keelGenerateSources` 相关证据，判断何时暂停生成。
 - [Implementation Inside Generated Skeletons](implementation-inside-generated-skeletons.md)：在生成骨架提供的合同内写复杂业务逻辑，不和 ownership 对抗。
 - [Verification And Feedback](verification-and-feedback.md)：把静态审查、focused tests、HTTP examples、generation evidence 和 analysis evidence 变成下一轮 authoring 的反馈。

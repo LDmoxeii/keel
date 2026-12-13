@@ -6,7 +6,7 @@ source generation plan 的本地产物是 `build/keel/plan.json`。analysis plan
 
 ## keelPlan
 
-`keelPlan` 使用 source generation config。它根据 schema、`design/design.json`、`types.valueObjectManifests`、`types.enumManifests`、module layout 和 generator configuration 生成 `build/keel/plan.json`。
+`keelPlan` 使用 source generation config。它根据 装配后的模型、`types.valueObjectManifests`、`types.enumManifests`、module layout 和 generator configuration 生成 `build/keel/plan.json`。
 
 阅读 `plan.json` 时，重点看每个 item 的：
 
@@ -22,7 +22,7 @@ source generation plan 的本地产物是 `build/keel/plan.json`。analysis plan
 
 ## Ownership Fields
 
-`generatorId` 表示哪个 generator 计划产出这个 item。它帮助作者区分 aggregate family、design JSON building block、type manifest 和 flow analysis 等来源。
+`generatorId` 表示哪个 generator 计划产出这个 item。它帮助作者区分 aggregate family、模型声明、type manifest 和 flow analysis 等来源。
 
 `templateId` 表示首次 materialization 使用哪个模板。模板会影响输出 family 和初始 slot shape；checked-in file 生成后不再由模板同步维护。
 
@@ -63,7 +63,7 @@ plan review 要把输出分成四种不同责任：
 
 进入 `keelGenerate` 或 `keelGenerateSources` 前，至少确认：
 
-- `generatorId` 和输入来源能被 schema、design JSON 或 manifest 解释。
+- `generatorId` 和输入来源能被 模型声明 或 manifest 解释。
 - `templateId` 与预期 output family 一致。
 - `outputKind` 与预期 ownership 一致。
 - `resolvedOutputRoot` 指向正确 module 和 source root。

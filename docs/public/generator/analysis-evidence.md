@@ -69,7 +69,7 @@ Analysis evidence describes observed code relationships; it is not source truth.
 - `keelAnalysisPlan` and `keelAnalysisGenerate` do not participate in ordinary `keelPlan` and `keelGenerate` source generation.
 - `flow` is an observation output, not a business source skeleton.
 - `build/keel/views/flows/` is a local generated directory and is not committed source.
-- Analysis outputs are not Design JSON inputs and cannot be registered as `sources.design-json.options.files`.
+- Analysis outputs are evidence, not generator inputs.
 - `build/keel/analysis-plan.json` appears only after running the analysis-plan task.
 - Business correctness still requires source review, tests, HTTP examples, generation plans, and human review.
 

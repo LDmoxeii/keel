@@ -10,7 +10,7 @@ generator 不是独立于 authoring 的学习入口。第一次学习 Keel 时�
 
 - [Generator Backed Authoring](generator-backed-authoring.md)：解释 generator 是 architecture control，不是业务判断替代品；它把已明确的设计输入转成稳定 code slots 和 evidence。
 - 用 [`keel new`](../commands/new.md) 创建新项目，或按四层架构手工创建；项目初始化不属于 pipeline Gradle 任务。
-- [Inputs And Sources](inputs-and-sources.md)：说明 Gradle extension、DB/schema、`design/design.json`、`types.valueObjectManifests`、`types.enumManifests`、source-analysis input 和 reference project examples。
+- [Inputs And Sources](inputs-and-sources.md)：模型切片、类型清单、模板与源码观测。
 - [Planning And Ownership Review](planning-and-ownership-review.md)：说明 `keelAgentSnapshot`、`keelPlan`、`plan.json`、`conflictPolicy`、generated-vs-handwritten ownership 和 checked-in first-materialization boundary。
 - [Generation Tasks](generation-tasks.md)：说明 `keelGenerate`、`keelGenerateSources`、checked-in source、generated source/resource、analysis task boundary 和公开 Gradle task sequence。
 - [Analysis Evidence](analysis-evidence.md)：说明 `keelAnalysisPlan`、`keelAnalysisGenerate`、Flow JSON、archify candidates 和 verification 中如何使用 analysis evidence。
@@ -22,7 +22,7 @@ generator 不是独立于 authoring 的学习入口。第一次学习 Keel 时�
 
 - [Gradle Plugin](../reference/gradle-plugin.md)：plugin id、public Gradle tasks 和任务职责。
 - [keel.yaml](../reference/keel-yaml.md)：项目配置段、字段与最小示例。
-- [Design JSON](../reference/design-json.md)：`command`、`query`、`capability`、`endpoint`、`domain_event`、`integration_event`、`domain_service` 等 tag。
+- [模型输入](../reference/model-input.md)：聚合、操作、入口与事件的声明边界。
 - [Value Object Manifest](../reference/value-object-manifest.md) 与 [Enum Manifest](../reference/enum-manifest.md)：类型输入格式。
 - [Plan JSON](../reference/plan-json.md)：`plan.json` item、ownership 字段和 conflict behavior。
 - [Outputs](../reference/outputs.md)：`CHECKED_IN_SOURCE`、`GENERATED_SOURCE`、`GENERATED_RESOURCE`、`OUTPUT_ARTIFACT` 和输出根。
@@ -34,7 +34,7 @@ generator 不是独立于 authoring 的学习入口。第一次学习 Keel 时�
 创建或改造项目时，可以按这个顺序阅读：
 
 1. 从 [authoring](../authoring/index.md) 明确业务意图、模型和技术设计。
-2. 用 [Generator Input Projection](../authoring/generator-input-projection.md) 把设计投影到 schema、`design/design.json`、type manifests 和 Gradle extension。
+2. 用 [Generator Input Projection](../authoring/generator-input-projection.md) 将受管结构投影到模型和配置。
 3. 回到本章的 [Inputs And Sources](inputs-and-sources.md) 确认 generator 会读取哪些事实。
 4. 用 [Planning And Ownership Review](planning-and-ownership-review.md) 阅读 plan evidence，先审查 ownership，再生成。
 5. 用 [Generation Tasks](generation-tasks.md) 区分 checked-in source generation 和 build-owned generated source/resource。

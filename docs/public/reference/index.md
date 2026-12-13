@@ -9,7 +9,7 @@
 | Gradle plugin id、公开 task 名称、task output | [Gradle Plugin](gradle-plugin.md) |
 | `keelAgentSnapshot`、manifest-first 分区、状态与失败语义 | [Agent API](agent-api.md) |
 | `keel.yaml` 段、字段、最小配置片段 | [keel.yaml](keel-yaml.md) |
-| `design/design.json` normal tags、common keys、Endpoint `operationName`、`resultFields`、`eventName`、artifact metadata | [Design JSON](design-json.md) |
+| 模型切片、操作与入口 | [模型输入](model-input.md) |
 | Physical DB schema 与 structured model-field mapping | [DB Schema](db-schema.md) |
 | `types.valueObjectManifests`、shared 与 aggregate-owned Value Object、JSON-backed value | [Value Object Manifest](value-object-manifest.md) |
 | `types.enumManifests`、enum `items` shape、enum generation notes | [Enum Manifest](enum-manifest.md) |
@@ -25,7 +25,7 @@
 | --- | --- |
 | 接入 pipeline plugin | [Gradle Plugin](gradle-plugin.md), [keel.yaml](keel-yaml.md) |
 | 让 agent 检查项目与 framework capability | [Agent API](agent-api.md), [Gradle Plugin](gradle-plugin.md) |
-| 写 source generation 输入 | [keel.yaml](keel-yaml.md), [Design JSON](design-json.md), [DB Schema](db-schema.md), [Value Object Manifest](value-object-manifest.md), [Enum Manifest](enum-manifest.md), [Agent API](agent-api.md), [Plan JSON](plan-json.md) |
+| 写 source generation 输入 | [keel.yaml](keel-yaml.md), [模型输入](model-input.md), [DB Schema](db-schema.md), [Value Object Manifest](value-object-manifest.md), [Enum Manifest](enum-manifest.md), [Agent API](agent-api.md), [Plan JSON](plan-json.md) |
 | 审查 generation plan | [Plan JSON](plan-json.md), [Outputs](outputs.md), [Common Mistakes](common-mistakes.md) |
 | 区分 checked-in skeleton 与 build-owned source/resource | [Outputs](outputs.md), [Plan JSON](plan-json.md) |
 | 生成或提交 analysis evidence | [Analysis Outputs](analysis-outputs.md), [keel.yaml](keel-yaml.md) |

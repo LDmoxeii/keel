@@ -1,6 +1,6 @@
 # Endpoint
 
-Endpoint 是一个 transport-neutral published operation：边界双方共享稳定的 operation identity 与 Request/Response shape，HTTP、RPC、CLI 或其他 binding 不属于该契约本身。Design JSON 使用 `endpoint` tag；`Actor` 只保留为 Analyzer/Flow 对真实外部触发来源的分类，不是产品类型名。
+Endpoint 是一个 transport-neutral published operation：边界双方共享稳定的 operation identity 与 Request/Response shape，HTTP、RPC、CLI 或其他 binding 不属于该契约本身。模型中由 `endpoints` 声明；`Actor` 只保留为 Analyzer/Flow 对真实外部触发来源的分类，不是产品类型名。
 
 ## 三个独立角色
 

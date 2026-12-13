@@ -11,7 +11,7 @@ cap4k authoring 的核心不是“先建模、再生成、最后测试”的单�
 1. `intent`：说明业务要解决什么问题，哪些词必须被统一，哪些行为会改变事实。
 2. `model`：决定 Aggregate、Entity、Value Object、Domain Event、Integration Event、Domain Service、external capability 和持久化编排的边界。
 3. `technical design`：决定 module、Command、Query、Subscriber、Scheduled Reaction、adapter、persistence 和 testing responsibility。
-4. `generator inputs`：把设计投影到 schema、`design/design.json`、`design/value-objects.json`、`design/enums.json`、`types.enumManifests`、`types.valueObjectManifests` 和 Gradle extension configuration。
+4. `generator inputs`：装配模型切片并配置类型清单、模板与模块路径。
 5. `plan review`：阅读本地 `build/keel/plan.json`，确认 output path、`moduleRole`、`templateId`、`generatorId`、`outputKind` 和 `conflictPolicy`；需要项目现状时先读取 `build/keel/agent/manifest.json` 并按需加载分区。
 6. `generation`：让 generator 写出或更新稳定骨架，保持命名、目录、接口和 wiring 一致。
 7. `handwritten implementation`：在生成骨架暴露的 intended surface 中写业务判断、状态推进、幂等、补偿、协议转换和错误处理。
@@ -24,7 +24,7 @@ cap4k authoring 的核心不是“先建模、再生成、最后测试”的单�
 
 authoring 里的“往回走”不是返工失败，而是证据起作用。cap4k 的结构优势在于每个证据面都能指向一个较明确的修正位置。
 
-- 业务词不稳定：回到业务意图和 ubiquitous terms，不要急着改 `design/design.json`。
+- 业务词不稳定：回到业务意图和 ubiquitous terms，不要急着改 `*.model.yaml`。
 - 一个命令同时做审核、媒体处理和发布：回到 Command/Query boundary 与 application orchestration。
 - 一个 Value Object 只是 DTO 换名：回到值语义，确认它是否不可变、按值相等、被 Aggregate 持有。
 - 跨步骤流程只是在同一事务中顺手调用下一步：回到技术设计，判断它是否真的需要 persisted coordination、retry、recovery 或 compensation，若需要则明确选择 provider。
@@ -38,7 +38,7 @@ authoring 里的“往回走”不是返工失败，而是证据起作用。cap4
 
 generator 只消费已经表达出来的事实，并输出结构、命名、入口和 ownership 证据。它不会自动判断业务边界，不会替团队决定 `Content` 何时可发布，也不会自动推导 paid publication 的补偿语义。AI 也不能替代这类判断。authoring 的公开流程应该让人类业务判断更可审计，而不是把它藏进生成或自动化叙述里。
 
-在 [Reference Content Studio](../examples/reference-content-studio.md) 中，`design/design.json` 描述 `command`、`query`、`domain_event`、`integration_event`、`capability` 等输入；schema 描述聚合表、字段类型和引用；type manifests 描述 `ReleasePolicy`、`MediaProcessingResultStatus` 和 `MediaProcessingResultSnapshot`。这些输入共同服务于骨架生成，但发布规则、media-ready 判断、跨事务恢复与补偿、no-op 和幂等仍然在手写逻辑与测试证据中被表达。
+例如内容发布：在模型中声明发布操作、事件与字段引用；用例何时允许发布、如何恢复和补偿，留给代码及测试。
 
 ## Reading The Loop With Evidence
 

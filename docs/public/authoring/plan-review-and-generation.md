@@ -64,7 +64,7 @@ plan review 要把 output 分成几类：
 - `outputPath` 落在错误 module 或错误 layer。
 - `templateId` 和作者预期的 family 不一致。
 - checked-in item 没有呈现固定 `SKIP`，或 build-owned item 的 policy 与 root ownership 不一致。
-- plan item 对应的业务概念在 `design/design.json` 或 schema 中无法解释。
+- plan item 对应的业务概念在 `*.model.yaml` 或 schema 中无法解释。
 - Command/Query/Capability 或 Event 命名暴露出模型混乱。
 - Value Object、enum 或 DB marker 和业务语义不一致。
 - plan 中出现大量作者无法解释的输出。

@@ -1,50 +1,6 @@
 # Generator Input Projection
 
-generator input projection 是把已经形成的业务意图、模型和技术设计投影成 cap4k generator 能消费的事实。它不是让 generator 替作者做业务判断，而是让作者把已决定的边界、类型、入口、模块和 persistence surface 写成可审查输入。
-
-在 [Reference Content Studio](../examples/reference-content-studio.md) 中，主要输入是 schema、`design/design.json`、`design/value-objects.json`、`design/enums.json` 和 root `build.gradle.kts` 中的 cap4k extension configuration。它们共同决定生成骨架的 shape；真正的状态推进、补偿语义、幂等和异常处理仍在 handwritten logic 中表达。
-
-## Projection Surfaces
-
-输入投影要覆盖这些 surface：
-
-- DB schema：Aggregate table、ID、引用、enum type marker、Value Object type marker、unique constraint 和外键。
-- `design/design.json`：Command、Query、Capability、Endpoint、Domain Event、Integration Event、Domain Service 等 building blocks。
-- `design/value-objects.json`：通过 `types.valueObjectManifests` 管理 Value Object。
-- `design/enums.json`：通过 `types.enumManifests` 管理 Business Enum。
-- module layout：可选的 dependency-leaf contract，以及 domain、application、adapter、start 的物理模块位置。
-- Gradle extension configuration：声明 project、templates、types、sources、generators 和 analysis output layout。
-
-这些输入应该来自前面几轮 authoring 的设计结论。不要通过“先生成看看”来绕过业务意图，也不要把 plan output 反向当成业务模型来源。
-
-## Schema Projection
-
-schema 表达 persistence surface，不是业务模型的全部。参考项目中：
-
-- model 中的 `Content`、`MediaProcessingTask` 和 `PaidPublicationTask` aggregate 分别映射到 `content`、`media_processing_task` 和 `paid_publication_task` 表。
-- model field `content.releasePolicy` 声明 `type: "ReleasePolicy"`，连接 enum manifest。
-- model field `mediaProcessingTask.resultSnapshot` 声明 `type: "MediaProcessingResultSnapshot"`，连接 JSON-backed Value Object。
-- model field `mediaProcessingTask.contentId` 和 `paidPublicationTask.contentId` 声明 `references: "Content"`，表达跨聚合引用事实。
-- 只有主键声明 `allocation`；`id: { type: uuid }` 默认使用 UUID7。审计、版本和租户隔离由[项目模板与原生映射](../reference/db-schema.md)提供。
-
-物理 schema 声明列、主键、外键和约束；model field 声明逻辑类型、引用和主键分配。schema 可以帮助 generator 理解字段和 persistence mapping，但不能替代 Aggregate 行为。表之间存在外键，也不表示一个 Aggregate 可以直接修改另一个 Aggregate。
-
-## design/design.json
-
-`design/design.json` 是主要 building-block 输入。它把 technical design 中的 application entry、event、payload 和 Capability 锚点写成结构化事实。
-
-参考项目里可以看到这些类别：
-
-- `command`：例如 `CreateContentDraft`、`ApproveContentReview`、`StartMediaProcessing`、`MarkMediaProcessingSucceeded`、`RecordContentMediaReady`、`PublishContent`、paid publication commands。
-- `query`：例如 `GetContentDetail`、`GetMediaProcessingStatus`、`GetPaidPublicationStatus`、`ListSubmittedMediaProcessingTasksForPolling`。
-- `endpoint`：一个 transport-neutral published operation，使用显式 `operationName` 与 Request/Response shape。
-- `capability`：例如 `TriggerMediaProcessing`、`GetMediaProcessingStatus`、paid publication external capabilities。
-- `domain_event`：例如 `ContentPublicationReady`、`MediaProcessingSucceeded`。
-- `integration_event`：例如 inbound `MediaProcessingCallback` 和 outbound `ContentPublished`。
-
-对 `domain_event`，`aggregates` 只记录事件归属，`fields` 才是生成 payload 的完整来源。每个历史事实都应显式投影为标量、Strong ID、Value Object、enum 或不可变 snapshot；不得把 Aggregate/Entity 的 resolved type graph 当成事件数据。`persist` 是否启用不会改变这条边界。
-
-这些 entries 说明“有哪些结构锚点应该存在”。它们不说明 `Content` 何时可以发布，也不为跨时间编排定义恢复或补偿；这些属于 handwritten logic、额外 provider 和 focused evidence。
+按 [模型输入](../reference/model-input.md) 把结构写进切片。聚合字段、引用和约束由模型表达，项目技术列由模板补充。模型上的操作、入口与事件不代替代码里的业务判断。用 [配置说明](../reference/keel-yaml.md) 确认切片目录和输出路径。
 
 ## Type Manifests
 
@@ -104,7 +60,7 @@ templates:
 这些信号说明输入投影需要回到前面的 authoring 圈：
 
 - schema 中的 Aggregate table 和模型边界不一致。
-- `design/design.json` 中的 `command` 实际只是读取，或 `query` 实际会写入。
+- 检查 `operations` 中命令和查询的实际写入语义是否与设计一致。
 - `types.valueObjectManifests` 中的类型没有值语义。
 - `types.enumManifests` 中的 enum 被用来隐藏复杂 policy。
 - module path 导致 generated output 落到错误层。

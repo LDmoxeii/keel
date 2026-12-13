@@ -28,7 +28,7 @@ cap4k 的生成骨架是作者实现业务逻辑的合同。它给出稳定命�
 - Command handler：加载 Aggregate、zero-trust validation、调用行为并处理 no-op；外层 Command 自动稳定化与完成 Unit of Work。
 - Query handler：读取和投影，不改变业务事实。
 - Subscriber：响应 Domain Event 或 Integration Event，路由后续 Command。
-- Scheduled Reaction / Job：定时或 polling fallback 的手写 application implementation surface；当前 cap4k 不为它生成 Design JSON skeleton。
+- Scheduled Reaction / Job：定时或 polling fallback 的手写 application implementation surface；Keel 不提供自动生成的任务骨架。
 - Capability Handler：外部能力协议转换和错误转换。
 - Provider-owned orchestration：项目显式选择的持久化跨步骤协调、retry、recovery 和 compensation 边界，不属于 cap4k 内置 generator。
 - Controller / Payload：HTTP request 和 response shape 的转换。

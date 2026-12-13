@@ -4,9 +4,9 @@ Integration Event 是跨系统或跨 bounded context 传播的外部事实。它
 
 当事实需要跨服务、跨团队或跨上下文传播，并且接收方不应依赖本系统的内部 Domain Event 时，应建模 Integration Event。Domain Event 可以触发 outbound Integration Event 的发布，但二者不是同一个契约。Inbound Integration Event 进入系统后，要区分两段责任：cap4k integration-event transport adapter/runtime 消费 HTTP/message 等外部协议，解析、注册并分发 typed integration event；application layer 再通过接收一个具体事件类型的方法级 Spring `@EventListener` Handler 解释这个外部事实，做幂等和语义转换，并在需要改变状态时委托 Command 或 application behavior。生成代码中名为 `*Subscriber` 的 class 只是这些 Handler methods 的容器。
 
-在 cap4k 中，`design.json` 支持 `integration_event` tag 表达 Integration Event 与 Handler 容器骨架。事件 payload 生成到 `project.contractModulePath` 指向的 dependency-leaf contract module，并使用轻量 `cap4k-contract-api` 中的共享 annotation；inbound `*Subscriber` 容器继续生成到 application module。generator 可以提供事件类型、字段结构和目录位置；published language 的语义、版本兼容、外部字段命名、幂等和失败处理策略需要手写设计。Integration Event 与 External Capability Anti-Corruption Layer 协作，避免外部协议直接污染 domain layer。
+在 Keel 中，用 `events` 的 `kind: integration` 声明发布的事件；入站事件使用 `endpoints` 的 `transport: event`。外部命名、幂等和失败处理仍需单独设计。
 
-参考项目入口是 [reference-content-studio.md](../../examples/reference-content-studio.md)。在 `cap4k-reference-content-studio` 中，`design/design.json` 包含 `integration_event` 条目，可作为事件契约的输入锚点，并可继续查看完整设计文件和相关流程。
+对照 [模型输入](../../reference/model-input.md) 区分出站事实与入站入口。
 
 设计边界是跨边界事实。不要把内部 Entity 字段全量发布出去，不要用 Integration Event 表达内部方法调用，也不要把 inbound payload 直接塞进 Aggregate。outbox 记录必须与本地 Command 事务一起提交，外部 transport 只能在提交成功后发布；事务回滚时 outbox 一起回滚。after-commit 唤醒只是优化，唤醒失败不能丢失已提交记录；失败交给 transport/provider polling、retry 与恢复。
 
