@@ -7,13 +7,12 @@ plugins {
 
 dependencies {
     api(project(":generator:keel-generator-api"))
-    implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.20")
-    implementation(project(":generator:keel-generator-json"))
+    testImplementation(project(":generator:keel-generator-json"))
     implementation(project(":generator:keel-generator-agent"))
     implementation(project(":generator:keel-generator-config"))
     implementation(project(":generator:keel-generator-renderer-api"))
     implementation(project(":generator:keel-generator-renderer-pebble"))
-    implementation(project(":generator:plan:keel-generator-plan-common"))
+    testImplementation(project(":generator:plan:keel-generator-plan-common"))
     implementation(project(":generator:plan:keel-generator-plan-design"))
     implementation(project(":generator:plan:keel-generator-plan-types"))
     implementation(project(":generator:plan:keel-generator-plan-aggregate"))
@@ -21,7 +20,7 @@ dependencies {
     implementation(project(":generator:source:keel-generator-source-model"))
     implementation(project(":generator:source:keel-generator-source-ir-analysis"))
     implementation(project(":model:keel-model-loader"))
-    implementation(libs.jackson.dataformat.yaml)
+    testImplementation(libs.jackson.dataformat.yaml)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation("org.junit.jupiter:junit-jupiter-api")

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Cap4k MUST support Spring MVC servlet applications as the first production Provider binding over an existing transport-neutral Endpoint operation. The binding MUST expose a real HTTP route while preserving the accepted Request + Handler + Response model and MUST NOT redefine the published operation contract.
+Keel MUST support Spring MVC servlet applications as the first production Provider binding over an existing transport-neutral Endpoint operation. The binding MUST expose a real HTTP route while preserving the accepted Request + Handler + Response model and MUST NOT redefine the published operation contract.
 
 ## Independent operation, implementation and binding
 
@@ -32,10 +32,10 @@ The Handler MAY exist before any Provider transport binding is selected. It MAY 
 
 The capability MUST introduce two focused modules:
 
-- `ddd-endpoint-http`: the typed Spring MVC binding descriptor, request-reader and response-policy contracts plus protocol-specific runtime implementation;
-- `cap4k-ddd-endpoint-http-starter`: Spring Boot auto-configuration that collects registrations, validates the effective set and materializes WebMvc.fn routes.
+- `keel-runtime-endpoint-http`: the typed Spring MVC binding descriptor, request-reader and response-policy contracts plus protocol-specific runtime implementation;
+- `keel-runtime-endpoint-http-starter`: Spring Boot auto-configuration that collects registrations, validates the effective set and materializes WebMvc.fn routes.
 
-The modules MAY depend on `ddd-core`, `cap4k-contract-api` and Spring MVC as required by their responsibility. The dependency-leaf contract module MUST NOT depend on either module. This capability MUST NOT be added to `ddd-core` as remote lookup, discovery or HTTP fallback behavior.
+The modules MAY depend on `keel-runtime-core`, `keel-contract-api` and Spring MVC as required by their responsibility. The dependency-leaf contract module MUST NOT depend on either module. This capability MUST NOT be added to `keel-runtime-core` as remote lookup, discovery or HTTP fallback behavior.
 
 ## Typed Spring MVC binding
 
@@ -159,7 +159,7 @@ Consumer application code MUST NOT be required to author, inject or directly cal
 
 If Feign is selected as a future backend, any annotated client interface MUST remain an internal implementation detail rather than a published contract or Consumer application API. A future client artifact MAY instead implement the remote Handler over a generic `EndpointTransportInvoker` without generating a Feign interface.
 
-`Mediator.endpoints` MUST continue to resolve the unique applicable Handler in the current process. The remote Handler, not `ddd-core`, owns service discovery, route resolution and network invocation. Consumer assembly remains responsible for topology, authentication, timeout and retry configuration.
+`Mediator.endpoints` MUST continue to resolve the unique applicable Handler in the current process. The remote Handler, not `keel-runtime-core`, owns service discovery, route resolution and network invocation. Consumer assembly remains responsible for topology, authentication, timeout and retry configuration.
 
 When a Consumer requires a local anti-corruption language, a local Capability and adapter-owned CapabilityHandler MAY map the local Capability Request/Response to the published Endpoint Request/Response and invoke `Mediator.endpoints`. The CapabilityHandler does not replace the transport proxy's EndpointHandler role.
 

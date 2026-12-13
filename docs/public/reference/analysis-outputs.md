@@ -82,7 +82,7 @@ Integration Event direction comes only from explicit design metadata. The runtim
 
 `keelAnalysisGenerate` is not source generation. Flow output is observation evidence for existing code structure, not an input to `keelPlan` or `keelGenerate`.
 
-Analysis outputs are not Design JSON inputs and must not be registered through `sources.design-json.options.files`. Flow edges come from the analyzer graph; arbitrary analysis JSON does not become a supported input contract.
+Analysis outputs are observations, not generator inputs. Flow edges come from the analyzer graph; arbitrary analysis JSON does not become a supported input contract.
 
 ## Boundary Checks
 

@@ -1,7 +1,7 @@
 # Generator Contract Surface
 
 ## Purpose
-Keep the live cap4k generator descriptor, canonical model, planner registry, renderer/Agent fixtures, plan evidence, and public authoring contract aligned.
+Keep the live Keel generator descriptor, canonical model, planner registry, renderer/Agent fixtures, plan evidence, and public authoring contract aligned.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ Keep the live cap4k generator descriptor, canonical model, planner registry, ren
 ### Standalone validator retirement
 - The Python validator script and public reference page MUST be deleted.
 - Live README, public docs, skills, fixtures, CI, scripts, tests, and navigation MUST expose no validator command, wrapper, alias, no-op entry, or second offline rule set.
-- Source-provider parsing, canonical assembly, `cap4kPlan` diagnostics, and `cap4kAgentSnapshot` remain authoritative.
+- Source-provider parsing, canonical assembly, `keelPlan` diagnostics, and `keelAgentSnapshot` remain authoritative.
 - Historical specs/plans and archived Comet evidence are provenance, not live entry points, and are excluded from zero-reference scans.
 
 ### Dead Specification residue

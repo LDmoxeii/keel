@@ -13,8 +13,8 @@
 ### Windows PowerShell
 
 ```powershell
-.\gradlew.bat :generator:keel-generator-cli:installDist
-$cli = '.\generator\keel-generator-cli\build\install\keel\bin\keel.bat'
+.\gradlew.bat :tooling:keel-cli:installDist
+$cli = '.\tooling\keel-cli\build\install\keel\bin\keel.bat'
 & $cli --version
 & $cli new --help
 & $cli new --project shop-api
@@ -23,8 +23,8 @@ $cli = '.\generator\keel-generator-cli\build\install\keel\bin\keel.bat'
 ### Unix
 
 ```sh
-sh ./gradlew :generator:keel-generator-cli:installDist
-cli=./generator/keel-generator-cli/build/install/keel/bin/keel
+sh ./gradlew :tooling:keel-cli:installDist
+cli=./tooling/keel-cli/build/install/keel/bin/keel
 "$cli" --version
 "$cli" new -h
 "$cli" new --project shop-api

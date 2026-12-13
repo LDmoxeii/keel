@@ -1,15 +1,26 @@
-# Runtime And Analysis Boundaries
+# 执行边界与分析证据
 
-- Contract is a dependency-leaf published-language role; Domain owns invariants, Application owns use-case orchestration, Adapter maps protocols, and Start assembles runtime.
-- Repository restores/accesses Aggregate roots and explicitly removes roots. Factory creates roots. The outer Command owns transaction and automatic Unit of Work stabilization; business code must not locate or flush Unit of Work. One complete local Command use case may coordinate multiple related Aggregate behaviors; this does not create a public UoW API or permit direct persistence control.
-- Command and Query are peer application entrypoints: Command must not invoke Query. For a write decision, load the Aggregate through Repository or use a domain behavior; an application entrypoint that queries before sending a Command must not assume shared uncommitted state or a shared write UoW.
-- Mediator is a framework facade, not a business engine. Endpoint calls use `Mediator.endpoints`; Provider handlers and generated RPC Consumer remote handlers are local `EndpointHandler` implementations and are not called directly. Consumer business code constructs the published Request and uses `Mediator.endpoints.send/sendAsync`; a local anti-corruption language uses `Mediator.capabilities -> CapabilityHandler -> Mediator.endpoints`. Use only capabilities that the current machine catalog reports as installed and ready.
-- Endpoint RPC is explicitly selected by stable non-blank `serviceId` plus non-empty selected `operationNames`. `keel-runtime-endpoint-rpc` is the neutral ABI, `keel-runtime-endpoint-rpc-http` is the unary HTTP/JSON backend, and `keel-runtime-endpoint-rpc-http-starter` owns assembly. The default route resolver is an assembly-owned static `serviceId -> base URI` map; timeout/auth/header customization stays in assembly and automatic retry is absent. OpenFeign, gRPC and discovery are not shipped. Direct HTTP is typically North-South and RPC is typically East-West, but traffic direction is not an identity.
-- Reliable Command and persisted/delayed Domain Event behavior requires the corresponding provider. Registration joins the current transaction and must not force a provider-wide flush.
-- Runtime transport consumes, parses, registers and dispatches external events. Integration Event payloads belong to the contract module; Application subscribers interpret typed facts, enforce idempotency, translate semantics and delegate state changes. Event direction does not bind a middleware; Spring YAML/runtime configuration still owns provider topology keyed by `eventName`.
-- Model HTTP endpoints (context, method, path) generate adapter-owned typed bindings automatically. Do not duplicate them with handwritten beans or add-ons. Use handwritten typed bindings only for special mappings without ordinary HTTP registration. No input constructs Request without decoding; explicit `responseBody: none` without output fields means 204, independent of internal Unit.
-- Endpoint contract declaration, Provider Handler-only code, generated RPC Consumer handlers and local `Mediator.endpoints` dispatch are non-entry evidence. A real typed Spring MVC `EndpointMvcBinding` registration is the direct HTTP Provider Actor detector; a real generated `EndpointRpcProviderBinding` registration is the RPC Provider Actor detector. Analyzer joins either to the independent Provider Handler by generated Request/operation identity. Protocol-specific relationships to Command can create default Flow roots, while relationships to Query remain raw Graph-only. HTTP and RPC registrations for one operation remain separate entry identities; Consumer proxies never add an entry. Without a real Provider binding detector, an Endpoint is not an Actor graph node or Flow root. Analyzer output proves only the structures and relations it observed.
-- `analysis.json` v3 exposes `graph` and `drift` as independent partitions. Pass the JSON output of `keel verify` to `keelAgentSnapshot --verification-report <file>` to include the actual drift or conflict entries; an omitted report is unavailable, not evidence of zero drift. Inspect each partition's own status, sources, freshness and diagnostics.
-- Default Flow is an entry-centered business causal projection from the raw graph. Conceptual entries are Actor, Event, or Time; current production detectors are Spring HTTP Controller methods, typed Spring MVC `EndpointMvcBinding` registrations, generated `EndpointRpcProviderBinding` registrations, inbound Integration Events with no upstream evidence, and Spring `@Scheduled` methods that directly send a Command. Endpoint HTTP/RPC Provider registrations mapped to Query remain Graph-only; only their Command relationships can form protocol-specific roots. It keeps concrete entry, Command, Domain Event, and Integration Event nodes; hides and contracts arbitrary-length Command/Event Handler and Entity Method paths; and excludes Query, Capability, and Validator from the default chain. A scheduled method that only sends Query, calls Capability, or performs technical logic does not form a Flow. Ordinary internal Command senders are not generic entries, and an arbitrary `*ToCommand` suffix is insufficient unless a real detector emits a relationship whose prefix matches the concrete source-node role; retired `commandsendermethod` evidence is rejected. Continuous evidence from one real entry stays in one Flow. Two independently evidenced roots stay as two Flows even when they share a downstream suffix; correlate them through `index.json`, stable entry identities, and shared visible nodes rather than automatic process stitching. Temporal detection is analysis evidence, not scheduler runtime, Job generation, cron/misfire/retry semantics, or process stitching. Pipeline `flow` is the only product entry.
-- Analyzer evidence does not prove business intent, strategic correctness, transaction commit, delivery retry, or compensation. It must not classify a Command as architecturally wrong merely because observed relationships mention multiple Aggregate types; that policy requires explicit project evidence or human review.
-- Existing evidence is fresh only when the snapshot proves matching project configuration and input identity; otherwise report `stale`, `unknown`, or `missing` and run the explicit planning task when needed.
+## 事务和消息
+
+契约模块独立发布共享类型；领域层维护不变量，应用层编排用例，适配层转换协议，启动模块装配运行时。
+
+- 仓储读取、显式删除聚合根，工厂创建根。外层命令协调事务、工作单元及其稳定处理。一个本地用例可协调多个相关聚合；业务代码不查找或刷新工作单元。
+- 命令不能调用查询。写决策通过仓储加载聚合或调用领域行为。应用入口先查询再发命令时，不假定能共享未提交状态或写工作单元。
+- 可靠命令和持久化或延迟领域事件需要相应提供方。登记加入当前事务，不强制刷新整个持久化上下文。
+- 集成事件的接入、解析、注册和分发归运行时。载荷归契约模块；应用订阅者解释类型化事实、保证幂等、转换语义并委派状态修改。事件方向不绑定中间件，提供方拓扑由 Spring 配置按 `eventName` 装配。
+
+## 接口与传输
+
+- `Mediator` 只负责分发。消费方构造公开请求，调用 `Mediator.endpoints.send` 或 `sendAsync`，不直接调用本地处理器、生成的远程处理器或传输客户端。需要防腐时从 `Mediator.capabilities` 经 `CapabilityHandler` 调用 Endpoint。核对能力是否就绪，静态目录不证明当前应用已装配。
+- 模型中的 HTTP 入口按上下文、方法和路径自动生成强类型绑定，不另加重复的 Bean 或扩展。特殊映射且没有普通 HTTP 注册时才手写。无输入时构造请求而不解码；显式 `responseBody: none` 且无输出字段才表示 204，与内部 `Unit` 无关。
+- RPC 用非空 `serviceId` 和非空 `operationNames` 选择操作。`keel-runtime-endpoint-rpc` 提供中立接口，`keel-runtime-endpoint-rpc-http` 承担一元 HTTP/JSON 调用，`keel-runtime-endpoint-rpc-http-starter` 负责装配。静态服务地址映射、超时、认证和请求头留在装配层，不默认重试。没有内置 OpenFeign、gRPC 或服务发现。流量方向不决定身份。
+
+## 怎样解释观测结果
+
+1. `analysis.json` v3 的 `graph` 和 `drift` 独立。分区分别核对状态、来源、新鲜度和诊断。保存 `keel verify` 输出的 JSON，运行 `keelAgentSnapshot --verification-report <file>` 引入漂移或冲突。未提供报告表示不可用，不是零漂移。
+2. 只有配置和输入身份匹配才算新鲜。若为 `stale`、`unknown` 或 `missing`，按需重跑计划。若只报 `generation` 漂移，核对 CLI 是否传入与 Gradle 扩展类路径一致的所有 JAR，包括传递依赖。
+3. 默认 Flow 从原始图按真实入口投影。入口包括 Spring HTTP 控制器、注册的 `EndpointMvcBinding` 和 `EndpointRpcProviderBinding`、没有上游证据的入站集成事件，以及直接发命令的 Spring `@Scheduled` 方法。契约、孤立处理器、消费端代理、普通内部分发或仅匹配名称后缀，都不是入口。
+4. HTTP 与 RPC 注册通过请求或操作身份关联独立处理器，同一操作的不同协议仍是两个入口。只通向查询的绑定留在原始图。定时方法只查询、调用外部能力或做技术工作时不产生默认流程；时间触发证据不等于调度、重试或补偿。
+5. 流程保留入口、命令、领域事件与集成事件，折叠处理器和实体方法路径，不把查询、外部能力与校验器列成默认节点。同一入口的连续证据保持一条流程，不同入口即使共享后续步骤也不自动拼接。通过 `index.json`、入口标识与共享节点关联。生成使用流水线的 `flow`。
+
+结构证据不能证明业务意图、事务提交、消息送达、重试或补偿，也不能只因命令关联多个聚合就认定架构有误。

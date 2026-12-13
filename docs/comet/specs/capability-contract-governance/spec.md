@@ -2,16 +2,20 @@
 
 ## 目标
 
-cap4k 必须以一套可验证的能力契约图维护产品能力及其知识投影。Runtime、Generator、Analyzer 的语义、authoring projection 与 observation projection，以及 AgentFacts、Public Docs、Skill 的机器/人类/Agent 投影，必须在同一次契约变化中完成直接和传递依赖闭包检查。
+Keel 必须以一套可验证的能力契约图维护产品能力及其知识投影。Runtime、Generator、Analyzer 的语义、authoring projection 与 observation projection，以及 AgentFacts、Public Docs、Skill 的机器/人类/Agent 投影，必须在同一次契约变化中完成直接和传递依赖闭包检查。
 
 本契约覆盖：
 
 - `README.md` 与 `docs/public/**`；
-- `skills/cap4k-authoring/**` 及其验证脚本；
-- `build/cap4k/agent/**` AgentFacts；
+- `skill/keel-authoring/**` 及其验证脚本；
+- `build/keel/agent/**` AgentFacts；
 - 支撑上述表面的代码事实投影、仓库校验、CI 与贡献规则。
 
 ## 能力契约图
+
+开发治理是仓库内部能力。`.agents/skills/keel-development/impact` 中的非发布 Gradle 项目读取生产描述符、公共任务、Agent 与 Runtime 事实，负责路径规则、契约边、传播闭包和报告导出。它不向产品制品注入治理代码。通过开发 Skill 的 `scripts/export-capability-contract-facts.ps1` 导出，`scripts/analyze.ps1` 与 PR 校验消费同一份事实和同一套影响计算。CI 直接运行这些脚本，不依赖模型、Comet 或全局 Skill。
+
+按源码集判断路径：模块自身的测试不是产品修改，随产品交付的脚手架测试模板仍是产品资源。改名和复制检查两侧；新增未归属的生产路径必须报告。Model、持续再生成和工具接入在现行六面 PR 中归 Generator，契约库归 Runtime；声明差异判断归 Analyzer，报告投影归 AgentFacts。跨面入口同时检查实际消费者。
 
 Canonical capability contract 是语义根。Runtime、Generator、Analyzer 是产品能力节点；AgentFacts、Public Docs、Skill 是知识和操作投影节点。节点之间的边表示某一表面消费、表达、观察或解释另一表面的契约。
 
@@ -27,7 +31,7 @@ Canonical capability contract 是语义根。Runtime、Generator、Analyzer 是�
 
 ### 产品能力面
 
-cap4k 的产品能力按职责划分为：
+Keel 的产品能力按职责划分为：
 
 - Runtime：执行请求、事件、持久化与 provider composition 等运行时语义；
 - Generator：读取受支持输入，经 canonical model 规划和渲染受管产物；
@@ -38,7 +42,7 @@ cap4k 的产品能力按职责划分为：
 以下表面是产品能力的投影，不是与 Runtime、Generator、Analyzer 并列的业务实现：
 
 - AgentFacts：机器可读的已安装版本和当前项目事实；
-- Public Docs：人类用户理解和使用当前 cap4k 的说明；
+- Public Docs：人类用户理解和使用当前 Keel 的说明；
 - Skill：业务项目 Agent 选择操作、读取事实和遵守稳定边界的薄路由。
 
 不同表面可以根据受众采用不同措辞和粒度，但不得维护相互冲突的事实闭集。
@@ -74,7 +78,7 @@ AgentFacts 不得从 Public Docs、Skill、手写 committed snapshot 或历史 s
 
 ### Public Docs
 
-Public Docs 必须面向当前框架用户，以自包含方式解释 cap4k 当前是什么、当前使用路径、Runtime/Generator/Analyzer 协作方式，以及输入、生成、手写逻辑、测试和分析证据的边界。
+Public Docs 必须面向当前框架用户，以自包含方式解释 Keel 当前是什么、当前使用路径、Runtime/Generator/Analyzer 协作方式，以及输入、生成、手写逻辑、测试和分析证据的边界。
 
 Public Docs 必须采用正向当前态表达。普通 reference、concept、authoring 和 example 页面不得用迭代日志、Issue 背景、旧能力对照或历史 spec 解释当前行为。
 
@@ -84,7 +88,7 @@ Public Docs 必须采用正向当前态表达。普通 reference、concept、aut
 
 ### Skill
 
-`skills/cap4k-authoring/SKILL.md` 必须保持薄入口，`routing.yaml` 必须保持唯一 route table。
+`skill/keel-authoring/SKILL.md` 必须保持薄入口，`routing.yaml` 必须保持唯一 route table。
 
 Skill 必须先生成或刷新 Agent snapshot，先读 manifest，再按 route 渐进读取所需 section；根据 supported catalog 与 effective state 选择当前项目可执行操作；只内置无法从 AgentFacts 直接获得、但执行 authoring 必须遵守的稳定规则。
 
@@ -92,7 +96,7 @@ Skill 不得复制完整 provider/capability catalog、公开 task 全表、Agen
 
 ## Current-only 内容规则
 
-`README.md`、`docs/public/**`、`skills/cap4k-authoring/**` 和 AgentFacts 普通输出必须只承载当前态。
+`README.md`、`docs/public/**`、`skill/keel-authoring/**` 和 AgentFacts 普通输出必须只承载当前态。
 
 以下内容不属于这些 current surfaces：
 
@@ -102,7 +106,7 @@ Skill 不得复制完整 provider/capability catalog、公开 task 全表、Agen
 - 未来计划或尚未确认的能力；
 - 维护 Agent 的实现口号和阶段记录。
 
-当前边界允许直接说明“不支持什么”或“应使用什么”，但不得要求读者先理解已退休实现。例如应写“项目初始化使用官方 GitHub Template 或显式手工结构”，而不是把 Bootstrap 的删除过程写进普通用户路径。
+当前边界允许直接说明“不支持什么”或“应使用什么”，但不得要求读者先理解已退休实现。例如应写“项目初始化使用 `keel new` 或手工建立工程结构”，而不是把 Bootstrap 的删除过程写进普通用户路径。
 
 ## Capability facts
 
@@ -134,7 +138,7 @@ Skill 不得复制完整 provider/capability catalog、公开 task 全表、Agen
 - current-only 表面的结构和内容约束；
 - 可读、稳定、可修复的失败诊断。
 
-`skills/scripts/validate-cap4k-skills.ps1` 保留为 Skill 专属检查调度器。它必须检查 Skill 自身的结构、预算、链接、current-only 规则以及 Skill 所引用代码事实的契约对齐，但它不是 Public Docs 与 AgentFacts 全局一致性的唯一入口。
+`skill/scripts/validate-keel-skills.ps1` 保留为 Skill 专属检查调度器。它必须检查 Skill 自身的结构、预算、链接、current-only 规则以及 Skill 所引用代码事实的契约对齐，但它不是 Public Docs 与 AgentFacts 全局一致性的唯一入口。
 
 关键词扫描只能捕获明确的退休 identifier 和高置信历史污染，不得作为语义一致性的唯一证据。
 
@@ -160,7 +164,7 @@ Comet 不承担多个 PR 的实时依赖图。Parent Issue 不复制高频代码
 
 `.agents/skills/issue-governance` 必须支持 Parent、Child 和 Standalone 三种角色，允许同仓库总体设计拆分为独立 Child，规定原生 sub-issue 优先、fallback backlink、closing keyword、master containment 和 Parent closure audit。
 
-cap4k Issue forms 必须提供维护者可用的总体设计 Parent 与实现切片 Child 入口，同时保留普通外部 bug/docs/release 的 Standalone 路径。
+Keel Issue forms 必须提供维护者可用的总体设计 Parent 与实现切片 Child 入口，同时保留普通外部 bug/docs/release 的 Standalone 路径。
 
 ## PR 审计合同
 

@@ -1,0 +1,9 @@
+[
+  {"task":"generation","when":"模型装配、代码生成、模板与领域源码归属","read":["references/generation.md","docs/comet/specs/keel-domain-source-ownership/spec.md"],"verify":[":model:keel-model-loader:test",":generator:keel-generator-core:test"]},
+  {"task":"regeneration","when":"生成基线、连续更新、合并冲突、注解丢失与冲突解决后的接纳","read":["references/regeneration.md","docs/comet/specs/keel-regeneration-baseline/spec.md"],"verify":[":regeneration:keel-regeneration:test",":tooling:keel-gradle-plugin:test --tests \"*KeelRegenerationTest\""]},
+  {"task":"analysis","when":"命令行核验、源码结构观测、证据查询与智能体事实投影（AgentFacts）","read":["references/analysis.md","docs/comet/specs/code-model-verification/spec.md"],"verify":[":analyzer:keel-analyzer-verification:test",":analyzer:keel-analyzer-observe:test",":generator:keel-generator-agent:test",":tooling:keel-cli:test"]},
+  {"task":"runtime","when":"事务、持久化、事件与自动装配模块（Starter）","read":["references/runtime.md"],"verify":[":runtime:keel-runtime-core:test"]},
+  {"task":"governance","when":"变更传播、技能维护、拉取请求的影响说明与校验脚本","read":["references/verification.md","docs/comet/specs/capability-contract-governance/spec.md"],"verify":[":keel-development:test"]},
+  {"task":"delivery","when":"仓库分支、拉取请求与版本发布","read":["references/delivery.md","docs/comet/specs/repository-pr-finish/spec.md"]},
+  {"task":"change","when":"正式变更、项目记忆去重和纠错、换机恢复、归档检索、历史回执核查与跨拉取请求的依赖","read":["references/change.md"]}
+]

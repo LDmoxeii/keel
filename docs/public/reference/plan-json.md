@@ -17,7 +17,7 @@
 
 | Field | 含义 | 审查问题 |
 | --- | --- | --- |
-| `generatorId` | planned item 的 generator 来源 | 是否能被 DB/schema、design JSON、type manifest、analysis input 或 addon 解释？ |
+| `generatorId` | planned item 的 generator 来源 | 是否能被 模型声明、type manifest、analysis input 或 addon 解释？ |
 | `templateId` | selected template id | 是否匹配预期 artifact family？ |
 | `outputKind` | ownership kind | 是 `CHECKED_IN_SOURCE`、`GENERATED_SOURCE`、`GENERATED_RESOURCE` 还是 `OUTPUT_ARTIFACT`？ |
 | `resolvedOutputRoot` | optional resolved output root metadata | 是否能解释 generated/artifact root；checked-in source 可以为空，也可以由 planner 提供 source root。 |

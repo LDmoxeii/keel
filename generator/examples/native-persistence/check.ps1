@@ -4,11 +4,11 @@ $repo = (Resolve-Path "$PSScriptRoot/../../..").Path
 $flags = '--offline','--max-workers=2','--no-configuration-cache'
 $wrapper = if ($IsWindows) { 'gradlew.bat' } else { 'gradlew' }
 $launcher = if ($IsWindows) { 'keel.bat' } else { 'keel' }
-$cli = "$repo/generator/keel-generator-cli/build/install/keel/bin/$launcher"
+$cli = "$repo/tooling/keel-cli/build/install/keel/bin/$launcher"
 $root = "$repo/build/native-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 Push-Location $repo
 try {
-    & "./$wrapper" @flags publishMavenPublicationToFunctionalRepoRepository :generator:keel-generator-gradle-plugin:publishPluginMavenPublicationToFunctionalRepoRepository :generator:keel-generator-gradle-plugin:publishKeelPipelinePluginMarkerMavenPublicationToFunctionalRepoRepository :generator:keel-generator-cli:installDist
+    & "./$wrapper" @flags publishMavenPublicationToFunctionalRepoRepository :tooling:keel-gradle-plugin:publishPluginMavenPublicationToFunctionalRepoRepository :tooling:keel-gradle-plugin:publishKeelPipelinePluginMarkerMavenPublicationToFunctionalRepoRepository :tooling:keel-cli:installDist
     & $cli new --project $root --group example.nativeproof
     Set-Location $root
     Copy-Item "$PSScriptRoot/catalog.model.yaml" model/_shared.model.yaml

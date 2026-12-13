@@ -12,4 +12,5 @@ class KeelProjectConfig(
     val projectDir: Path,
     val config: ProjectConfig,
     val yamlTree: JsonNode,
+    val yamlText: String,
 )

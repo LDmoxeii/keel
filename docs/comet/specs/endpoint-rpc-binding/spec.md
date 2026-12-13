@@ -2,35 +2,35 @@
 
 ## Purpose
 
-Cap4k MUST provide a production sibling-service RPC binding over the accepted transport-neutral Endpoint published contract. Provider ingress and Consumer egress MUST compose through the existing Endpoint Mediator family: Provider transport invokes `Mediator.endpoints`, while Consumer transport is represented locally by a concrete remote `EndpointHandler<Request, Response>` selected by the same Mediator API.
+Keel MUST provide a production sibling-service RPC binding over the accepted transport-neutral Endpoint published contract. Provider ingress and Consumer egress MUST compose through the existing Endpoint Mediator family: Provider transport invokes `Mediator.endpoints`, while Consumer transport is represented locally by a concrete remote `EndpointHandler<Request, Response>` selected by the same Mediator API.
 
 The first shipped backend MUST be synchronous unary HTTP/JSON with a versioned RPC envelope and fixed Provider endpoint. Feign, gRPC and discovery middleware MAY be added later only behind the transport runtime SPI; they MUST NOT become business APIs or alter the Endpoint contract.
 
 ## Module and dependency ownership
 
-- `ddd-endpoint-rpc` owns transport-neutral RPC binding descriptors, invocation SPI, wire/envelope contracts, typed codec contract and remote failure taxonomy.
-- `ddd-endpoint-rpc-http` owns the first HTTP/JSON route resolver, client invocation and protocol-specific failure mapping.
-- `cap4k-ddd-endpoint-rpc-http-starter` owns Spring Boot Provider/Consumer assembly, fixed Servlet endpoint, application codec integration, configuration and bean materialization.
-- `cap4k-contract-api` and generated Endpoint contracts MUST NOT depend on any RPC module, Spring, client artifact or Provider implementation.
-- `ddd-core` MUST NOT gain discovery, endpoint address, network fallback, retry or protocol client behavior.
+- `keel-runtime-endpoint-rpc` owns transport-neutral RPC binding descriptors, invocation SPI, wire/envelope contracts, typed codec contract and remote failure taxonomy.
+- `keel-runtime-endpoint-rpc-http` owns the first HTTP/JSON route resolver, client invocation and protocol-specific failure mapping.
+- `keel-runtime-endpoint-rpc-http-starter` owns Spring Boot Provider/Consumer assembly, fixed Servlet endpoint, application codec integration, configuration and bean materialization.
+- `keel-contract-api` and generated Endpoint contracts MUST NOT depend on any RPC module, Spring, client artifact or Provider implementation.
+- `keel-runtime-core` MUST NOT gain discovery, endpoint address, network fallback, retry or protocol client behavior.
 
 These modules form a hierarchy rather than three sibling binding kinds:
 
 ```text
 Endpoint bindings
 ├── direct HTTP Provider binding
-│   ├── ddd-endpoint-http
-│   └── cap4k-ddd-endpoint-http-starter
+│   ├── keel-runtime-endpoint-http
+│   └── keel-runtime-endpoint-http-starter
 └── RPC binding
-    ├── ddd-endpoint-rpc
+    ├── keel-runtime-endpoint-rpc
     └── HTTP/JSON backend
-        ├── ddd-endpoint-rpc-http
-        └── cap4k-ddd-endpoint-rpc-http-starter
+        ├── keel-runtime-endpoint-rpc-http
+        └── keel-runtime-endpoint-rpc-http-starter
 ```
 
-At the binding-semantics level, `ddd-endpoint-rpc` is the RPC counterpart to the accepted Endpoint HTTP binding. `ddd-endpoint-rpc-http` is not another Endpoint HTTP binding; it is the first network backend selected underneath the RPC ABI. The existing direct HTTP binding remains intentionally HTTP-specific and is not renamed or split by this Change. North-South and East-West MAY describe typical deployment traffic in documentation, but MUST NOT replace protocol, Provider/Consumer ownership, artifact, package, capability or Analyzer identities.
+At the binding-semantics level, `keel-runtime-endpoint-rpc` is the RPC counterpart to the accepted Endpoint HTTP binding. `keel-runtime-endpoint-rpc-http` is not another Endpoint HTTP binding; it is the first network backend selected underneath the RPC ABI. The existing direct HTTP binding remains intentionally HTTP-specific and is not renamed or split by this Change. North-South and East-West MAY describe typical deployment traffic in documentation, but MUST NOT replace protocol, Provider/Consumer ownership, artifact, package, capability or Analyzer identities.
 
-Provider and Consumer runtime modules MAY depend on the published contract and `ddd-core` in the normal outward direction. A generated client artifact MUST depend on the published contract and `ddd-endpoint-rpc`; it MUST NOT compile against `ddd-endpoint-rpc-http` or the starter. The Consumer assembly selects the concrete backend by adding the starter, whose runtime graph provides `ddd-endpoint-rpc-http` and the neutral RPC ABI. The contract MUST remain a dependency leaf.
+Provider and Consumer runtime modules MAY depend on the published contract and `keel-runtime-core` in the normal outward direction. A generated client artifact MUST depend on the published contract and `keel-runtime-endpoint-rpc`; it MUST NOT compile against `keel-runtime-endpoint-rpc-http` or the starter. The Consumer assembly selects the concrete backend by adding the starter, whose runtime graph provides `keel-runtime-endpoint-rpc-http` and the neutral RPC ABI. The contract MUST remain a dependency leaf.
 
 `endpoint-client` is a feature-scoped packaging role for a generated, provider-published Consumer outbound adapter artifact. It is not a fifth default business layer, does not change the official default `domain` / `application` / `adapter` / `start` topology, and MUST NOT contain checked-in business implementation. The concrete remote Handler remains logically a Consumer adapter even when packaged separately for cross-repository publication and reuse.
 
@@ -54,7 +54,7 @@ The Gradle DSL MUST provide:
 
 Enabling `endpointRpc` MUST require non-blank `serviceId`, a non-empty duplicate-free explicit operation selection, `contractModulePath`, `adapterModulePath` and `endpointClientModulePath`. Unknown selected operations, duplicate identities, missing roles and conflicting output paths MUST fail before rendering. Authored Endpoint existence alone MUST NOT expose it over RPC.
 
-Deployment address, instance topology, timeout, authentication and discovery configuration MUST remain outside Design JSON Endpoint blocks, canonical Endpoint models and generated contracts.
+Deployment address, instance topology, timeout, authentication and discovery configuration MUST remain outside Endpoint model slices, canonical Endpoint models and generated contracts.
 
 ## Shared Endpoint binding kernel
 
@@ -70,7 +70,7 @@ This shared kernel MUST NOT collapse the two public binding descriptors or Actor
 
 ## Generated Provider and client artifacts
 
-From the same canonical Endpoint model and RPC binding configuration, `cap4kGenerateSources` MUST generate:
+From the same canonical Endpoint model and RPC binding configuration, `keelGenerateSources` MUST generate:
 
 1. adapter-owned typed `EndpointRpcProviderBinding<Request, Response>` registrations for each selected operation;
 2. one concrete remote `EndpointHandler<Request, Response>` per selected operation in the `endpoint-client` module;

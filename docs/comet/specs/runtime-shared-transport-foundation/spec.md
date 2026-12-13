@@ -26,7 +26,7 @@ acknowledgement remain provider-owned.
 
 ## Canonical envelope and completion
 
-- `IntegrationEventEnvelope` and `IntegrationEventEnvelopeCodec` in `ddd-core`
+- `IntegrationEventEnvelope` and `IntegrationEventEnvelopeCodec` in `keel-runtime-core`
   remain the only wire representation.
 - The envelope carries event identity/type, origin service, published time,
   optional exact delivery attempt, encoded execution context, and JSON payload.

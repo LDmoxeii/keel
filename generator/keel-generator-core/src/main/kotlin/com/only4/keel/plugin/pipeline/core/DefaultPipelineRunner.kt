@@ -1,6 +1,5 @@
 package com.only4.keel.plugin.pipeline.core
 
-import com.only4.keel.plugin.pipeline.core.regeneration.safeTemplateId
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.api.ArtifactModelInput
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext

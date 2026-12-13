@@ -6,7 +6,7 @@
 
 候选文件由真实生成产物直接复制，未做任何手工修改：
 
-- 来源 fixture：`generator/keel-generator-gradle-plugin/src/test/resources/functional/flow-causal-chain-sample`
+- 来源 fixture：`tooling/keel-gradle-plugin/src/test/resources/functional/flow-causal-chain-sample`
 - 生成任务：`cap4kAnalysisPlan` + `cap4kAnalysisGenerate`（功能测试 `cap4kAnalysisGenerate keeps the complete inbound causal chain in one flow`）
 - 生成位置：功能测试临时工程下的 `build/keel/views/flows/`
 - 入口：`MediaProcessingCompletedIntegrationEvent`（integration event），主干含 3 个 `role=detail` 折叠节点

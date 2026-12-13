@@ -6,7 +6,7 @@ plugins {
 
 dependencies {
     implementation(project(":generator:keel-generator-api"))
-    implementation(project(":generator:plan:keel-generator-plan-common"))
+    testImplementation(project(":generator:plan:keel-generator-plan-common"))
 
     testImplementation(platform(libs.junit.bom))
     testImplementation("org.junit.jupiter:junit-jupiter-api")

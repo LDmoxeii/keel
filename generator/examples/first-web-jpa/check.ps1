@@ -5,16 +5,16 @@ $PSNativeCommandUseErrorActionPreference = $true
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $wrapper = if ($IsWindows) { 'gradlew.bat' } else { 'gradlew' }
 $launcher = if ($IsWindows) { 'keel.bat' } else { 'keel' }
-$cli = Join-Path $repo "generator/keel-generator-cli/build/install/keel/bin/$launcher"
+$cli = Join-Path $repo "tooling/keel-cli/build/install/keel/bin/$launcher"
 $testRoot = Join-Path $repo "build/first-web-jpa/$([Guid]::NewGuid())/first-slice"
 
 Push-Location -LiteralPath $repo
 try {
     $tasks = @(
         'publishMavenPublicationToFunctionalRepoRepository'
-        ':generator:keel-generator-gradle-plugin:publishPluginMavenPublicationToFunctionalRepoRepository'
-        ':generator:keel-generator-gradle-plugin:publishKeelPipelinePluginMarkerMavenPublicationToFunctionalRepoRepository'
-        ':generator:keel-generator-cli:installDist'
+        ':tooling:keel-gradle-plugin:publishPluginMavenPublicationToFunctionalRepoRepository'
+        ':tooling:keel-gradle-plugin:publishKeelPipelinePluginMarkerMavenPublicationToFunctionalRepoRepository'
+        ':tooling:keel-cli:installDist'
         '--max-workers=2'
     )
     if ($IsWindows) { & .\gradlew.bat @tasks } else { & sh ./gradlew @tasks }
@@ -62,15 +62,41 @@ try {
 '@
     Set-Content -LiteralPath $item -Value ($source -replace '}\s*$', $member)
     Set-Content -LiteralPath $extensions -Value $extension -NoNewline
+    # 对照实体、工厂和手写扩展，验证证据只列出这个聚合真正受管的文件。
+    function Read-ItemEvidence {
+        $evidence = & $cli evidence --project $testRoot --layer l2 --element aggregates.Item --stdout | ConvertFrom-Json
+        $expected = @($item, "$aggregate/factory/CatalogItemFactory.kt")
+        if (Compare-Object $expected $evidence.generatedPaths -CaseSensitive) {
+            throw "Unexpected Item evidence paths: $($evidence.generatedPaths)"
+        }
+        return $evidence
+    }
+    $before = Read-ItemEvidence
     $model = 'model/_shared.model.yaml'
     Set-Content -LiteralPath $model -Value ((Get-Content -Raw $model).Replace('max: 64', 'max: 65'))
+    $pending = Read-ItemEvidence
+    if ($pending.verification -ne 'model-drift' -or $pending.modelDigest -eq $before.modelDigest -or
+        $pending.lockedModelDigest -ne $before.modelDigest -or $pending.generationFingerprint -ne $before.generationFingerprint) {
+        throw 'Expected new model and original locked baseline before update'
+    }
     & $cli update --project $testRoot
+    $updated = Read-ItemEvidence
+    if ($updated.verification -ne 'lock-backed' -or $updated.modelDigest -ne $pending.modelDigest -or
+        $updated.lockedModelDigest -ne $updated.modelDigest -or $updated.generationFingerprint -eq $before.generationFingerprint) {
+        throw 'Expected the updated model and lock to agree'
+    }
     if ((Get-Content -Raw $extensions) -cne $extension) { throw 'Lost project extension' }
     Test-SliceIr 'member'
 
     # Supply only business implementations and the real HTTP test, never Gradle dependencies.
     $command = 'application/src/main/kotlin/example/slice/application/commands/catalog/AddItemCmd.kt'
     $source = [IO.File]::ReadAllText((Resolve-Path $command).Path)
+    # 请求和结果有同名字段。确认说明分别投影到对应声明，而非只在文件中出现。
+    $descriptions = @{ Request = '调用方提供的条目编码'; Response = '已保存的条目编码' }
+    foreach ($type in $descriptions.Keys) {
+        $field = "class $type\s*\(\s*/\*\*\s*\*?\s*$($descriptions[$type])\s*\*/\s*val code:\s*String\b"
+        if ($source -cnotmatch $field) { throw "Missing $type.code KDoc in $command" }
+    }
     $body = $source.Replace('TODO("set code")', 'example.slice.application.addItem(command.code)')
     if ($body -eq $source) { throw "Missing command assignment in $command" }
     Set-Content -LiteralPath $command -Value $body -Encoding utf8NoBOM -NoNewline

@@ -1,18 +1,17 @@
-# Tactical Carriers
+# 业务概念如何落到代码中
 
-Use business meaning first, then confirm current support and inputs in `capabilities.json` and `inputs.json`.
+先按业务含义选择，再用 `capabilities.json` 和 `inputs.json` 核对支持范围和可用输入。
 
-- Aggregate owns identity, lifecycle, and invariants that must change consistently; Entity lives inside an Aggregate boundary.
-- Value Object and Strong ID express value equality and type-safe identity, not independent lifecycle.
-- For generated synchronous internal operations, pass the operation-specific singleton `X.Request` when there are no effective inputs. Commands without output return `Unit`; do not infer HTTP behavior or reliable delivery from this. For standard pages declare `pageElement` and business filters on each Query and HTTP Endpoint; use explicit output instead for custom shapes.
-- Command changes facts; Query observes without mutation; Capability calls an external owner through an anti-corruption boundary.
-- Command is normally a complete, nameable business use case. A use case may coordinate multiple related Aggregate roots when one local business result requires it; “single Aggregate” is a recommended starting shape, not an absolute runtime proof rule.
-- Keep Aggregate invariants, lifecycle transitions, and state decisions inside the owning Aggregate or an appropriate Domain Service. Do not split a use case merely to manufacture single-Aggregate Commands with no independent meaning, lifecycle, reuse, or retry boundary.
-- Endpoint is one transport-neutral published Actor operation with explicit stable `operationName` and Request/Response. Business code calls it through `Mediator.endpoints`; a Provider implementation or generated RPC Consumer remote handler is a local `EndpointHandler`, never a directly called client service.
-- Domain Service holds a domain decision with no natural Aggregate owner; it is not an application transaction script.
-- Domain Event is an internal completed historical fact with explicit immutable fields. Its ownership never permits an Aggregate or Entity payload.
-- Integration Event is stable published language across a service or bounded-context boundary. Its payload belongs in the dependency-leaf contract module, while a business subscriber remains application-owned, interprets typed facts and delegates writes; transport intake belongs to runtime adapters.
-- Subscriber is a thin reaction. Scheduled Reaction handles time or polling triggers. Durable multi-step progress needs an explicitly selected provider when the machine catalog exposes no first-class carrier.
-- Factory creates roots, Repository loads/accesses and explicitly removes roots, and Application orchestration coordinates use cases. Application orchestration may call multiple Aggregate behaviors, but must not replace their invariants with handler-side field manipulation.
+## 谁决定，谁协调
 
-A generic Specification is not automatically a generated carrier. Place the rule on an Aggregate or Value Object, a Domain Service, repository predicate, database constraint, or explicit external implementation according to its meaning.
+- 聚合负责身份、生命周期和必须一起维护的不变量，实体在聚合边界内。值对象表达值相等，强类型 ID 表达类型安全的身份；两者不拥有独立生命周期。
+- 命令改变事实，查询只读，外部能力通过防腐边界调用其他系统。命令应表达一个能独立命名的完整用例。以一个聚合为起点；同一个本地结果需要时，可以协调多个相关聚合。不为凑数拆出没有独立语义、生命周期、复用或重试边界的命令。
+- 工厂创建根，仓储读取和显式删除根。应用层编排用例，不直接改字段绕开不变量。状态决策归所属聚合，无自然归属时交给领域服务，不把领域服务写成事务脚本。
+- 通用规格不等于可生成的类型。按语义放入不变量、值对象、领域服务、仓储谓词、数据库约束或外部实现。
+
+## 如何进出系统
+
+- 一个 Endpoint 发布一个与传输协议无关的操作，拥有稳定的 `operationName` 和请求、响应。业务代码使用 `Mediator.endpoints`，不直接调用本地或生成的远程 `EndpointHandler`。
+- 同步内部操作无有效输入时传操作自己的单例 `X.Request`。命令无输出时返回 `Unit`，不能据此推断 HTTP 状态或可靠投递。标准分页在查询和 HTTP 入口分别声明 `pageElement` 和业务筛选条件；自定义形状使用显式输出。
+- 领域事件只传内部已经发生的不可变事实，禁止携带实体或聚合。集成事件用跨边界的稳定语言，载荷属于不依赖业务实现的契约模块。运行时接入传输，应用层订阅者解释事实并委派变更。
+- 订阅者只做必要的响应。定时或轮询触发使用定时响应。需要持久化多步进度而能力目录没有对应载体时，显式选择提供方。

@@ -1,6 +1,6 @@
 # keel.yaml
 
-`keel.yaml` 是生成器的唯一配置源。Gradle 插件与 CLI 读同一份文件，构建脚本里没有配置块。业务建模解释见 [Generator Input Projection](../authoring/generator-input-projection.md)。
+`keel.yaml` 是生成器的唯一配置源。Gradle 插件与 CLI 读同一份文件，构建脚本里没有配置块。业务建模解释见 [模型输入](model-input.md)。
 
 ## 位置与读取
 

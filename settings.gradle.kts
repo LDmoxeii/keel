@@ -40,6 +40,9 @@ include(
     "runtime:starters:keel-runtime-integration-event-rocketmq-starter",
 )
 include("contract:keel-contract-api")
+include("regeneration:keel-regeneration", "analyzer:keel-analyzer-verification")
+include(":keel-development")
+project(":keel-development").projectDir = file(".agents/skills/keel-development/impact")
 include(
     "model:keel-model-schema",
     "model:keel-model-loader",
@@ -47,7 +50,7 @@ include(
 )
 include(
     "generator:keel-generator-config",
-    "generator:keel-generator-cli",
+    "tooling:keel-cli",
 )
 include(
     "analyzer:keel-analyzer-core",
@@ -61,7 +64,7 @@ include(
     "generator:keel-generator-agent",
     "generator:keel-generator-renderer-api",
     "generator:keel-generator-renderer-pebble",
-    "generator:keel-generator-gradle-plugin",
+    "tooling:keel-gradle-plugin",
 )
 include(
     "generator:source:keel-generator-source-model",

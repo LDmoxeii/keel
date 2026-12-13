@@ -8,6 +8,8 @@
 keel observe --project <dir> --out <file> [--plugin <jar>]... [--verbose]
 ```
 
+`--out` 后必须给出文件路径。缺少路径时即使后面还有其他选项，也不会创建输出文件。
+
 输出文件包含：
 
 ```json
@@ -26,7 +28,7 @@ keel observe --project <dir> --out <file> [--plugin <jar>]... [--verbose]
 |---:|---|
 | `0` | 观测文件写入成功；即使 `complete` 为 `false` 也返回此码 |
 | `1` | 内部错误 |
-| `2` | 配置、模型或锁文件错误 |
+| `2` | 参数、配置、模型或锁文件错误 |
 | `3` | 不适用；冲突标记由 `complete: false` 表达 |
 | `4` | 前置条件不满足 |
 | `5` | 不适用 |

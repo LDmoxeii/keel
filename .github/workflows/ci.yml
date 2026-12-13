@@ -74,7 +74,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Failed to inspect changed paths.' }
             [System.IO.File]::WriteAllLines($changedFilesFile, $diffLines, $encoding)
 
-            $classificationJson = (& ./scripts/classify-ci-change.ps1 -ChangedFilesFile $changedFilesFile -GitHubOutputFile $env:GITHUB_OUTPUT | Out-String).Trim()
+            $classificationJson = (& ./.agents/skills/keel-development/scripts/classify-ci-change.ps1 -ChangedFilesFile $changedFilesFile -GitHubOutputFile $env:GITHUB_OUTPUT | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) { throw 'Failed to classify changed paths.' }
             [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "changed_files_file=$changedFilesFile`n", $encoding)
             Write-Output $classificationJson
@@ -96,11 +96,11 @@ jobs:
 
       - name: Export capability contract facts
         shell: pwsh
-        run: ./scripts/export-capability-contract-facts.ps1 -OutputFile build/keel/capability-contract-facts.json
+        run: ./.agents/skills/keel-development/scripts/export-capability-contract-facts.ps1 -OutputFile build/keel/capability-contract-facts.json
 
       - name: Validate capability contract
         shell: pwsh
-        run: ./scripts/validate-capability-contract.ps1 -FactsFile build/keel/capability-contract-facts.json
+        run: ./.agents/skills/keel-development/scripts/validate-capability-contract.ps1 -FactsFile build/keel/capability-contract-facts.json
 
       - name: Validate keel skill
         shell: pwsh
@@ -108,15 +108,19 @@ jobs:
 
       - name: Validate current runtime facts
         shell: pwsh
-        run: ./scripts/validate-current-runtime-facts.ps1 -FactsFile build/keel/capability-contract-facts.json
+        run: ./.agents/skills/keel-development/scripts/validate-current-runtime-facts.ps1 -FactsFile build/keel/capability-contract-facts.json
 
       - name: Test capability contract validator
         shell: pwsh
-        run: ./scripts/test-capability-contract.ps1 -FactsFile build/keel/capability-contract-facts.json
+        run: ./.agents/skills/keel-development/scripts/test-capability-contract.ps1 -FactsFile build/keel/capability-contract-facts.json
 
       - name: Test PR workflow guard
         shell: pwsh
-        run: ./scripts/test-pr-workflow.ps1
+        run: ./.agents/skills/keel-development/scripts/test-pr-workflow.ps1
+
+      - name: Validate development Skill and production coverage
+        shell: pwsh
+        run: ./.agents/skills/keel-development/scripts/test-development.ps1 -FactsFile build/keel/capability-contract-facts.json
 
       - name: Validate PR body
         if: github.event_name == 'pull_request'
@@ -127,7 +131,7 @@ jobs:
         run: |
           $bodyFile = Join-Path $env:RUNNER_TEMP 'pr-body.md'
           Set-Content -LiteralPath $bodyFile -Value $env:PR_BODY -Encoding utf8NoBOM
-          ./scripts/validate-pr-body.ps1 -BodyFile $bodyFile -Base $env:BASE_REF -RequireChangeType -FactsFile build/keel/capability-contract-facts.json -ChangedFilesFile '${{ steps.classify.outputs.changed_files_file }}'
+          ./.agents/skills/keel-development/scripts/validate-pr-body.ps1 -BodyFile $bodyFile -Base $env:BASE_REF -RequireChangeType -FactsFile build/keel/capability-contract-facts.json -ChangedFilesFile '${{ steps.classify.outputs.changed_files_file }}'
 
       - name: Test buildSrc
         if: steps.classify.outputs.run_gradle == 'true'

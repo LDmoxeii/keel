@@ -2,13 +2,13 @@
 
 ## Target outcome
 
-Cap4k application behavior accesses aggregate persistence only through `Mediator.repositories`. Default generation shall not expose a Spring Data `JpaRepository` or `JpaSpecificationExecutor` interface as an application repository capability. For each aggregate repository artifact, Generator shall emit one framework-owned, provider-private JPA carrier that implements the cap4k `Repository` contract through the installed JPA provider.
+Keel application behavior accesses aggregate persistence only through `Mediator.repositories`. Default generation shall not expose a Spring Data `JpaRepository` or `JpaSpecificationExecutor` interface as an application repository capability. For each aggregate repository artifact, Generator shall emit one framework-owned, provider-private JPA carrier that implements the Keel `Repository` contract through the installed JPA provider.
 
 ## Generated source contract
 
 - The default aggregate repository artifact contains no public or application-injectable interface extending `JpaRepository` or `JpaSpecificationExecutor`.
 - The generated artifact contains one provider-private carrier bound to the aggregate entity and its identifier type.
-- The carrier is a framework-owned Spring component only so the cap4k repository supervisor can discover it as `Repository<ENTITY>`; application behavior does not inject it as a business port.
+- The carrier is a framework-owned Spring component only so the Keel repository supervisor can discover it as `Repository<ENTITY>`; application behavior does not inject it as a business port.
 - No Spring Data repository interface, alias, deprecated facade, nested compatibility interface, fallback carrier, or dual generated path remains.
 - Generated constructor and supertype signatures do not require an application-defined Spring Data repository bean.
 - Re-running generation is idempotent with respect to this boundary: a removed public Spring Data repository is never recreated.
@@ -17,7 +17,7 @@ Cap4k application behavior accesses aggregate persistence only through `Mediator
 
 - The JPA repository adapter uses `EntityManager` or an equivalent provider-private delegate to implement the existing `JpaPredicate` query contract.
 - Any Spring Data implementation class used internally remains an implementation detail and is not a generated bean, public supertype, constructor parameter, or application injection point.
-- The adapter remains a cap4k `Repository<ENTITY>` contributor discovered by `DefaultRepositorySupervisor`.
+- The adapter remains a Keel `Repository<ENTITY>` contributor discovered by `DefaultRepositorySupervisor`.
 - Query behavior for ID, ID collection, and Specification predicates remains the current behavior for this slice. This change does not implement the separate route-key, predicate-variant, ordering, pagination, or total-count findings.
 - Repository invocation guards remain unchanged: reads require a Command or Query scope, and removals require a Command scope and an aggregate-root type.
 
@@ -38,7 +38,7 @@ Cap4k application behavior accesses aggregate persistence only through `Mediator
 ## Verification contract
 
 - Planner tests preserve repository artifact planning, entity/ID bindings, target module ownership, and repository metadata.
-- Renderer tests assert the carrier's provider-private shape, cap4k adapter supertype, and the absence of generated `JpaRepository`/`JpaSpecificationExecutor` interfaces and constructor dependencies.
+- Renderer tests assert the carrier's provider-private shape, Keel adapter supertype, and the absence of generated `JpaRepository`/`JpaSpecificationExecutor` interfaces and constructor dependencies.
 - Runtime integration tests use only `Mediator.repositories` from application behavior and prove query, managed-update persistence, and explicit removal persistence against the real JPA starter.
 - Repository active-surface checks reject stale generated aggregate Spring Data repository templates, tests, fixtures, and machine contracts. Historical archived evidence and superseded design history are not rewritten.
 

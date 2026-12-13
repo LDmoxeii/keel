@@ -1,35 +1,23 @@
 ---
 name: keel-authoring
-description: Use only when an agent must inspect, model, generate, implement, analyze, or verify a downstream business project that consumes keel. Do not use for development or governance of the keel framework repository itself.
+description: '用于使用 Keel 的下游业务工程：检查能力、选择建模方式、生成或更新代码、保留手写逻辑、处理冲突、分析与核验。开发 Keel 框架本身时不用此技能。'
 ---
 
-# Keel Authoring
+# 在业务项目中使用 Keel
 
-This is a thin router and field guide, not a DDD process engine. Humans own domain research, language, boundaries, priorities, and final decisions.
+人决定业务含义、边界和取舍。技能只指导 Keel 操作，不要求额外的设计档案、阶段流程或审批。维护框架本身时按其仓库的 AGENTS.md 操作。
 
-## Scope Boundary
+## 先分清当前要做的事
 
-This skill is for business projects that consume keel public capabilities. Do not load it for work on the keel framework repository itself, including Runtime, Generator, Analyzer, Pipeline plugins, build logic, AgentFacts, public docs, releases, or Issue governance. Framework work follows the repository `AGENTS.md` and the workflow explicitly selected for that task.
+1. 从 [操作路由](routing.yaml) 中只选匹配的条目。修改已有结构、保留业务方法或处理更新冲突，走 `plan-generate`。不确定时先检查工程。
+2. 在实际业务工程根目录通过 Gradle Wrapper 运行 `keelAgentSnapshot`。先读 `build/keel/agent/manifest.json`，再按路由的 `agent_sections` 读取本次有效分区和 `required_reads` 列出的指引。
+3. 区分版本和扩展支持的能力（`supported`）与当前工程可用的能力（`effective`）。用工程提供的任务、输入与真实配置，不假设提供方已安装。新建工程用 `keel new`，不属于流水线任务。
 
-## Start
+Gradle 在快照任务启动前失败时，查本次构建错误，不能把磁盘上的旧快照当作本次结果。`invalid` 快照用于排错，任务失败；`partial` 可表示非必需分区不可用，检查具体原因。
 
-1. Read `routing.yaml` and select the smallest matching operation route.
-2. Generate or refresh the read-only Keel Agent API snapshot for the current project.
-3. Read `build/keel/agent/manifest.json` first, then only the route's `agent_sections` whose manifest status makes them useful.
-4. Load only the route's `required_reads`.
+## 执行与交付
 
-If Gradle fails before the Agent API task starts, use the ordinary Gradle failure as evidence and do not claim a snapshot exists. An `invalid` snapshot is diagnostic evidence and accompanies task failure; a `partial` snapshot may be a successful result with optional unavailable sections.
-
-## Operating Contract
-
-- Inspect actual project shape and capability state before choosing inputs or tasks.
-- Use supported catalog to learn what the installed version can do and effective project state to learn what is ready here; never conflate them.
-- Prepare supported inputs, review plan and diagnostics, then run mutation tasks. Do not handwrite a generator-supported parallel skeleton.
-- Put durable business logic only in checked-in author-owned surfaces or explicit handwritten exceptions. Never edit build-owned generated source or generated evidence as source truth.
-- Treat analyzer output as observation, not business truth or generator input. Analysis outputs cannot be registered as Design JSON inputs.
-- When reading `analysis.json` v3, inspect the `graph` and `drift` partitions independently; the section status is not a substitute for partition evidence.
-- Keep Domain Events as explicit immutable historical facts; never relax the Aggregate/Entity payload boundary.
-- Do not assume a provider or tactical carrier exists. Read the machine catalog and report unsupported/provider-owned boundaries honestly.
-- Use only public tasks and inputs reported by the installed Agent snapshot; project initialization stays outside the pipeline task surface.
-
-`routing.yaml` is the only route table. Do not require strategic workspaces, fixed design dossiers, phase chains, rollback workflows, or keel-specific approval gates.
+- 先改受支持的结构输入，检查计划和诊断，再写入。不要手写一套平行骨架。只在归属允许的入库源码中维护业务逻辑。
+- 领域事件记录已发生的不可变事实，显式声明字段，不传实体或聚合引用。
+- 分析只提供观察证据，不反向充当模型或业务真相。读取 `analysis.json` v3 时分别判断 `graph` 和 `drift`。
+- 说明实际修改、验证结果和未证明事项。更新成功、模型与锁一致、源码核验通过、业务行为正确是四个不同的判断。

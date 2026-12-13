@@ -11,7 +11,7 @@ Flow 只陈述静态连接与可达性，不证明业务正确性、运行时执
 - 一张 Flow 对应一个具体真实入口及其沿默认因果关系可达的最小投影。
 - 默认产品不提供自动或独立 process projection，不把多个真实入口拼成一个业务过程。
 - Pipeline generator `pipeline.generator.flow`、generator id `flow` 和 output id `flow` 是唯一公开 Flow 产品身份。
-- `cap4kAnalysisPlan` 和 `cap4kAnalysisGenerate` 是 Flow planning 与 generation 的公开 task lane。
+- `keelAnalysisPlan` 和 `keelAnalysisGenerate` 是 Flow planning 与 generation 的公开 task lane。
 - 已退役的 `cap4k-plugin-code-analysis-flow-export`、`cap4kFlow*` tasks、plugin id、alias 和第二套 output contract 不得恢复。
 
 ## 事实输入
@@ -164,7 +164,7 @@ Issue #55 观察到旧项目中“外部事实到达 follow-up Command 后，后
 - Pebble 模板只负责写出 planner 提供的内容，不决定节点、边、入口、路径压缩或 Flow 数量。
 - 项目用户可以启用或禁用 `flow`、配置 output root，并按模板合同调整呈现；不能注入自定义遍历、root 或 stitching 算法。
 - 本合同不新增 topology DSL、arbitrary user projection 或 process profile。
-- 需要不同图的高级消费者可以读取 raw Graph 并在 cap4k 产品边界之外生成自有视图。若未来多个项目形成稳定共同需求，应创建独立 Change，设计由插件拥有、命名明确、合同固定的 projection profile，而不是在模板中实现图语义。
+- 需要不同图的高级消费者可以读取 raw Graph 并在 Keel 产品边界之外生成自有视图。若未来多个项目形成稳定共同需求，应创建独立 Change，设计由插件拥有、命名明确、合同固定的 projection profile，而不是在模板中实现图语义。
 
 ## Capability 与公开投影
 
@@ -193,7 +193,7 @@ Focused tests 必须覆盖：
 - 合法零 Flow 与无效 Graph evidence 的区别；
 - 含 `operation [METHOD /path/{id}]`、引号、反斜杠、换行与 HTML-sensitive 字符的节点名称生成单个语法有效的 quoted Mermaid label，并保持 JSON identity、节点/边数量和 relationship 不变。
 
-Gradle functional fixture 必须实际执行 `cap4kAnalysisPlan` 和 `cap4kAnalysisGenerate`，并核对：
+Gradle functional fixture 必须实际执行 `keelAnalysisPlan` 和 `keelAnalysisGenerate`，并核对：
 
 - entry JSON、Mermaid、index 均实际生成；
 - `entryId`、entry type、Controller/Endpoint HTTP/Endpoint RPC Provider/Temporal Trigger relationship、节点/边计数和 `flowCount` 一致；
