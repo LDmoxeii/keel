@@ -8,6 +8,7 @@
 | 修改领域结构 | [模型切片](reference/model-input.md) · [项目配置](reference/keel-yaml.md) · [枚举](reference/enum-manifest.md) · [值对象](reference/value-object-manifest.md) |
 | 判断哪些文件可以编辑 | [生成计划](reference/plan-json.md) · [源码归属](reference/outputs.md) |
 | 接入 Gradle | [插件参考](reference/gradle-plugin.md) · [生成与更新任务](generator/generation-tasks.md) |
+| 判断请求如何执行、失败后谁负责恢复 | [事务、事件与 Endpoint](reference/runtime.md) |
 | 核对持久化映射 | [项目模板与原生映射](reference/db-schema.md) · [运行时数据库资源](reference/runtime-database-schema.md) |
 | 判断模型是否同步、源码是否漂移 | [模型与生成基线](commands/evidence.md) · [受管声明核验](commands/verify.md) |
 | 排查实际代码结构 | [结构观测](commands/observe.md) · [分析证据](generator/analysis-evidence.md) · [分析产物](reference/analysis-outputs.md) |

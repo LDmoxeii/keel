@@ -1,0 +1,66 @@
+# Default Publication Flow
+
+> 历史资料，不代表当前版本。请从 [Keel 使用入口](../../../public/index.md)查阅现行用法。
+
+默认发布路径展示 `cap4k-reference-content-studio` 如何把 [Aggregate](../concepts/modeling-building-blocks/aggregate.md)、[Domain Event](../concepts/modeling-building-blocks/domain-event.md)、[Integration Event](../concepts/modeling-building-blocks/integration-event.md)、[Command](../concepts/execution-and-ownership/command.md) 和 [Subscriber](../concepts/execution-and-ownership/subscriber.md) 串成一条可审查的业务流程。
+
+这条路径的业务范围是：content draft -> submit review -> approve review -> media-processing callback -> content published。
+
+## Entry Files
+
+默认路径的手工操作入口是这些 `.http` 文件：
+
+- `http/content.http`
+- `http/review.http`
+- `http/query.http`
+- `http/media-processing.http`
+
+对应的 runtime smoke 证据主要是 `ContentStudioHappyPathHttpSmokeTest` 和 `MediaProcessingCallbackIntegrationEventSmokeTest`。
+
+## Flow
+
+1. `http/content.http` 调用 `POST /contents`，adapter layer 的 controller 把 HTTP payload 转成 `CreateContentDraftCmd.Request`。
+2. `CreateContentDraftCmd` 使用 `ContentFactory` 创建 `Content` draft。`ContentBehavior.kt` 中的 `onCreate` 记录 `ContentDraftCreatedDomainEvent`。
+3. `http/review.http` 先调用 `POST /contents/{contentId}/submit-review`，再调用 `POST /contents/{contentId}/approve`。这两步分别进入 `SubmitContentForReviewCmd` 和 `ApproveContentReviewCmd`。
+4. `Content.approve` 在审核通过后记录 `ContentReviewApprovedDomainEvent`。如果内容还没有媒体就绪时间，它还会记录 `ContentRequiresMediaProcessingDomainEvent`。
+5. `ContentRequiresMediaProcessingDomainEventSubscriber` 接收 domain event，并发送 `StartMediaProcessingCmd`。该 command 创建或复用媒体处理任务。
+6. `http/query.http` 查询 `GET /media-processing/{contentId}`，等任务出现后复制 `task.externalTaskId`。
+7. `http/media-processing.http` 通过 `POST /cap4k/integration-event/http/consume?...` 进入 framework integration-event HTTP transport，由 runtime consume、parse 和 dispatch 为 typed integration event。
+8. `MediaProcessingCallbackIntegrationEventSubscriber` 接收 typed `MediaProcessingCallbackIntegrationEvent`，解释外部事实并委托 `MarkMediaProcessingSucceededCmd`。该 command 标记媒体任务成功，并写入 `MediaProcessingResultSnapshot`。
+9. `MediaProcessingSucceededDomainEventSubscriber` 接收媒体成功事件，并发送 `RecordContentMediaReadyCmd`。
+10. `Content.recordMediaReady` 写入媒体就绪时间。如果审核已通过且内容尚未发布，它会记录 `ContentPublicationReadyDomainEvent`。
+11. `ContentPublicationReadyDomainEventSubscriber` 发送 `PublishContentCmd`。`PublishContentCmd` 只发布 `ReleasePolicy.IMMEDIATE` 且已经 publication-ready 的内容。
+12. `Content.publish` 把 `contentStatus` 推进到 `PUBLISHED`，并记录 `ContentPublishedDomainEvent`。`ContentPublishedDomainEventSubscriber` 是后续发布事实的 subscriber 锚点。
+
+## Why This Uses Explicit Reactions
+
+默认路径用明确的 Domain Event、Integration Event、Subscriber 和 Command 表达因果关系。媒体处理 callback 是一次 inbound Integration Event；发布准备后的 `PublishContentCmd` 是 application reaction。
+
+重点是 Aggregate 保护发布不变量，Domain Event 表达不可变历史事实，Subscriber 把事实转成 application layer 的下一步 Command。需要异步本地推进时使用可靠 Command，而不是普通事件 `@Async` Handler。
+
+## Code Anchors
+
+- `ContentBehavior.kt`
+- `ContentFactory.kt`
+- `CreateContentDraftCmd`
+- `SubmitContentForReviewCmd`
+- `ApproveContentReviewCmd`
+- `StartMediaProcessingCmd`
+- `MarkMediaProcessingSucceededCmd`
+- `RecordContentMediaReadyCmd`
+- `PublishContentCmd`
+- `ContentRequiresMediaProcessingDomainEventSubscriber`
+- `MediaProcessingCallbackIntegrationEventSubscriber`
+- `MediaProcessingSucceededDomainEventSubscriber`
+- `ContentPublicationReadyDomainEventSubscriber`
+- `ContentPublishedDomainEventSubscriber`
+
+## Evidence Anchors
+
+- `ContentStudioHappyPathHttpSmokeTest`
+- `MediaProcessingCallbackIntegrationEventSmokeTest`
+- 本地 `build/keel/views/flows/index.json`
+- 本地 `build/keel/views/flows/<slug>.json`
+- 本地 `build/keel/views/flows/<slug>.architecture.json`
+
+这些 evidence surfaces 用来交叉检查 HTTP path、controller flow、integration-event subscriber flow 和 application command flow 是否和手工 `.http` 路径一致。flow 输出在本地 analysis 入口运行后生成，不进入提交源码面。

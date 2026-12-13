@@ -179,6 +179,8 @@ object CapabilityContractPathCatalog {
         CapabilityContractPathRule("AGENTS.md", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
         CapabilityContractPathRule("scripts/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
         CapabilityContractPathRule("docs/comet/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
+        CapabilityContractPathRule("docs/history/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
+        CapabilityContractPathRule("docs/keel/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
         CapabilityContractPathRule("docs/superpowers/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
         CapabilityContractPathRule("buildSrc/**", emptyList(), CapabilityContractPathClassification.SUPPORT),
         CapabilityContractPathRule("gradle/**", emptyList(), CapabilityContractPathClassification.SUPPORT),

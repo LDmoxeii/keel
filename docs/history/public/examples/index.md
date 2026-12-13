@@ -1,0 +1,25 @@
+# Examples
+
+> 历史资料，不代表当前版本。请从 [Keel 使用入口](../../../public/index.md)查阅现行用法。
+
+`examples/` 把 public docs 里的概念和架构规则落到同一个可检查的参考项目上。本章只使用 sibling repo `cap4k-reference-content-studio` 作为示例宇宙；阅读这里的页面时，不需要在多个虚构项目之间切换。
+
+推荐阅读方式是先在 public docs 页面理解一个设计点，再回到 sibling repo 查看完整代码、设计输入、生成计划、`.http` 文件、测试和分析证据。public docs 负责解释“为什么这样建模”和“应该看哪里”；`cap4k-reference-content-studio` 负责展示完整实现和可运行参考流程。
+
+## Pages
+
+- [Reference Content Studio](reference-content-studio.md)：参考项目总览、四个模块、业务场景和证据面。
+- [Run The Reference Project](run-the-reference-project.md)：README 已验证的启动入口、`.http` 阅读顺序和本地观察路径。
+- [Default Publication Flow](default-publication-flow.md)：从内容草稿到审核、媒体处理回调、最终发布的默认路径。
+- [Value Object And Type Inputs](value-object-and-type-inputs.md)：`MediaProcessingResultSnapshot`、`ReleasePolicy`、`MediaProcessingResultStatus` 与 type input manifests。
+- [Generation And Analysis Evidence](generation-and-analysis-evidence.md)：区分模型、生成计划与源码观测。
+
+## How To Use
+
+读概念页时，先抓住概念边界，再打开 examples 里的对应页面。例如 [Aggregate](../concepts/modeling-building-blocks/aggregate.md)、[Value Object](../concepts/modeling-building-blocks/value-object.md)、[Domain Event](../concepts/modeling-building-blocks/domain-event.md)、[Integration Event](../concepts/modeling-building-blocks/integration-event.md)、[Command](../concepts/execution-and-ownership/command.md)、[Subscriber](../concepts/execution-and-ownership/subscriber.md) 和 [External Capability](../concepts/execution-and-ownership/external-capability-anti-corruption-layer.md) 都可以在 `cap4k-reference-content-studio` 找到直接锚点。
+
+读架构页时，先看 [Architecture](../architecture/index.md) 对四层职责的说明，再用本章里的参考项目映射到 `domain`、`application`、`adapter`、`start` 四个模块。这样可以把 Clean Architecture 规则、generated skeleton、handwritten logic 和测试边界放在同一组文件里检查。
+
+参考项目中的业务测试和 `.http` 示例用于理解业务场景；当前输入格式以 [模型输入](../../../public/reference/model-input.md) 为准。
+
+运行 README 中的 generation / analysis 命令后，还可以在本地 `build/keel/` 下查看 `plan.json` 和 `analysis-plan.json`，并在 `build/keel/views/flows/` 下查看 flow artifacts。

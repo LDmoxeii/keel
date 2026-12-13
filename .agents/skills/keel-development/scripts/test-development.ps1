@@ -39,6 +39,13 @@ $impact = Get-KeelImpact -ChangedPaths $production -Facts $facts
 foreach ($path in $production) {
     if (-not $impact.Matched[$path].Seeds.Count) { throw "No capability owner: $path" }
 }
+# 历史页面不是当前用法，但移出公开目录时旧路径仍要触发公开文档审查。
+$previous = 'docs/public/concepts/index.md'
+$archived = 'docs/history/public/concepts/index.md'
+$internal = Get-KeelImpact -ChangedPaths @($archived, 'docs/keel/keel-product-family-positioning.md') -Facts $facts
+if ($internal.Direct.Count -or $internal.Matched.Count -ne 2) { throw 'Internal documents must have governance rules without product seeds' }
+$moved = Get-KeelImpact -ChangedPaths @(Get-ChangedPaths -Lines @("R096`t$previous`t$archived")) -Facts $facts
+if (($moved.Direct -join ',') -ne 'projection.public-docs') { throw "Missing public documentation review: $previous" }
 $unknown = 'new/keel-unassigned/src/main/kotlin/Example.kt'
 try {
     $null = Get-KeelImpact -ChangedPaths @($unknown) -Facts $facts

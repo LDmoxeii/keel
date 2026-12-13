@@ -186,6 +186,20 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/public/index.md') -Destination $brokenLinkPage -Force
 
     $publicIndex = Join-Path $tempRoot 'docs/public/index.md'
+    # 两个旧页面互相引用，且在示例里出现，也不等于用户能从入口访问它们。
+    $oldPage = Join-Path $tempRoot 'docs/public/old.md'
+    $otherPage = Join-Path $tempRoot 'docs/public/other.md'
+    Set-Content -LiteralPath $oldPage -Value '[Other](other.md)' -Encoding UTF8
+    Set-Content -LiteralPath $otherPage -Value '[Old](old.md)' -Encoding UTF8
+    Add-Content -LiteralPath $publicIndex -Value @(
+        '~~~', '[Example](old.md)', '~~~', '<!-- [Removed](old.md) -->', '`[Example](old.md)`'
+    ) -Encoding UTF8
+    Invoke-Validator -Root $tempRoot -ExpectedExitCode 1 -ExpectedPatterns @('(?s)Unreachable Public surface.*old.md.*other.md')
+    Add-Content -LiteralPath $publicIndex -Value '[Entry](old.md#topic)' -Encoding UTF8
+    Invoke-Validator -Root $tempRoot -ExpectedExitCode 0
+    Remove-Item -LiteralPath $oldPage, $otherPage
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/public/index.md') -Destination $publicIndex -Force
+
     Add-Content -LiteralPath $publicIndex -Value "`n<!-- IMAGE_PROMPT: internal-only -->" -Encoding UTF8
     Invoke-ManagedDriftFixture -Root $tempRoot -Patterns @('production\s+metadata')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/public/index.md') -Destination $publicIndex -Force

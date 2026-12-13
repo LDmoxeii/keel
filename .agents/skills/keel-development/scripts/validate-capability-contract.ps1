@@ -137,7 +137,7 @@ function Assert-PublicTaskContracts {
 }
 
 try {
-    & (Join-Path $PSScriptRoot 'validate-local-markdown-links.ps1') -RepoRoot $repoRoot -Paths @('README.md', 'README.en.md', 'tooling/keel-gradle-plugin/README.md', 'docs/public') -Label 'Public surface' | Out-Null
+    & (Join-Path $PSScriptRoot 'validate-local-markdown-links.ps1') -RepoRoot $repoRoot -Paths @('README.md', 'README.en.md', 'tooling/keel-gradle-plugin/README.md', 'docs/public') -Label 'Public surface' -CheckNavigation | Out-Null
 
     $resolvedFacts = (Resolve-Path -LiteralPath $FactsFile -ErrorAction Stop).Path
     $facts = Get-Content -LiteralPath $resolvedFacts -Raw -Encoding UTF8 | ConvertFrom-Json
