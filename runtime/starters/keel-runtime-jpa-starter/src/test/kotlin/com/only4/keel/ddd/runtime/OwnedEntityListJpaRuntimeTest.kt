@@ -1,20 +1,9 @@
 package com.only4.keel.ddd.runtime
 
 import com.only4.keel.ddd.core.domain.aggregate.OwnedEntityList
-import com.only4.keel.ddd.core.application.context.ExecutionContextAccessor
-import com.only4.keel.ddd.core.application.context.ExecutionContextSnapshot
-import com.only4.keel.ddd.core.domain.managed.DefaultManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.DefaultManagedFieldRegistry
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinatorSupport
-import com.only4.keel.ddd.core.domain.managed.ManagedExplicitValuePolicy
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldBinding
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldCatalog
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldLifecycle
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldRole
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldRuntimeSupport
-import com.only4.keel.ddd.core.domain.managed.ManagedValueAuthority
-import com.only4.keel.ddd.core.domain.managed.PersistenceParticipation
-import com.only4.keel.ddd.core.domain.managed.StandardManagedEntityInitializer
+import com.only4.keel.ddd.core.domain.identity.DefaultIdentityAdmissionCoordinator
+import com.only4.keel.ddd.core.domain.identity.EntityIdentity
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinatorSupport
 import com.only4.keel.ddd.runtime.ownedentitylistfixture.OwnedEntityListFile
 import com.only4.keel.ddd.runtime.ownedentitylistfixture.OwnedEntityListItem
 import com.only4.keel.ddd.runtime.ownedentitylistfixture.OwnedEntityListRoot
@@ -55,7 +44,7 @@ class OwnedEntityListJpaRuntimeTest {
 
     @AfterEach
     fun resetAdmissionCoordinator() {
-        ManagedEntityAdmissionCoordinatorSupport.reset()
+        IdentityAdmissionCoordinatorSupport.reset()
     }
 
     @Test
@@ -205,46 +194,16 @@ private class TimingChildAdmissionFixture {
         private set
 
     fun configure() {
-        val binding = ManagedFieldBinding(
-            entityType = TimingChild::class,
-            fieldName = "id",
-            persistencePropertyName = "id",
-            columnName = "id",
-            targetType = String::class,
-            nullable = false,
-            policyKey = "identifier.uuid7",
-            role = ManagedFieldRole.IDENTIFIER,
-            explicitValue = ManagedExplicitValuePolicy.PRESERVE_IF_VALID,
-            lifecycles = setOf(ManagedFieldLifecycle.ENTITY_ADMISSION),
-            handlerQualifier = "identifier.uuid7",
-            handlerSlot = null,
-            semanticValueType = String::class,
-            valueAdapterQualifier = null,
-            persistence = PersistenceParticipation(
-                insert = ManagedValueAuthority.FRAMEWORK,
-                update = ManagedValueAuthority.NONE,
-            ),
-            runtimeSupport = ManagedFieldRuntimeSupport.ApplicationIdentifier(
-                isAbsent = { it == null },
-                allocateTarget = {
-                    nextCalls++
-                    check(!failAllocation) { "allocation failed" }
-                    "timing-child-$nextCalls"
-                },
-                validateTarget = { value -> require((value as String).isNotBlank()) },
-            ),
+        val identity = EntityIdentity(
+            TimingChild::class,
+            read = TimingChild::currentId,
+            allocate = {
+                nextCalls++
+                check(!failAllocation) { "allocation failed" }
+                it.assignId("timing-child-$nextCalls")
+            },
+            validate = { require(it.isNotBlank()) },
         )
-        val registry = DefaultManagedFieldRegistry(
-            catalogs = listOf(object : ManagedFieldCatalog {
-                override val bindings = listOf(binding)
-            }),
-            initializers = listOf(StandardManagedEntityInitializer()),
-        )
-        ManagedEntityAdmissionCoordinatorSupport.configure(
-            DefaultManagedEntityAdmissionCoordinator(
-                registry = registry,
-                executionContextAccessor = ExecutionContextAccessor { ExecutionContextSnapshot.EMPTY },
-            )
-        )
+        IdentityAdmissionCoordinatorSupport.configure(DefaultIdentityAdmissionCoordinator(listOf(identity)))
     }
 }

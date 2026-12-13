@@ -11,7 +11,6 @@ import com.only4.keel.plugin.pipeline.api.AggregateMetadataRecord
 import com.only4.keel.plugin.pipeline.api.AggregateCreationGraphModel
 import com.only4.keel.plugin.pipeline.api.AggregateCreationNodeModel
 import com.only4.keel.plugin.pipeline.api.AggregateCreationRelationModel
-import com.only4.keel.plugin.pipeline.api.AggregateIdPolicyKind
 import com.only4.keel.plugin.pipeline.api.AggregateRef
 import com.only4.keel.plugin.pipeline.api.AggregateDiagnostics
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
@@ -55,9 +54,7 @@ import com.only4.keel.plugin.pipeline.api.StrongIdKind
 import com.only4.keel.plugin.pipeline.api.StrongIdModel
 import com.only4.keel.plugin.pipeline.api.JsonValuePersistenceProjection
 import com.only4.keel.plugin.pipeline.api.OwnedRelationCardinality
-import com.only4.keel.plugin.pipeline.api.OwnedManagedFieldPolicyDefinition
-import com.only4.keel.plugin.pipeline.api.ManagedValueAuthority
-import com.only4.keel.plugin.pipeline.api.ManagedCreationInputPolicy
+import com.only4.keel.plugin.pipeline.api.AggregateIdPolicyControl
 import com.only4.keel.plugin.pipeline.api.SemanticDefaultExpression
 import com.only4.keel.plugin.pipeline.api.SemanticFieldSnapshot
 import com.only4.keel.plugin.pipeline.api.SemanticListTypeRef
@@ -78,7 +75,6 @@ interface CanonicalAssembler {
     fun assemble(
         config: ProjectConfig,
         snapshots: List<SourceSnapshot>,
-        managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition> = emptyList(),
     ): CanonicalAssemblyResult
 }
 
@@ -86,7 +82,6 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
     override fun assemble(
         config: ProjectConfig,
         snapshots: List<SourceSnapshot>,
-        managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
     ): CanonicalAssemblyResult {
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
         val designSnapshot = snapshots.filterIsInstance<DesignSpecSnapshot>().firstOrNull()
@@ -151,6 +146,11 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             }
 
             if (unsupportedReason == null) {
+                table.columns.filter { it.allocation != null }.forEach { column ->
+                    require(isTablePrimaryKeyColumn(table, column) &&
+                        column.allocation in setOf("uuid7", "assigned", "database-identity")
+                    ) { "${table.tableName}.${column.name}.allocation: invalid identifier allocation ${column.allocation}" }
+                }
                 supportedTables += table
             } else {
                 unsupportedTables += UnsupportedAggregateTable(tableName = table.tableName, reason = unsupportedReason)
@@ -191,35 +191,33 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
 
         val generatedOwnStrongIdsByTableName = supportedTables
             .mapNotNull { table ->
-                generatedOwnStrongId(config, table)?.let { strongId ->
+                generatedOwnStrongId(table)?.let { strongId ->
                     table.tableName.lowercase(Locale.ROOT) to strongId
                 }
             }
             .toMap()
         val aggregateRootIdsByTable = supportedTables
             .filter { it.aggregateRoot }
-            .mapNotNull { table ->
-                generatedOwnStrongIdsByTableName[table.tableName.lowercase(Locale.ROOT)]
-                    ?.let { strongId ->
-                        val idPackage = artifactLayout.aggregateEntityPackage(
-                            AggregateNaming.tableSegment(table.tableName)
-                        )
-                        table.tableName.lowercase(Locale.ROOT) to AggregateRootStrongId(
-                            qualifiedTypeName = "$idPackage.${strongId.typeName}",
-                            generated = strongId,
-                        )
-                    }
+            .associate { table ->
+                val key = table.tableName.lowercase(Locale.ROOT)
+                val column = table.columns.single { isTablePrimaryKeyColumn(table, it) }
+                val strongId = generatedOwnStrongIdsByTableName[key]
+                val type = if (strongId == null) column.kotlinType else {
+                    val idPackage = artifactLayout.aggregateEntityPackage(AggregateNaming.tableSegment(table.tableName))
+                    "$idPackage.${strongId.typeName}"
+                }
+                key to AggregateRootId(type, column, strongId)
             }
-            .toMap()
-        val aggregateRootIdsByName = aggregateRootIdsByTable.mapKeys { (tableName, _) ->
-            AggregateNaming.entityName(supportedTablesByName.getValue(tableName).tableName)
+        val aggregateRootIdsByName = aggregateRootIdsByTable.mapKeys { (key, _) ->
+            val table = supportedTablesByName.getValue(key)
+            table.aggregateName ?: AggregateNaming.entityName(table.tableName)
         }
         fun resolveAggregateId(field: SemanticFieldSnapshot): SemanticFieldSnapshot {
             val reference = field.aggregateIdReference ?: return field
             val id = aggregateRootIdsByTable[reference.tableName.lowercase(Locale.ROOT)]
                 ?: throw ModelException(
                     ErrorCode.MODEL_SHAPE, reference.sourceFile, reference.sourceKey,
-                    "聚合 ${reference.aggregateName} 不生成 Strong ID",
+                    "聚合 ${reference.aggregateName} 没有可用的聚合根主键",
                 )
             return field.copy(
                 typeExpression = id.qualifiedTypeName + if (field.typeExpression.endsWith("?")) "?" else "",
@@ -245,8 +243,8 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             val fields = table.columns
                 .filterNot { it.parentRef }
                 .map { column ->
-                    val fieldName = lowerCamelIdentifier(column.name)
-                    val resolvedType = resolveStrongIdFieldType(
+                    val fieldName = column.fieldName ?: lowerCamelIdentifier(column.name)
+                    val resolvedType = resolveReferenceType(
                         tableName = table.tableName,
                         column = column,
                         aggregateRootIdsByName = aggregateRootIdsByName,
@@ -439,38 +437,15 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             typeRegistry = config.typeRegistry.entries,
             artifactLayout = artifactLayout,
         )
-        val managedFieldPolicies = ManagedFieldPolicyResolver.resolve(
-            config = config,
-            entities = entities,
-            tables = supportedTables,
-            contributedDefinitions = managedFieldPolicyDefinitions,
-        )
-        val aggregatePersistenceProviderControls = AggregatePersistenceProviderInference.infer(
-            tables = supportedTables,
-            resolvedPolicies = managedFieldPolicies,
-        )
-        val aggregateIdPolicyControls = managedFieldPolicies.map { policy ->
-            val entity = entities.single {
-                it.name == policy.entityName && it.packageName == policy.entityPackageName
-            }
-            val identifier = policy.requireIdentifier()
-            val kind = when (identifier.persistence.insert) {
-                ManagedValueAuthority.DATABASE,
-                ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                -> AggregateIdPolicyKind.DATABASE_SIDE
-                else -> AggregateIdPolicyKind.APPLICATION_SIDE
-            }
-            AggregateIdPolicyResolver.toControl(
-                entity = entity,
-                strategy = identifierStrategy(identifier.policyKey),
-                kind = kind,
-            )
+        val aggregateIdPolicyControls = entities.map { entity ->
+            val table = supportedTablesByName.getValue(entity.tableName.lowercase(Locale.ROOT))
+            val strategy = table.columns.single { isTablePrimaryKeyColumn(table, it) }.allocation ?: "uuid7"
+            AggregateIdPolicyResolver.validateType(config, entity, strategy)
+            AggregateIdPolicyResolver.toControl(entity, strategy)
         }
-        val aggregatePersistenceFieldControls = AggregatePersistenceFieldBehaviorInference.infer(managedFieldPolicies)
         val aggregateRelations = AggregateRelationInference.fromTables(
             artifactLayout = artifactLayout,
             tables = supportedTables,
-            managedFieldPolicies = managedFieldPolicies,
             skippedTableNames = if (aggregatePolicy == UnsupportedTablePolicy.SKIP) {
                 unsupportedTables.map { it.tableName.lowercase(Locale.ROOT) }.toSet()
             } else {
@@ -482,7 +457,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             artifactLayout = artifactLayout,
             entities = entities,
             relations = aggregateRelations,
-            resolvedPolicies = managedFieldPolicies,
+            identifiers = aggregateIdPolicyControls,
             catalog = semanticTypeCatalog,
         )
         validateValueObjectPersistenceProjectionIdentities(
@@ -560,10 +535,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
                 sharedEnums = sharedEnums,
                 aggregateRelations = aggregateRelations,
                 aggregateEntityJpa = aggregateEntityJpa,
-                aggregatePersistenceFieldControls = aggregatePersistenceFieldControls,
-                aggregatePersistenceProviderControls = aggregatePersistenceProviderControls,
                 aggregateIdPolicyControls = aggregateIdPolicyControls,
-                managedFieldPolicies = managedFieldPolicies,
                 strongIds = strongIds,
                 valueObjects = valueObjects,
                 aggregateCreationGraphs = aggregateCreationGraphs,
@@ -580,20 +552,31 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         val backing: ResolvedStrongIdBacking,
     )
 
-    private data class AggregateRootStrongId(
+    private data class AggregateRootId(
         val qualifiedTypeName: String,
-        val generated: GeneratedOwnStrongId,
+        val column: DbColumnSnapshot,
+        val generated: GeneratedOwnStrongId?,
     )
 
-    private fun resolveStrongIdFieldType(
+    private fun resolveReferenceType(
         tableName: String,
         column: DbColumnSnapshot,
-        aggregateRootIdsByName: Map<String, AggregateRootStrongId>,
+        aggregateRootIdsByName: Map<String, AggregateRootId>,
     ): String? {
         val reference = column.references?.takeIf { it.isNotBlank() }
         if (reference != null) {
             val aggregateRootId = requireNotNull(aggregateRootIdsByName[reference]) {
                 "model references '$reference' but it does not match a generated aggregate root"
+            }
+            if (aggregateRootId.generated == null) {
+                val target = aggregateRootId.column
+                require(column.jdbcType == target.jdbcType &&
+                    column.kotlinType.removePrefix("kotlin.") == target.kotlinType.removePrefix("kotlin.")
+                ) {
+                    "aggregate reference $tableName.${column.name} storage ${column.kotlinType} " +
+                        "does not match $reference backing ${target.kotlinType}"
+                }
+                return aggregateRootId.qualifiedTypeName
             }
             val referenceBacking = AggregateStrongIdBackingResolver.resolve(
                 tableName = tableName,
@@ -611,18 +594,16 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         return null
     }
 
-    private fun generatedOwnStrongId(config: ProjectConfig, table: DbTableSnapshot): GeneratedOwnStrongId? {
+    private fun generatedOwnStrongId(table: DbTableSnapshot): GeneratedOwnStrongId? {
         val primaryKeyColumn = table.primaryKey.singleOrNull() ?: return null
         val idColumn = table.columns.firstOrNull { it.name.equals(primaryKeyColumn, ignoreCase = true) }
             ?: return null
-        val strategy = when (identifierPolicyKey(config, idColumn)) {
-            "identifier.uuid7" -> "uuid7"
-            else -> return null
-        }
+        val strategy = idColumn.allocation ?: "uuid7"
         require(idColumn.references.isNullOrBlank()) {
             "primary key ${table.tableName}.${idColumn.name} cannot also reference another aggregate"
         }
 
+        if (strategy != "uuid7") return null
         return GeneratedOwnStrongId(
             typeName = ownStrongIdTypeName(AggregateNaming.entityName(table.tableName)),
             strategy = strategy,
@@ -635,19 +616,6 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         column: DbColumnSnapshot,
     ): Boolean = table.primaryKey.any { it.equals(column.name, ignoreCase = true) }
 
-    private fun identifierPolicyKey(config: ProjectConfig, column: DbColumnSnapshot): String =
-        column.managed
-            ?: config.managedFields.columnPolicyDefaults.entries
-                .singleOrNull { (name, _) -> name.equals(column.name, ignoreCase = true) }
-                ?.value
-            ?: config.managedFields.identifierDefaultPolicy
-
-    private fun identifierStrategy(policyKey: String): String = when (policyKey) {
-        "identifier.uuid7" -> "uuid7"
-        "identifier.assigned" -> "assigned"
-        "identifier.database-identity" -> "identity"
-        else -> policyKey.removePrefix("identifier.")
-    }
 
     private fun ownStrongIdTypeName(entityName: String): String = "${entityName}Id"
 
@@ -1639,10 +1607,9 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         artifactLayout: ArtifactLayoutResolver,
         entities: List<EntityModel>,
         relations: List<com.only4.keel.plugin.pipeline.api.AggregateRelationModel>,
-        resolvedPolicies: List<com.only4.keel.plugin.pipeline.api.ResolvedManagedEntityPolicy>,
+        identifiers: List<AggregateIdPolicyControl>,
         catalog: CanonicalTypeCatalog,
     ): List<AggregateCreationGraphModel> {
-        if (resolvedPolicies.isEmpty()) return emptyList()
         val entitiesByFqn = entities.associateBy { "${it.packageName}.${it.name}" }
         val ownedRelations = relations.filter { it.owned }
         AggregateCreationGraphValidator.validate(entities, ownedRelations)
@@ -1666,7 +1633,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             )
         }
         val creationCatalog = catalog.plus(creationIdentityByEntityFqn.values)
-        val policiesByEntity = resolvedPolicies.associateBy { "${it.entityPackageName}.${it.entityName}" }
+        val policiesByEntity = identifiers.associateBy { "${it.entityPackageName}.${it.entityName}" }
 
         return entities.filter { it.aggregateRoot }.map { root ->
             val rootFqn = "${root.packageName}.${root.name}"
@@ -1719,9 +1686,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
                     entity = entity,
                     identity = valueIdentity,
                     relations = directRelations,
-                    resolvedPolicy = requireNotNull(policiesByEntity[entityFqn]) {
-                        "owned creation graph ${root.name} is missing resolved write surface for $entityFqn"
-                    },
+                    identifier = policiesByEntity.getValue(entityFqn),
                     catalog = creationCatalog,
                     creationIdentityByEntityFqn = creationIdentityByEntityFqn,
                     role = SemanticValueRole.OWNED_ENTITY_CREATION,
@@ -1743,9 +1708,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
                     ownerAggregateName = root.name,
                 ),
                 relations = rootRelations,
-                resolvedPolicy = requireNotNull(policiesByEntity[rootFqn]) {
-                    "aggregate creation graph ${root.name} is missing resolved write surface for $rootFqn"
-                },
+                identifier = policiesByEntity.getValue(rootFqn),
                 catalog = creationCatalog,
                 creationIdentityByEntityFqn = creationIdentityByEntityFqn,
                 role = SemanticValueRole.FACTORY_PAYLOAD,
@@ -1765,18 +1728,16 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         entity: EntityModel,
         identity: CanonicalTypeIdentity,
         relations: List<AggregateCreationRelationModel>,
-        resolvedPolicy: com.only4.keel.plugin.pipeline.api.ResolvedManagedEntityPolicy,
+        identifier: AggregateIdPolicyControl,
         catalog: CanonicalTypeCatalog,
         creationIdentityByEntityFqn: Map<String, CanonicalTypeIdentity>,
         role: SemanticValueRole,
     ): SemanticValueDefinition {
         val aggregateContext = listOf(requireNotNull(identity.ownerAggregateName))
-        val scalarFields = scalarCreationFieldNames(entity, resolvedPolicy).map { fieldName ->
+        val scalarFields = scalarCreationFieldNames(entity, identifier).map { fieldName ->
             val field = entity.fields.single { it.name == fieldName }
-            val managedPolicy = resolvedPolicy.fields.singleOrNull { it.fieldName == field.name }
-            val optionalInput = managedPolicy?.creationInput == ManagedCreationInputPolicy.OPTIONAL
             val expression = (field.typeBinding?.takeIf { it.isNotBlank() } ?: field.type) +
-                if (field.nullable || optionalInput) "?" else ""
+                if (field.nullable) "?" else ""
             val fieldPath = "${identity.fqn}.${field.name}"
             val type = catalog.resolveExpression(
                 expression = expression,
@@ -1787,13 +1748,8 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             SemanticValueField(
                 name = field.name,
                 type = type,
-                defaultValue = if (optionalInput) {
-                    SemanticDefaultExpression("null", "null")
-                } else {
-                    // 可空字段允许省略：新增一个可选字段不应破坏既有创建调用。
-                    compileEntityFieldDefault(field, type, fieldPath)
-                        ?: if (field.nullable) SemanticDefaultExpression("null", "null") else null
-                },
+                defaultValue = compileEntityFieldDefault(field, type, fieldPath)
+                    ?: if (field.nullable) SemanticDefaultExpression("null", "null") else null,
                 sourcePath = fieldPath,
             )
         }
@@ -1887,24 +1843,10 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
 
     private fun scalarCreationFieldNames(
         entity: EntityModel,
-        resolvedPolicy: com.only4.keel.plugin.pipeline.api.ResolvedManagedEntityPolicy,
-    ): List<String> {
-        val exposeIdentifier = resolvedPolicy.fields
-            .singleOrNull { it.fieldName == entity.idField.name }
-            ?.creationInput in setOf(
-                ManagedCreationInputPolicy.REQUIRED,
-                ManagedCreationInputPolicy.OPTIONAL,
-            )
-        return resolvedPolicy.writeSurface.createAllowedFields
-        .filter { it != entity.idField.name || exposeIdentifier }
-        .also { fieldNames ->
-            fieldNames.firstOrNull { fieldName -> entity.fields.none { it.name == fieldName } }?.let { missing ->
-                throw IllegalArgumentException(
-                    "resolved creation write surface ${entity.packageName}.${entity.name} references missing field $missing",
-                )
-            }
-        }
-    }
+        identifier: AggregateIdPolicyControl,
+    ): List<String> = entity.fields
+        .filter { it.name != entity.idField.name || identifier.strategy == "assigned" }
+        .map { it.name }
 
     private fun buildAggregateRootNameByEntity(entities: List<EntityModel>): Map<String, String> =
         entities.associate { entity -> entityKey(entity) to resolveAggregateRootEntity(entity, entities).name }

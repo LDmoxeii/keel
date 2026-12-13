@@ -91,8 +91,8 @@ $uowContractText = Get-EffectiveRuntimeSpecText -Capability 'application-executi
 if ($uowContractText -match 'retry/archive') {
     throw 'Application execution/UoW contract must not reference the retired archive path.'
 }
-Assert-ContainsRuntimeFact $uowContractText 'persistence, claim, retry, redrive, and the final terminal transition' 'Application execution/UoW contract must describe current origin-context propagation.'
-Assert-ContainsRuntimeFact $uowContractText 'there is no current archive path' 'Application execution/UoW contract must state that no archive path currently exists.'
+Assert-ContainsRuntimeFact $uowContractText '可靠记录从持久化、领取、重试、重新投递到最终状态保留来源上下文' 'Application execution/UoW contract must describe current origin-context propagation.'
+Assert-ContainsRuntimeFact $uowContractText '没有记录归档路径' 'Application execution/UoW contract must state that no archive path currently exists.'
 
 $retryContractText = Get-EffectiveRuntimeSpecText -Capability 'runtime-retry-policy-snapshot'
 $requiredRetryFacts = [ordered]@{

@@ -36,13 +36,13 @@ class WebJpaScaffoldTest {
                 context: sales
                 table: invoice
                 fields:
-                  id: { type: uuid, managed: identifier.uuid7 }
+                  id: { type: uuid }
                   code: { type: string, max: 64, required: true }
             """.trimIndent()
         )
         val expected = setOf(
-            "Invoice.kt", "InvoiceId.kt", "InvoiceFactory.kt", "InvoiceBehavior.kt",
-            "SInvoice.kt", "InvoiceRepository.kt", "ManagedFieldCatalogContribution.kt",
+            "Invoice.kt", "InvoiceId.kt", "InvoiceFactory.kt",
+            "SInvoice.kt", "InvoiceRepository.kt", "EntityIdentityContribution.kt",
         )
         assertEquals(expected, render("implicit"))
         project.resolve("keel.yaml").toFile().appendText("\ngenerators:\n  aggregate: {}\n")

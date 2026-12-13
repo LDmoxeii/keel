@@ -339,7 +339,7 @@ open class StrongContent protected constructor() {
     @EmbeddedId
     @AttributeOverride(name = "value", column = Column(name = "`id`", nullable = false, updatable = false, length = 36))
     open lateinit var id: StrongContentId
-        protected set
+        internal set
 
     @Column(name = "`title`", nullable = false)
     open lateinit var title: String
@@ -411,7 +411,7 @@ open class StrongContentItem protected constructor() {
     @EmbeddedId
     @AttributeOverride(name = "value", column = Column(name = "`id`", nullable = false, updatable = false, length = 36))
     open lateinit var id: StrongContentItemId
-        protected set
+        internal set
 
     @Column(name = "`label`", nullable = false)
     open lateinit var label: String

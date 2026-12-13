@@ -1,5 +1,11 @@
 package com.only4.keel.plugin.pipeline.renderer.pebble
 
+import com.only4.keel.ddd.core.MediatorSupport
+import com.only4.keel.ddd.core.domain.id.IdentifierGenerator
+import com.only4.keel.ddd.core.domain.id.StrongId
+import com.only4.keel.ddd.core.domain.identity.DefaultIdentityAdmissionCoordinator
+import com.only4.keel.ddd.core.domain.identity.EntityIdentity
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionKind
 import com.only4.keel.plugin.pipeline.json.PipelineJson
 import com.only4.keel.plugin.pipeline.api.*
 import com.tschuchort.compiletesting.KotlinCompilation
@@ -563,12 +569,9 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedStrongIdFields" to false,
                 "hasGeneratedValueFields" to false,
                 "hasEmbeddedIdFields" to false,
-                "hasVersionFields" to false,
                 "hasConverterFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to emptyList<String>(),
                 "scalarFields" to emptyList<Map<String, Any?>>(),
@@ -621,7 +624,6 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedStrongIdFields" to false,
                 "hasGeneratedValueFields" to false,
                 "hasEmbeddedIdFields" to true,
-                "hasVersionFields" to false,
                 "hasConverterFields" to false,
                 "jpaImports" to emptyList<String>(),
                 "imports" to listOf(
@@ -790,7 +792,7 @@ class PebbleArtifactRendererTest {
 
     @Test
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
-    fun `provider assigned identity and version stay outside entity and factory construction and compile`() {
+    fun `provider assigned identity stays outside entity and factory construction and compile`() {
         val entityContent = renderTemplate(
             templateId = "aggregate/entity.kt.peb",
             outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPost.kt",
@@ -802,7 +804,6 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedStrongIdFields" to false,
                 "hasGeneratedValueFields" to true,
                 "hasEmbeddedIdFields" to false,
-                "hasVersionFields" to true,
                 "hasConverterFields" to false,
                 "jpaImports" to emptyList<String>(),
                 "imports" to emptyList<String>(),
@@ -819,17 +820,6 @@ class PebbleArtifactRendererTest {
                         "columnName" to "id",
                         "isId" to true,
                         "generatedValueStrategy" to "IDENTITY",
-                        "isVersion" to false,
-                    ),
-                    mapOf(
-                        "name" to "version",
-                        "type" to "Long",
-                        "propertyInitializer" to "null",
-                        "nullable" to false,
-                        "propertyNullable" to true,
-                        "columnName" to "version",
-                        "isId" to false,
-                        "isVersion" to true,
                     ),
                     mapOf(
                         "name" to "title",
@@ -839,7 +829,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "title",
                         "isId" to false,
-                        "isVersion" to false,
                     ),
                 ),
                 "relationFields" to emptyList<Map<String, Any?>>(),
@@ -908,10 +897,9 @@ class PebbleArtifactRendererTest {
                     annotation class GeneratedValue(val strategy: GenerationType)
                     enum class GenerationType { IDENTITY }
                     @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
-                    annotation class Version
-                    @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
                     annotation class Column(
                         val name: String,
+                        val nullable: Boolean = true,
                         val insertable: Boolean = true,
                         val updatable: Boolean = true,
                     )
@@ -930,420 +918,12 @@ class PebbleArtifactRendererTest {
             entityContent,
         )
         assertTrue(entityContent.contains("var id: Long? = null"), entityContent)
-        assertTrue(entityContent.contains("var version: Long? = null"), entityContent)
         assertTrue(entityContent.contains("@GeneratedValue(strategy = GenerationType.IDENTITY)"), entityContent)
-        assertTrue(entityContent.contains("@Version"), entityContent)
         assertFalse(entityContent.substringBefore(") {").contains("id:"), entityContent)
-        assertFalse(entityContent.substringBefore(") {").contains("version:"), entityContent)
         assertTrue(factoryContent.contains("VideoPost("), factoryContent)
         assertTrue(factoryContent.contains("title = entityPayload.title"), factoryContent)
         assertFalse(factoryContent.contains("id ="), factoryContent)
-        assertFalse(factoryContent.contains("version ="), factoryContent)
         assertFalse(factoryContent.contains("TODO(\"Implement aggregate construction\")"), factoryContent)
-    }
-
-    @Test
-    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
-    fun `soft delete entity matrix initializes raw storage outside constructors and factories compile`() {
-        data class MatrixCell(
-            val typeName: String,
-            val backingType: String,
-            val deletedType: String,
-            val propertyInitializer: String,
-            val storageKind: String,
-            val activeSentinel: String,
-            val sqlActiveLiteral: String,
-            val applicationSideId: Boolean,
-            val needsUuidImport: Boolean = false,
-        ) {
-            val packageName: String =
-                "com.acme.demo.domain.aggregates.soft_delete.${typeName.replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase()}"
-            val tableName: String = typeName.replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase()
-            val idType: String = if (applicationSideId) "${typeName}Id" else backingType
-        }
-
-        data class RenderedCell(
-            val cell: MatrixCell,
-            val entityContent: String,
-            val factoryContent: String?,
-            val sqlDelete: String,
-            val whereClause: String,
-        )
-
-        fun kotlinStringLiteral(value: String): String = buildString {
-            append('"')
-            value.forEach { char ->
-                when (char) {
-                    '\\' -> append("\\\\")
-                    '"' -> append("\\\"")
-                    '\n' -> append("\\n")
-                    '\r' -> append("\\r")
-                    '\t' -> append("\\t")
-                    '$' -> append("\\$")
-                    else -> append(char)
-                }
-            }
-            append('"')
-        }
-
-        val nilUuid = "00000000-0000-0000-0000-000000000000"
-        val cells = listOf(
-            MatrixCell(
-                typeName = "IdentityLongRecord",
-                backingType = "Long",
-                deletedType = "Long",
-                propertyInitializer = "0L",
-                storageKind = "INTEGRAL",
-                activeSentinel = "ZERO",
-                sqlActiveLiteral = "0",
-                applicationSideId = false,
-            ),
-            MatrixCell(
-                typeName = "Uuid7StringRecord",
-                backingType = "String",
-                deletedType = "String",
-                propertyInitializer = "\"$nilUuid\"",
-                storageKind = "CHARACTER",
-                activeSentinel = "NIL_UUID",
-                sqlActiveLiteral = "'$nilUuid'",
-                applicationSideId = true,
-            ),
-            MatrixCell(
-                typeName = "Uuid7NativeRecord",
-                backingType = "UUID",
-                deletedType = "UUID",
-                propertyInitializer = "UUID(0L, 0L)",
-                storageKind = "NATIVE_UUID",
-                activeSentinel = "NIL_UUID",
-                sqlActiveLiteral = "CAST('$nilUuid' AS UUID)",
-                applicationSideId = true,
-                needsUuidImport = true,
-            ),
-        )
-
-        val compilationSources = mutableListOf<SourceFile>()
-        val renderedCells = cells.map { cell ->
-            val sqlDelete =
-                "update \"${cell.tableName}\" set \"deleted\" = \"id\" where \"id\" = ?"
-            val whereClause = "\"deleted\" = ${cell.sqlActiveLiteral}"
-            val constructorFields = buildList {
-                if (!cell.applicationSideId) {
-                    add(
-                        mapOf(
-                            "name" to "id",
-                            "type" to "Long",
-                            "nullable" to false,
-                            "defaultValue" to "0L",
-                        )
-                    )
-                }
-                add(
-                    mapOf(
-                        "name" to "title",
-                        "type" to "String",
-                        "nullable" to false,
-                        "defaultValue" to null,
-                    )
-                )
-            }
-            val idField = mapOf(
-                "fieldName" to "id",
-                "fieldType" to cell.idType,
-                "name" to "id",
-                "type" to cell.idType,
-                "propertyInitializer" to "id",
-                "nullable" to false,
-                "propertyNullable" to !cell.applicationSideId,
-                "defaultValue" to if (cell.applicationSideId) null else "0L",
-                "strongId" to cell.applicationSideId,
-                "embeddedId" to cell.applicationSideId,
-                "generatedOwnId" to cell.applicationSideId,
-                "columnName" to "id",
-                "columnNameKotlinStringLiteral" to kotlinStringLiteral("\"id\""),
-                "isId" to true,
-                "generatedValueStrategy" to if (cell.applicationSideId) null else "IDENTITY",
-                "isVersion" to false,
-                "attributeOverrideNullable" to false,
-                "attributeOverrideInsertable" to true,
-                "attributeOverrideUpdatable" to false,
-                "attributeOverrideLength" to if (cell.backingType == "String") 36 else null,
-            )
-            val titleField = mapOf(
-                "fieldName" to "title",
-                "fieldType" to "String",
-                "name" to "title",
-                "type" to "String",
-                "propertyInitializer" to "title",
-                "nullable" to false,
-                "propertyNullable" to false,
-                "defaultValue" to null,
-                "strongId" to false,
-                "embeddedId" to false,
-                "generatedOwnId" to false,
-                "columnName" to "title",
-                "columnNameKotlinStringLiteral" to kotlinStringLiteral("\"title\""),
-                "isId" to false,
-                "isVersion" to false,
-            )
-            val deletedField = mapOf(
-                "fieldName" to "deleted",
-                "fieldType" to cell.deletedType,
-                "name" to "deleted",
-                "type" to cell.deletedType,
-                "propertyInitializer" to cell.propertyInitializer,
-                "nullable" to false,
-                "propertyNullable" to false,
-                "defaultValue" to null,
-                "strongId" to false,
-                "embeddedId" to false,
-                "generatedOwnId" to false,
-                "columnName" to "deleted",
-                "columnNameKotlinStringLiteral" to kotlinStringLiteral("\"deleted\""),
-                "isId" to false,
-                "isVersion" to false,
-                "insertable" to true,
-                "updatable" to false,
-                "writePolicy" to "SYSTEM_TRANSITION_ONLY",
-            )
-            val entityContent = renderTemplate(
-                templateId = "aggregate/entity.kt.peb",
-                outputPath =
-                    "demo-domain/src/main/kotlin/${cell.packageName.replace('.', '/')}/${cell.typeName}.kt",
-                context = mapOf(
-                    "packageName" to cell.packageName,
-                    "typeName" to cell.typeName,
-                    "entityJpa" to mapOf(
-                        "entityEnabled" to true,
-                        "tableName" to cell.tableName,
-                        "tableNameKotlinStringLiteral" to
-                            kotlinStringLiteral("\"${cell.tableName}\""),
-                    ),
-                    "hasStrongIdFields" to cell.applicationSideId,
-                    "hasEmbeddedStrongIdFields" to false,
-                    "hasGeneratedValueFields" to !cell.applicationSideId,
-                    "hasEmbeddedIdFields" to cell.applicationSideId,
-                    "hasVersionFields" to false,
-                    "hasConverterFields" to false,
-                    "softDelete" to mapOf(
-                        "enabled" to true,
-                        "columnName" to "deleted",
-                        "storageKind" to cell.storageKind,
-                        "activeSentinel" to cell.activeSentinel,
-                        "tombstoneStrategy" to "SELF_ID",
-                    ),
-                    "softDeleteSql" to sqlDelete,
-                    "softDeleteWhereClause" to whereClause,
-                    "softDeleteSqlKotlinStringLiteral" to kotlinStringLiteral(sqlDelete),
-                    "softDeleteWhereClauseKotlinStringLiteral" to kotlinStringLiteral(whereClause),
-                    "jpaImports" to emptyList<String>(),
-                    "imports" to if (cell.needsUuidImport) listOf("java.util.UUID") else emptyList(),
-                    "constructorFields" to constructorFields,
-                    "scalarFields" to entityScalarFields(idField, titleField, deletedField),
-                    "relationFields" to emptyList<Map<String, Any?>>(),
-                ),
-            )
-
-            val constructorBlock = entityContent
-                .substringAfter("class ${cell.typeName} internal constructor(")
-                .substringBefore(") {")
-            assertFalse(constructorBlock.contains("deleted"), cell.typeName)
-            if (cell.applicationSideId) {
-                assertFalse(constructorBlock.contains(cell.idType), cell.typeName)
-                assertTrue(entityContent.contains("lateinit var id: ${cell.idType}"), cell.typeName)
-            } else {
-                assertTrue(constructorBlock.contains("id: Long = 0L"), cell.typeName)
-            }
-            assertTrue(
-                entityContent.contains("@SQLDelete(sql = ${kotlinStringLiteral(sqlDelete)})"),
-                cell.typeName,
-            )
-            assertTrue(
-                entityContent.contains("@Where(clause = ${kotlinStringLiteral(whereClause)})"),
-                cell.typeName,
-            )
-            if (cell.needsUuidImport) {
-                assertEquals(
-                    1,
-                    Regex("(?m)^import java\\.util\\.UUID$").findAll(entityContent.normalizedLineEndings()).count(),
-                    cell.typeName,
-                )
-            }
-
-            compilationSources += SourceFile.kotlin("${cell.typeName}.kt", entityContent)
-
-            val factoryContent = if (cell.applicationSideId) {
-                val renderedFactory = renderTemplate(
-                    templateId = "aggregate/factory.kt.peb",
-                    outputPath =
-                        "demo-domain/src/main/kotlin/${cell.packageName.replace('.', '/')}/factory/${cell.typeName}Factory.kt",
-                    context = mapOf(
-                        "packageName" to "${cell.packageName}.factory",
-                        "typeName" to "${cell.typeName}Factory",
-                        "payloadTypeName" to "Payload",
-                        "payloadMetadataName" to "${cell.typeName}Payload",
-                        "payloadFields" to listOf(
-                            mapOf("name" to "title", "renderedType" to "String", "defaultValue" to null)
-                        ),
-                        "rootConstructorFields" to listOf(mapOf("name" to "title")),
-                        "rootRelations" to emptyList<Map<String, Any?>>(),
-                        "helpers" to emptyList<Map<String, Any?>>(),
-                        "entityName" to cell.typeName,
-                        "entityTypeFqn" to "${cell.packageName}.${cell.typeName}",
-                        "aggregateName" to cell.typeName,
-                        "imports" to listOf("${cell.packageName}.${cell.typeName}"),
-                    ),
-                )
-                assertTrue(renderedFactory.contains("${cell.typeName}("), cell.typeName)
-                assertTrue(renderedFactory.contains("title = entityPayload.title"), cell.typeName)
-                assertFalse(renderedFactory.contains("TODO(\"Implement aggregate construction\")"), cell.typeName)
-                assertFalse(renderedFactory.contains("deleted"), cell.typeName)
-                assertFalse(renderedFactory.contains(cell.idType), cell.typeName)
-                compilationSources += SourceFile.kotlin("${cell.typeName}Factory.kt", renderedFactory)
-                compilationSources += SourceFile.kotlin(
-                    "${cell.typeName}Id.kt",
-                    """
-                    package ${cell.packageName}
-
-                    import com.only4.keel.ddd.core.domain.id.StrongId
-                    ${if (cell.needsUuidImport) "import java.util.UUID" else ""}
-
-                    class ${cell.idType}(override val value: ${cell.backingType}) : StrongId<${cell.backingType}>
-                    """.trimIndent(),
-                )
-                compilationSources += SourceFile.kotlin(
-                    "${cell.typeName}FactoryUsage.kt",
-                    """
-                    package ${cell.packageName}
-
-                    import ${cell.packageName}.factory.${cell.typeName}Factory
-
-                    fun create${cell.typeName}(factory: ${cell.typeName}Factory): ${cell.typeName} =
-                        factory.create(${cell.typeName}Factory.Payload(title = "demo"))
-                    """.trimIndent(),
-                )
-                renderedFactory
-            } else {
-                compilationSources += SourceFile.kotlin(
-                    "${cell.typeName}Construction.kt",
-                    """
-                    package ${cell.packageName}
-
-                    fun construct${cell.typeName}(): ${cell.typeName} = ${cell.typeName}(title = "demo")
-                    """.trimIndent(),
-                )
-                null
-            }
-
-            RenderedCell(cell, entityContent, factoryContent, sqlDelete, whereClause)
-        }
-
-        compilationSources += listOf(
-            SourceFile.kotlin(
-                "AggregateContracts.kt",
-                """
-                package com.only4.keel.ddd.core.domain.aggregate
-
-                interface AggregatePayload<ENTITY : Any>
-                interface AggregateFactory<PAYLOAD : AggregatePayload<ENTITY>, ENTITY : Any> {
-                    fun create(entityPayload: PAYLOAD): ENTITY
-                }
-                """.trimIndent(),
-            ),
-            SourceFile.kotlin(
-                "StrongId.kt",
-                """
-                package com.only4.keel.ddd.core.domain.id
-
-                interface StrongId<T> {
-                    val value: T
-                }
-                """.trimIndent(),
-            ),
-            SourceFile.kotlin(
-                "Service.kt",
-                """
-                package org.springframework.stereotype
-
-                @Target(AnnotationTarget.CLASS)
-                annotation class Service
-                """.trimIndent(),
-            ),
-            SourceFile.kotlin(
-                "JpaSoftDelete.kt",
-                """
-                package jakarta.persistence
-
-                @Target(AnnotationTarget.CLASS)
-                annotation class Entity
-                @Target(AnnotationTarget.CLASS)
-                annotation class Table(val name: String)
-                @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
-                annotation class Id
-                @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
-                annotation class EmbeddedId
-                @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
-                annotation class Embedded
-                @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
-                annotation class GeneratedValue(val strategy: GenerationType)
-                enum class GenerationType { IDENTITY }
-                @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
-                annotation class AttributeOverride(val name: String, val column: Column)
-                @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD, AnnotationTarget.ANNOTATION_CLASS)
-                annotation class Column(
-                    val name: String,
-                    val nullable: Boolean = true,
-                    val insertable: Boolean = true,
-                    val updatable: Boolean = true,
-                    val length: Int = 255,
-                )
-                """.trimIndent(),
-            ),
-            SourceFile.kotlin(
-                "HibernateSoftDelete.kt",
-                """
-                package org.hibernate.annotations
-
-                @Target(AnnotationTarget.CLASS)
-                annotation class SQLDelete(val sql: String)
-                @Target(AnnotationTarget.CLASS)
-                annotation class Where(val clause: String)
-                """.trimIndent(),
-            ),
-        )
-
-        val result = KotlinCompilation().apply {
-            sources = compilationSources
-            inheritClassPath = true
-            supportsK2 = true
-        }.compile()
-
-        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
-
-        renderedCells.forEach { rendered ->
-            val cell = rendered.cell
-            assertTrue(
-                rendered.entityContent.contains(
-                    "var deleted: ${cell.deletedType} = ${cell.propertyInitializer}"
-                ),
-                cell.typeName,
-            )
-            if (cell.applicationSideId) {
-                assertFalse(
-                    rendered.entityContent.contains("var deleted: ${cell.idType}"),
-                    cell.typeName,
-                )
-                assertFalse(rendered.factoryContent.orEmpty().contains(cell.idType), cell.typeName)
-            }
-            assertFalse(rendered.entityContent.contains("= deleted"), cell.typeName)
-            assertTrue(
-                rendered.entityContent.contains(kotlinStringLiteral(rendered.sqlDelete)),
-                cell.typeName,
-            )
-            assertTrue(
-                rendered.entityContent.contains(kotlinStringLiteral(rendered.whereClause)),
-                cell.typeName,
-            )
-        }
     }
 
     @Test
@@ -1424,7 +1004,6 @@ class PebbleArtifactRendererTest {
                     "tableName" to "video_post",
                 ),
                 "hasConverterFields" to false,
-                "hasVersionFields" to false,
                 "imports" to listOf("com.acme.demo.domain.aggregates.video_post.enums.VideoPostStatus"),
                 "scalarFields" to entityScalarFields(
                     mapOf(
@@ -1435,7 +1014,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "status",
                         "isId" to false,
-                        "isVersion" to false,
                         "converterClassRef" to null,
                     ),
                 ),
@@ -1626,109 +1204,62 @@ class PebbleArtifactRendererTest {
 
     @Test
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
-    fun `managed field catalog renders identifier admission binding and compiles`() {
-        val catalogFqn = "com.acme.demo.domain._share.managed.ManagedFieldCatalogContribution"
+    fun `identity contribution renders typed admission and compiles`() {
+        val catalogFqn = "com.acme.demo.domain._share.identity.EntityIdentityContribution"
         val binding = mapOf(
-            "entityTypeExpression" to "com.acme.demo.domain.orders.Order::class",
-            "fieldName" to "id",
-            "fieldNameKotlinStringLiteral" to "\"id\"",
-            "persistencePropertyNameKotlinStringLiteral" to "\"id\"",
-            "columnNameKotlinStringLiteral" to "\"id\"",
-            "targetTypeExpression" to "com.acme.demo.domain.orders.OrderId::class",
-            "targetTypeCheck" to "com.acme.demo.domain.orders.OrderId",
-            "nullable" to false,
-            "policyKeyKotlinStringLiteral" to "\"identifier.uuid7\"",
-            "role" to "IDENTIFIER",
-            "explicitValue" to "PRESERVE_IF_VALID",
-            "lifecycles" to listOf("ENTITY_ADMISSION"),
-            "handlerQualifierKotlinStringLiteral" to null,
-            "handlerSlotKotlinStringLiteral" to null,
-            "semanticTypeExpression" to "com.acme.demo.domain.orders.OrderId::class",
-            "valueAdapterQualifierKotlinStringLiteral" to null,
-            "insertAuthority" to "FRAMEWORK",
-            "updateAuthority" to "NONE",
-            "deleteAuthority" to "NONE",
+            "entity" to "com.acme.demo.domain.orders.Order",
+            "field" to "id",
+            "idType" to "com.acme.demo.domain.orders.OrderId",
+            "allocate" to "com.acme.demo.domain.orders.OrderId.of(" +
+                "com.only4.keel.ddd.core.Mediator.identifiers.next(\"uuid7\", String::class))",
         )
-        fun render(vararg supports: Map<String, Any?>?) = renderTemplate(
-            templateId = "aggregate/managed_field_catalog.kt.peb",
+        val catalogSource = renderTemplate(
+            templateId = "aggregate/entity_identity.kt.peb",
             outputPath = "demo-domain/build/generated/keel/main/kotlin/${catalogFqn.replace('.', '/')}.kt",
             context = mapOf(
                 "packageName" to catalogFqn.substringBeforeLast('.'),
                 "typeName" to catalogFqn.substringAfterLast('.'),
-                "beanName" to "com.acme.demo.domain._share.managed.managedFieldCatalogContribution",
-                "bindings" to supports.map { binding + ("runtimeSupport" to it) },
+                "beanName" to catalogFqn,
+                "bindings" to listOf(binding),
                 "imports" to emptyList<String>(),
             ),
         )
 
-        val identifier = mapOf(
-            "kind" to "APPLICATION_IDENTIFIER",
-            "allocateExpression" to
-                "com.acme.demo.domain.orders.OrderId.of(" +
-                    "com.only4.keel.ddd.core.Mediator.identifiers.next(" +
-                    "\"uuid7\", String::class))",
-            "validateExpression" to "com.acme.demo.domain.orders.OrderId.of(value.value)",
-        )
-        val catalogSource = render(identifier)
-        assertTrue(catalogSource.contains("""
-            |                    com.acme.demo.domain.orders.OrderId.of(value.value)
-            |                },
-            |            ),
-            |        )
-            |    )
-        """.trimMargin()), catalogSource)
-
-        val branches = render(
-            null,
-            mapOf("kind" to "SOFT_DELETE", "activeSentinelExpression" to "false"),
-            identifier + mapOf("allocateExpression" to null, "validateExpression" to null),
-            mapOf("kind" to "FORBIDDEN_EXPLICIT_VALUE", "allowsIntegralZero" to true),
-            mapOf("kind" to "FORBIDDEN_EXPLICIT_VALUE", "allowsIntegralZero" to false),
-        )
-        val lines = branches.lines()
-        assertEquals(5, lines.count { it == "        ManagedFieldBinding(" })
-        assertEquals(4, lines.count { it == "        )," })
-        assertEquals(5, lines.count { it.startsWith("            runtimeSupport = ") })
-        assertTrue("            runtimeSupport = null," in lines)
-        assertTrue("                activeSentinel = false," in lines)
-        assertTrue("                allocateTarget = null," in lines)
-        assertTrue("                    value == null || (value as? Number)?.toLong() == 0L" in lines)
-        assertTrue("                    value == null" in lines)
-        assertEquals(3, lines.count { it == "                }," })
-        assertReadableKotlin(catalogSource)
-        assertTrue(catalogSource.contains("class ManagedFieldCatalogContribution : ManagedFieldCatalog"))
-        assertTrue(catalogSource.contains("ManagedFieldLifecycle.ENTITY_ADMISSION"))
-        assertTrue(catalogSource.contains("ManagedFieldRuntimeSupport.ApplicationIdentifier("))
+        assertTrue(catalogSource.contains("entity.id = com.acme.demo.domain.orders.OrderId.of("))
+        assertTrue(catalogSource.contains("validate = { id -> com.acme.demo.domain.orders.OrderId.of(id.value) }"))
         assertTrue(catalogSource.contains("Mediator.identifiers.next(\"uuid7\", String::class)"))
         assertFalse(catalogSource.contains("GeneratedOwnId"))
 
         val result = KotlinCompilation().apply {
             sources = listOf(
-                SourceFile.kotlin("ManagedFieldCatalogContribution.kt", catalogSource),
+                SourceFile.kotlin("EntityIdentityContribution.kt", catalogSource),
                 SourceFile.kotlin(
                     "Order.kt",
                     """
                     package com.acme.demo.domain.orders
 
-                    class Order {
+                    class Order(prefilled: String? = null) {
                         lateinit var id: OrderId
                             internal set
+                        init { if (prefilled != null) id = OrderId(prefilled) }
                     }
 
-                    class OrderId private constructor(val value: String) {
+                    class OrderId(override val value: String) : com.only4.keel.ddd.core.domain.id.StrongId<String> {
                         companion object {
-                            fun of(value: String): OrderId = OrderId(value)
+                            fun of(value: String): OrderId = OrderId(
+                                com.only4.keel.ddd.core.domain.id.StrongIds.requireUuidV7(value, "OrderId")
+                            )
                         }
                     }
                     """.trimIndent(),
                 ),
                 SourceFile.kotlin(
-                    "Component.kt",
+                    "Configuration.kt",
                     """
-                    package org.springframework.stereotype
+                    package org.springframework.context.annotation
 
-                    @Target(AnnotationTarget.CLASS)
-                    annotation class Component(val value: String = "")
+                    annotation class Configuration(val value: String, val proxyBeanMethods: Boolean)
+                    annotation class Bean(val value: String)
                     """.trimIndent(),
                 ),
             )
@@ -1742,12 +1273,38 @@ class PebbleArtifactRendererTest {
         val catalog = result.classLoader
             .loadClass(catalogFqn)
             .getDeclaredConstructor()
-            .newInstance() as com.only4.keel.ddd.core.domain.managed.ManagedFieldCatalog
-        assertEquals(listOf("id"), catalog.bindings.map { it.fieldName })
-        assertEquals(
-            com.only4.keel.ddd.core.domain.managed.ManagedFieldRole.IDENTIFIER,
-            catalog.bindings.single().role,
-        )
+            .newInstance()
+        val identity = catalog.javaClass.getDeclaredMethod("identity0").invoke(catalog) as EntityIdentity<*, *>
+        val admission = DefaultIdentityAdmissionCoordinator(listOf(identity))
+        val order = identity.type.java
+        val ctor = order.getDeclaredConstructor(String::class.java)
+        val id = order.getMethod("getId")
+        val valid = "019c0000-0000-7000-8000-000000000001"
+        val prefilled = ctor.newInstance(valid)
+        val original = id.invoke(prefilled)
+        admission.admit(prefilled, IdentityAdmissionKind.AGGREGATE_ROOT)
+        assertTrue(original === id.invoke(prefilled))
+        assertThrows<IllegalArgumentException> {
+            admission.admit(ctor.newInstance("019c0000-0000-4000-8000-000000000001"), IdentityAdmissionKind.AGGREGATE_ROOT)
+        }
+        var calls = 0
+        val generator = object : IdentifierGenerator {
+            override fun <T : Any> next(strategy: String, type: kotlin.reflect.KClass<T>): T {
+                assertEquals("uuid7", strategy)
+                calls++
+                return type.java.cast(valid)
+            }
+        }
+        MediatorSupport.configure(generator)
+        try {
+            val child = order.getDeclaredConstructor().newInstance()
+            admission.admit(child, IdentityAdmissionKind.OWNED_CHILD)
+            admission.admit(child, IdentityAdmissionKind.OWNED_CHILD)
+            assertEquals(valid, (id.invoke(child) as StrongId<*>).value)
+            assertEquals(1, calls)
+        } finally {
+            MediatorSupport.release(generator)
+        }
     }
 
     @Test
@@ -1880,7 +1437,7 @@ class PebbleArtifactRendererTest {
     fun `renderer preserves artifact output ownership metadata`() {
         val overrideDir = Files.createTempDirectory("cap4k-renderer-output-kind")
         val overrideAggregateDir = Files.createDirectories(overrideDir.resolve("aggregate"))
-        overrideAggregateDir.resolve("behavior.kt.peb").writeText(
+        overrideAggregateDir.resolve("custom.kt.peb").writeText(
             "package {{ packageName }}\n"
         )
         val renderer = PebbleArtifactRenderer(
@@ -1895,7 +1452,7 @@ class PebbleArtifactRendererTest {
                 ArtifactPlanItem(
                     generatorId = "aggregate",
                     moduleRole = "domain",
-                    templateId = "aggregate/behavior.kt.peb",
+                    templateId = "aggregate/custom.kt.peb",
                     outputPath = "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/Category.kt",
                     context = mapOf("packageName" to "com.acme.demo"),
                     conflictPolicy = ConflictPolicy.SKIP,
@@ -1934,11 +1491,8 @@ class PebbleArtifactRendererTest {
                 ),
                 "hasConverterFields" to false,
                 "hasGeneratedValueFields" to false,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to listOf(
                     "jakarta.persistence.CascadeType",
                     "jakarta.persistence.FetchType",
@@ -1960,7 +1514,6 @@ class PebbleArtifactRendererTest {
                         "defaultValue" to "0L",
                         "columnName" to "id",
                         "isId" to true,
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "converterClassRef" to null,
@@ -1974,7 +1527,6 @@ class PebbleArtifactRendererTest {
                         "defaultValue" to "\"\"",
                         "columnName" to "name",
                         "isId" to false,
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "converterClassRef" to null,
@@ -2001,7 +1553,7 @@ class PebbleArtifactRendererTest {
         assertFalse(content.contains("data class Category("))
         assertFalse(content.contains("val name: String"))
         assertTrue(content.contains("name: String = \"\""))
-        assertTrue(content.contains("@Column(name = \"name\")\n    var name: String = name\n        internal set"))
+        assertTrue(content.contains("@Column(name = \"name\", nullable = false)\n    var name: String = name\n        private set"))
         assertTrue(content.contains("val children: MutableList<Category> = mutableListOf()"))
         assertFalse(content.contains("managed-begin"))
     }
@@ -2026,12 +1578,6 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to false,
                 "hasStrongIdFields" to false,
                 "hasEmbeddedStrongIdFields" to false,
-                "hasVersionFields" to false,
-                "softDelete" to mapOf("enabled" to false),
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
-                "softDeleteSqlKotlinStringLiteral" to null,
-                "softDeleteWhereClauseKotlinStringLiteral" to null,
                 "jpaImports" to listOf(
                     "jakarta.persistence.FetchType",
                     "jakarta.persistence.JoinColumn",
@@ -2056,7 +1602,6 @@ class PebbleArtifactRendererTest {
                         "isId" to true,
                         "embeddedId" to false,
                         "strongId" to false,
-                        "isVersion" to false,
                         "converterClassRef" to null,
                     ),
                 ),
@@ -2073,7 +1618,6 @@ class PebbleArtifactRendererTest {
                         "isId" to true,
                         "embeddedId" to false,
                         "strongId" to false,
-                        "isVersion" to false,
                         "converterClassRef" to null,
                     ),
                 ),
@@ -2139,12 +1683,6 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to false,
                 "hasStrongIdFields" to false,
                 "hasEmbeddedStrongIdFields" to false,
-                "hasVersionFields" to false,
-                "softDelete" to mapOf("enabled" to false),
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
-                "softDeleteSqlKotlinStringLiteral" to null,
-                "softDeleteWhereClauseKotlinStringLiteral" to null,
                 "jpaImports" to listOf(
                     "jakarta.persistence.FetchType",
                     "jakarta.persistence.JoinColumn",
@@ -2213,12 +1751,6 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to false,
                 "hasStrongIdFields" to false,
                 "hasEmbeddedStrongIdFields" to false,
-                "hasVersionFields" to false,
-                "softDelete" to mapOf("enabled" to false),
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
-                "softDeleteSqlKotlinStringLiteral" to null,
-                "softDeleteWhereClauseKotlinStringLiteral" to null,
                 "jpaImports" to listOf(
                     "jakarta.persistence.CascadeType",
                     "jakarta.persistence.FetchType",
@@ -2353,11 +1885,8 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to false,
                 "hasConverterFields" to false,
                 "hasGeneratedValueFields" to false,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to emptyList<String>(),
                 "scalarFields" to emptyList<Map<String, Any?>>(),
@@ -2384,7 +1913,6 @@ class PebbleArtifactRendererTest {
                     "tableName" to "category",
                 ),
                 "hasConverterFields" to true,
-                "hasVersionFields" to true,
                 "imports" to emptyList<String>(),
                 "scalarFields" to entityScalarFields(
                     mapOf(
@@ -2394,7 +1922,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "id",
                         "isId" to true,
-                        "isVersion" to false,
                         "converterTypeRef" to null,
                         "converterClassRef" to null,
                     ),
@@ -2405,7 +1932,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "name",
                         "isId" to false,
-                        "isVersion" to false,
                         "converterTypeRef" to null,
                         "converterClassRef" to "com.acme.demo.NameConverter",
                     ),
@@ -2416,7 +1942,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "version",
                         "isId" to false,
-                        "isVersion" to true,
                         "converterTypeRef" to null,
                         "converterClassRef" to null,
                     ),
@@ -2436,7 +1961,7 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("@Entity"))
         assertTrue(content.contains("""@Table(name = "category")"""))
         assertTrue(content.contains("@Id"))
-        assertTrue(content.contains("@Version"))
+        assertFalse(content.contains("@Version"))
         assertTrue(content.contains("""@Column(name = "name")"""))
         assertTrue(content.contains("import com.acme.demo.NameConverter"))
         assertTrue(content.contains("@Convert(converter = NameConverter::class)"))
@@ -2469,7 +1994,6 @@ class PebbleArtifactRendererTest {
                     "tableName" to "category",
                 ),
                 "hasConverterFields" to true,
-                "hasVersionFields" to true,
                 "imports" to emptyList<String>(),
                 "scalarFields" to entityScalarFields(
                     mapOf(
@@ -2479,7 +2003,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "id",
                         "isId" to true,
-                        "isVersion" to false,
                         "converterClassRef" to null,
                     ),
                     mapOf(
@@ -2489,7 +2012,6 @@ class PebbleArtifactRendererTest {
                         "propertyNullable" to false,
                         "columnName" to "name",
                         "isId" to false,
-                        "isVersion" to true,
                         "converterClassRef" to "com.acme.demo.NameConverter",
                     ),
                 ),
@@ -2524,11 +2046,8 @@ class PebbleArtifactRendererTest {
                 "hasConverterFields" to false,
                 "hasGeneratedValueFields" to false,
                 "hasEmbeddedIdFields" to false,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to emptyList<String>(),
                 "scalarFields" to entityScalarFields(
@@ -2541,7 +2060,6 @@ class PebbleArtifactRendererTest {
                         "columnName" to "id",
                         "isId" to true,
                         "writePolicy" to "CREATE_ONLY",
-                        "isVersion" to false,
                         "insertable" to true,
                         "updatable" to false,
                         "converterClassRef" to null,
@@ -2576,11 +2094,8 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to embeddedId,
                 "hasStrongIdFields" to true,
                 "hasEmbeddedStrongIdFields" to !embeddedId,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to emptyList<String>(),
                 "scalarFields" to entityScalarFields(
@@ -2595,7 +2110,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to true,
                         "embeddedId" to embeddedId,
                         "writePolicy" to if (embeddedId) "CREATE_ONLY" else "READ_WRITE",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "attributeOverrideNullable" to false,
@@ -2633,11 +2147,8 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to true,
                 "hasStrongIdFields" to true,
                 "hasEmbeddedStrongIdFields" to true,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to listOf(
                     "com.acme.demo.domain.aggregates.content.ContentId",
@@ -2657,7 +2168,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to true,
                         "embeddedId" to true,
                         "writePolicy" to "CREATE_ONLY",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "attributeOverrideNullable" to false,
@@ -2678,7 +2188,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to false,
                         "embeddedId" to false,
                         "writePolicy" to "READ_WRITE",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "converterClassRef" to null,
@@ -2695,7 +2204,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to true,
                         "embeddedId" to false,
                         "writePolicy" to "READ_WRITE",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "attributeOverrideNullable" to false,
@@ -2716,7 +2224,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to true,
                         "embeddedId" to false,
                         "writePolicy" to "READ_WRITE",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "attributeOverrideNullable" to true,
@@ -2783,11 +2290,8 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to true,
                 "hasStrongIdFields" to true,
                 "hasEmbeddedStrongIdFields" to false,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to listOf("com.demo.domain.order.OrderLineId"),
                 "scalarFields" to entityScalarFields(
@@ -2803,7 +2307,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to true,
                         "embeddedId" to true,
                         "writePolicy" to "CREATE_ONLY",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "attributeOverrideNullable" to false,
@@ -2839,11 +2342,8 @@ class PebbleArtifactRendererTest {
                 "hasEmbeddedIdFields" to false,
                 "hasStrongIdFields" to false,
                 "hasEmbeddedStrongIdFields" to false,
-                "hasVersionFields" to false,
                 "dynamicInsert" to false,
                 "dynamicUpdate" to false,
-                "softDeleteSql" to null,
-                "softDeleteWhereClause" to null,
                 "jpaImports" to emptyList<String>(),
                 "imports" to listOf("com.acme.demo.domain.aggregates.content.enums.ReviewStatus"),
                 "scalarFields" to entityScalarFields(
@@ -2860,7 +2360,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to false,
                         "embeddedId" to false,
                         "writePolicy" to "CREATE_ONLY",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "converterTypeRef" to null,
@@ -2879,7 +2378,6 @@ class PebbleArtifactRendererTest {
                         "strongId" to false,
                         "embeddedId" to false,
                         "writePolicy" to "READ_WRITE",
-                        "isVersion" to false,
                         "insertable" to null,
                         "updatable" to null,
                         "converterTypeRef" to "com.acme.demo.domain.aggregates.content.enums.ReviewStatus",
@@ -2897,7 +2395,7 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("@Convert(converter = ReviewStatus.Converter::class)"))
         assertTrue(
             content.contains(
-                """@Column(name = "review_status")
+                """@Column(name = "review_status", nullable = false)
     @Convert(converter = ReviewStatus.Converter::class)
     var reviewStatus: ReviewStatus = reviewStatus"""
             )
@@ -2905,27 +2403,6 @@ class PebbleArtifactRendererTest {
         assertFalse(content.contains("@Convert(converter = com.acme.demo.domain.aggregates.content.enums.ReviewStatus.Converter::class)"))
         assertFalse(content.contains("reviewStatus: com.acme.demo.domain.aggregates.content.enums.ReviewStatus"))
         assertFalse(content.contains("var reviewStatus: com.acme.demo.domain.aggregates.content.enums.ReviewStatus"))
-    }
-
-    @Test
-    fun `aggregate behavior template renders checked in scaffold without generated business body`() {
-        val content = renderTemplate(
-            templateId = "aggregate/behavior.kt.peb",
-            outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/category/CategoryBehavior.kt",
-            context = mapOf(
-                "packageName" to "com.acme.demo.domain.aggregates.category",
-                "rootName" to "Category",
-            ),
-        )
-
-        assertTrue(content.startsWith("package com.acme.demo.domain.aggregates.category"))
-        assertTrue(content.contains("Place behavior for Category"))
-        assertTrue(content.contains("fun Category.onCreate()"))
-        assertTrue(content.contains("fun Category.onDeleted()"))
-        assertFalse(content.contains("fun Category.onUpdate()"))
-        assertFalse(content.contains("fun Category.onDelete()"))
-        assertFalse(content.contains("fun Category.onRemove()"))
-        assertFalse(content.contains("managed-begin"))
     }
 
     @Test
@@ -4518,7 +3995,6 @@ class PebbleArtifactRendererTest {
                         "entityJpa" to mapOf(
                             "entityEnabled" to true,
                             "tableName" to "video_post",
-                            "tableNameKotlinStringLiteral" to "\"\\\"video_post\\\"\"",
                         ),
                         "jpaImports" to listOf(
                             "jakarta.persistence.CascadeType",
@@ -4639,13 +4115,13 @@ class PebbleArtifactRendererTest {
         assertFalse(constructorSection.contains("items"))
         assertTrue(content.contains("@ManyToOne(fetch = FetchType.LAZY)"))
         assertTrue(content.contains("@JoinColumn(name = \"author_id\", nullable = false)"))
-        assertTrue(bodySection.contains("var author: UserProfile? = null"))
+        assertTrue(bodySection.contains("var author: UserProfile? = null\n        internal set"))
         val authorKDoc = bodySection.indexOf("作者")
         assertTrue(authorKDoc >= 0)
         assertTrue(bodySection.indexOf("var author: UserProfile? = null", authorKDoc) > authorKDoc)
         assertTrue(content.contains("@OneToOne(fetch = FetchType.LAZY)"))
         assertTrue(bodySection.contains("@JoinColumn(name = \"cover_profile_id\", nullable = true)"))
-        assertTrue(bodySection.contains("var coverProfile: CoverProfile? = null"))
+        assertTrue(bodySection.contains("var coverProfile: CoverProfile? = null\n        internal set"))
         assertTrue(content.contains("@OneToMany(fetch = FetchType.LAZY, cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE], orphanRemoval = true)"))
         assertFalse(content.contains("CascadeType.ALL"))
         assertTrue(content.contains("@JoinColumn(name = \"video_post_id\", nullable = false)"))
@@ -4751,7 +4227,7 @@ class PebbleArtifactRendererTest {
 
         val content = rendered.single().content
 
-        assertTrue(content.contains("@Column(name = \"video_post_id\", insertable = false, updatable = false)"))
+        assertTrue(content.contains("@Column(name = \"video_post_id\", nullable = false, insertable = false, updatable = false)"))
         assertTrue(content.contains("var videoPostId: Long = videoPostId"))
         assertTrue(content.contains("@ManyToOne(fetch = FetchType.LAZY)"))
         assertTrue(
@@ -5289,7 +4765,7 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("@Table(name = \"video_post\")"))
         assertTrue(content.contains("@Id"))
         assertTrue(content.contains("@Column(name = \"id\")"))
-        assertTrue(content.contains("@Column(name = \"status\")"))
+        assertTrue(content.contains("@Column(name = \"status\", nullable = false)"))
         assertTrue(content.contains("import jakarta.persistence.Convert"))
         assertTrue(content.contains("import com.acme.demo.domain.shared.enums.Status"))
         assertTrue(content.contains("@Convert(converter = Status.Converter::class)"))
@@ -5334,7 +4810,6 @@ class PebbleArtifactRendererTest {
                         ),
                         "hasConverterFields" to false,
                         "hasGeneratedValueFields" to true,
-                        "hasVersionFields" to true,
                         "scalarFields" to entityScalarFields(
                             mapOf(
                                 "fieldName" to "id",
@@ -5353,7 +4828,6 @@ class PebbleArtifactRendererTest {
                                 "type" to "Long",
                                 "propertyNullable" to true,
                                 "columnName" to "version",
-                                "isVersion" to true,
                             ),
                             mapOf(
                                 "fieldName" to "title",
@@ -5395,7 +4869,6 @@ class PebbleArtifactRendererTest {
                                 "columnName" to "computed_label",
                                 "insertable" to false,
                                 "updatable" to false,
-                                "generatedEvents" to listOf("INSERT", "UPDATE"),
                             ),
                         ),
                         "fields" to listOf(
@@ -5437,19 +4910,17 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("import jakarta.persistence.GeneratedValue"))
         assertTrue(content.contains("import jakarta.persistence.GenerationType"))
         assertFalse(content.contains("import org.hibernate.annotations.Generic" + "Generator"))
-        assertTrue(content.contains("import jakarta.persistence.Version"))
+        assertFalse(content.contains("import jakarta.persistence.Version"))
         assertTrue(content.contains("@GeneratedValue(strategy = GenerationType.IDENTITY)"))
         assertFalse(content.contains("@GeneratedValue(" + "generator ="))
         assertFalse(content.contains("@Generic" + "Generator("))
-        assertTrue(content.contains("@Version"))
+        assertFalse(content.contains("@Version"))
         assertTrue(content.contains("@Column(name = \"version\")"))
         assertTrue(content.contains("@Column(name = \"title\")"))
         assertTrue(content.contains("@Column(name = \"created_by\", insertable = false, updatable = true)"))
         assertTrue(content.contains("@Column(name = \"updated_by\", insertable = true, updatable = false)"))
         assertTrue(
             content.contains(
-                "@org.hibernate.annotations.Generated(event = [org.hibernate.generator.EventType.INSERT, " +
-                    "org.hibernate.generator.EventType.UPDATE])\n" +
                     "    @Column(name = \"computed_label\", insertable = false, updatable = false)"
             ),
             content,
@@ -5487,7 +4958,6 @@ class PebbleArtifactRendererTest {
                         "hasConverterFields" to false,
                         "hasGeneratedValueFields" to false,
                         "hasEmbeddedIdFields" to false,
-                        "hasVersionFields" to false,
                         "scalarFields" to entityScalarFields(
                             mapOf(
                                 "fieldName" to "id",
@@ -5578,7 +5048,6 @@ class PebbleArtifactRendererTest {
                         ),
                         "hasConverterFields" to false,
                         "hasGeneratedValueFields" to false,
-                        "hasVersionFields" to false,
                         "scalarFields" to entityScalarFields(
                             mapOf(
                                 "fieldName" to "id",
@@ -5637,81 +5106,6 @@ class PebbleArtifactRendererTest {
     }
 
     @Test
-    fun `aggregate entity template renders structured soft delete context`() {
-        val overrideDir = Files.createTempDirectory("cap4k-override-empty-aggregate-provider-persistence")
-        val renderer = PebbleArtifactRenderer(
-            templateResolver = PresetTemplateResolver(
-                preset = "ddd-default",
-                overrideDirs = listOf(overrideDir.toString())
-            )
-        )
-
-        val rendered = renderer.render(
-            planItems = listOf(
-                ArtifactPlanItem(
-                    generatorId = "aggregate",
-                    moduleRole = "domain",
-                    templateId = "aggregate/entity.kt.peb",
-                    outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPost.kt",
-                    context = mapOf(
-                        "packageName" to "com.acme.demo.domain.aggregates.video_post",
-                        "typeName" to "VideoPost",
-                        "comment" to "video post",
-                        "aggregateName" to "VideoPost",
-                        "aggregateRoot" to true,
-                        "entityJpa" to mapOf(
-                            "entityEnabled" to true,
-                            "tableName" to "video_post",
-                        ),
-                        "hasConverterFields" to false,
-                        "hasGeneratedValueFields" to false,
-                        "hasVersionFields" to false,
-                        "softDelete" to mapOf(
-                            "enabled" to true,
-                            "columnName" to "deleted",
-                            "storageKind" to "INTEGRAL",
-                            "activeSentinel" to "ZERO",
-                            "tombstoneStrategy" to "SELF_ID",
-                        ),
-                        "softDeleteSql" to "update \"video_post\" set \"deleted\" = \"id\" where \"id\" = ? and \"version\" = ?",
-                        "softDeleteWhereClause" to "\"deleted\" = 0",
-                        "softDeleteSqlKotlinStringLiteral" to "\"update \\\"video_post\\\" set \\\"deleted\\\" = \\\"id\\\" where \\\"id\\\" = ? and \\\"version\\\" = ?\"",
-                        "softDeleteWhereClauseKotlinStringLiteral" to "\"\\\"deleted\\\" = 0\"",
-                        "scalarFields" to emptyList<Map<String, Any?>>(),
-                        "fields" to emptyList<Map<String, Any?>>(),
-                        "relationFields" to emptyList<Map<String, Any?>>(),
-                        "imports" to emptyList<String>(),
-                        "jpaImports" to emptyList<String>(),
-                    ),
-                    conflictPolicy = ConflictPolicy.SKIP,
-                )
-            ),
-            config = ProjectConfig(
-                basePackage = "com.acme.demo",
-                layout = ProjectLayout.MULTI_MODULE,
-                modules = emptyMap(),
-                generators = emptyMap(),
-                templates = TemplateConfig(
-                    preset = "ddd-default",
-                    overrideDirs = listOf(overrideDir.toString()),
-                    conflictPolicy = ConflictPolicy.SKIP
-                )
-            )
-        )
-
-        val content = rendered.single().content
-
-        assertTrue(content.contains("import org.hibernate.annotations.SQLDelete"))
-        assertTrue(content.contains("import org.hibernate.annotations.Where"))
-        assertTrue(content.contains("""@SQLDelete(sql = "update \"video_post\" set \"deleted\" = \"id\" where \"id\" = ? and \"version\" = ?")"""))
-        assertTrue(content.contains("""@Where(clause = "\"deleted\" = 0")"""))
-        assertFalse(content.contains("import org.hibernate.annotations.DynamicInsert"))
-        assertFalse(content.contains("import org.hibernate.annotations.DynamicUpdate"))
-        assertFalse(content.contains("@DynamicInsert"))
-        assertFalse(content.contains("@DynamicUpdate"))
-    }
-
-    @Test
     fun `aggregate entity template renders exact quoted jpa identifiers for supported dialects`() {
         data class Case(
             val name: String,
@@ -5741,13 +5135,9 @@ class PebbleArtifactRendererTest {
                     ),
                     "hasConverterFields" to false,
                     "hasGeneratedValueFields" to false,
-                    "hasVersionFields" to false,
                     "hasStrongIdFields" to false,
                     "hasEmbeddedIdFields" to false,
                     "hasEmbeddedStrongIdFields" to false,
-                    "softDelete" to mapOf("enabled" to true),
-                    "softDeleteSqlKotlinStringLiteral" to "update quoted".toTestKotlinStringLiteral(),
-                    "softDeleteWhereClauseKotlinStringLiteral" to "quoted = 0".toTestKotlinStringLiteral(),
                     "constructorFields" to emptyList<Map<String, Any?>>(),
                     "scalarFields" to entityScalarFields(
                         mapOf(
@@ -5816,7 +5206,7 @@ class PebbleArtifactRendererTest {
                 case.name,
             )
             assertTrue(
-                content.contains("@Column(name = ${literal("DeletedMarker")})"),
+                content.contains("@Column(name = ${literal("DeletedMarker")}, nullable = false)"),
                 case.name,
             )
             listOf("AuthorId", "ProfileId", "OwnerId").forEach { joinColumn ->
@@ -7706,9 +7096,9 @@ class PebbleArtifactRendererTest {
         )
         assertBuildingBlockAnnotation(manifestEnum, tag = "enum", name = "OrderStatus", family = "enum")
 
-        val dbDerivedEnum = renderTemplate(
+        val fieldDerivedEnum = renderTemplate(
             templateId = "aggregate/enum.kt.peb",
-            outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/order/enums/Visibility.kt",
+            outputPath = "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/aggregates/order/enums/Visibility.kt",
             context = mapOf(
                 "packageName" to "com.acme.demo.domain.aggregates.order.enums",
                 "typeName" to "Visibility",
@@ -7716,7 +7106,9 @@ class PebbleArtifactRendererTest {
                 "items" to listOf(mapOf("value" to 0, "name" to "HIDDEN", "description" to "Hidden")),
             ),
         )
-        assertFalse(dbDerivedEnum.contains("analysis.metadata"))
+        assertFalse(fieldDerivedEnum.contains("analysis.metadata"))
+        assertTrue(fieldDerivedEnum.contains("HIDDEN(0,"))
+        assertTrue(fieldDerivedEnum.contains("AttributeConverter<Visibility, Int>"))
     }
 
     @Test

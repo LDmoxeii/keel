@@ -6,9 +6,8 @@ import com.only4.keel.ddd.core.application.invocation.InvocationScopeAccessor
 import com.only4.keel.ddd.core.domain.aggregate.AggregateFactory
 import com.only4.keel.ddd.core.domain.aggregate.AggregateLifecycleInvoker
 import com.only4.keel.ddd.core.domain.aggregate.AggregatePayload
-import com.only4.keel.ddd.core.application.context.ExecutionContextSnapshot
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionKind
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinator
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionKind
 import com.only4.keel.ddd.core.share.DomainException
 import io.mockk.every
 import io.mockk.mockk
@@ -45,16 +44,16 @@ class DefaultAggregateFactorySupervisorTest {
     @Test
     fun `root admission makes aggregate ids ready before persistence intent registration`() {
         var onCreateObserved = false
-        val admission = object : ManagedEntityAdmissionCoordinator {
-            override fun admit(entity: Any, kind: ManagedEntityAdmissionKind) {
-                assertEquals(ManagedEntityAdmissionKind.AGGREGATE_ROOT, kind)
+        val admission = object : IdentityAdmissionCoordinator {
+            override fun admit(entity: Any, kind: IdentityAdmissionKind) {
+                assertEquals(IdentityAdmissionKind.AGGREGATE_ROOT, kind)
                 (entity as ReadyRoot).also { root ->
                     root.id = "ROOT-1"
                     root.children.forEachIndexed { index, child -> child.id = "CHILD-${index + 1}" }
                 }
             }
 
-            override fun validate(entity: Any, executionContext: ExecutionContextSnapshot) = Unit
+            override fun validate(entity: Any) = Unit
         }
         val lifecycleInvoker = object : AggregateLifecycleInvoker {
             override fun onCreate(root: Any) {
@@ -73,7 +72,7 @@ class DefaultAggregateFactorySupervisorTest {
             persistenceIntents = persistenceIntents,
             invocationScopeAccessor = commandScope,
             lifecycleInvoker = lifecycleInvoker,
-            managedEntityAdmissionCoordinator = admission,
+            identityAdmissionCoordinator = admission,
         )
 
         val result = supervisor.create(ReadyPayload(2))

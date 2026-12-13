@@ -23,12 +23,11 @@
 | `modules` | `keel-generator-config` | 模块角色 → 仓库相对路径 |
 | `types` | `keel-generator-config` | 类型注册表与清单文件 |
 | `analysis` | `keel-generator-config` | 分析通道的 IR 目录（不属于生成输入） |
-| `database` | `keel-generator-config` | 物理库方言，只影响软删除 SQL 等运行时片段 |
+| `database` | `keel-generator-config` | 物理库方言，不进入业务模型 |
 | `regeneration` | `keel-generator-config` | `lockFile` 与历史生成器目录 |
 | `generators` | `keel-generator-config` | 生成器 id → options |
 | `templates` | `keel-generator-config` | 预设、覆盖目录、冲突策略 |
 | `artifactLayout` | `keel-generator-config` | 产物路径规则（只写需要覆盖的键） |
-| `managedFields` | `keel-generator-config` | 标识默认策略、按列策略 |
 | `model` | `keel-model-loader` | `dir` 与 `include` |
 
 `keel-generator-config` 解析时跳过 `model` 子树，不校验它的内容；`keel-model-loader` 只读 `model` 子树。两边各自对自己负责的键报未知键错误。
@@ -81,9 +80,6 @@ templates:
   templateConflictPolicies: {}           # templateId -> 策略
 
 artifactLayout: {}                       # 只写需要覆盖的键，其余取默认值
-managedFields:
-  identifierDefaultPolicy: identifier.uuid7
-  columnPolicyDefaults: {}               # 列名 -> 策略键
 ```
 
 ## 4. 段内规则
@@ -105,7 +101,7 @@ managedFields:
 ### 4.3 analysis / database / regeneration / generators
 
 - `analysis.inputDirs` 是分析通道的 IR 目录列表，按项目根解析成绝对路径；解析出的 `analysis.projectDir` 恒为项目根。它只供分析通道使用，**不是生成输入**。
-- `database.dialect` 只允许 `h2 | mysql | mariadb | postgresql`，缺省 `h2`。它决定软删除等运行时 SQL 片段的标识符引用与类型转换，不进入模型。
+- `database.dialect` 只允许 `h2 | mysql | mariadb | postgresql`，缺省 `h2`。
 - `regeneration.lockFile` 是项目根相对路径，缺省 `keel.lock`；`regeneration.generatorHome` 是历史生成器目录，缺省 `~/.keel/generators`，相对值按项目根解析。
 - `generators` 的键是 Provider id；值只允许 `options` 一个键。
 - `options` 是 `Map<String, Any?>`：YAML 标量保留类型（字符串、布尔、整数、浮点），数组保留列表，映射保留嵌套映射；不统一转成字符串。
@@ -119,15 +115,14 @@ managedFields:
 - `conflictPolicy` 与 `templateConflictPolicies` 的值是 `skip | overwrite | fail`。
 - 预设模板仍从 `presets/<preset>/` 读取；扩展模板从 jar 内的 `keel/<templateId>` 读取。
 
-### 4.5 artifactLayout 与 managedFields
+### 4.5 artifactLayout
 
 - `artifactLayout` 的键名与 `ArtifactLayoutConfig` 字段同名，值形状与该字段的 data class 相同：
   - `PackageLayout`：`packageRoot`、`packageSuffix`、`defaultPackage`
   - `OutputRootLayout`：`outputRoot`
   - `ArtifactLayoutRule`：`id`
 - 未写的键取 `ProjectConfig` 默认值；默认值唯一来源是 API 的 data class，不在 YAML 侧复制一份。
-- `managedFields.identifierDefaultPolicy` 默认 `identifier.uuid7`；`snowflake` 已被移除，出现即报错。
-- `managedFields.columnPolicyDefaults` 的列名不区分大小写地判重。
+- 公司父类和原生注解通过 `templates.overrideDirs` 下的 `aggregate/entity.kt.peb` 统一引入。
 
 ### 4.6 model
 

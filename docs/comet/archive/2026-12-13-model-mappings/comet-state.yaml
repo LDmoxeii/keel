@@ -1,0 +1,139 @@
+schema: comet.native.v4
+name: model-mappings
+language: en
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/keel-domain-authoring/model-mappings
+  target_branch: feature/keel-domain-authoring
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A2
+    source: brief.md
+    text: 用真实生成的 JPA 实体和 Hibernate 自动建表的 H2
+      验证模型声明的字符串/文本长度、必填约束和模型内单列、联合唯一键。检查元数据与边界写入、重复拒绝、相异组合可写；不执行预览 SQL，不破坏
+      ID、关联或提供方生成列的既有语义。
+    result: passed
+    reason:
+      text: 从模型声明、规划数据、原生 JPA 注解、真实生成实体到 Hibernate
+        自动建表及数据库直接写入形成完整证据链。长度、必填、可空、单列与联合唯一约束均产生预期数据库行为，且未将联合唯一性加强为单列唯一。既有身份、关联及提供方生成列的映射语义未见回归。后续共享源码核验和官网整合属于其他验收项，不作为本子任务通过依据。
+      truncated: false
+builder_handoff:
+  candidate_id: 9febd8efefbf32cb57fa050ccbc41753592fa694
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a26edc-e5e1-7f51-8373-42d08fb61f44
+  iteration: 1
+  summary:
+    text: A2
+      已完成，修改5个文件：EntityArtifactPlanner.kt、aggregate/entity.kt.peb、PebbleArtifactRendererTest.kt、first-web-jpa/catalog.model.yaml
+      和 FirstSliceTest.kt。复用现有 AggregateColumnJpaModel.columnLength，项目覆盖模板可在
+      scalarFields 循环中直接使用 {% if field.columnSize is not null %}, length = {{
+      field.columnSize }}{% endif %}，普通非主键列使用 nullable = {{ field.nullable
+      }}。entityJpa.uniqueConstraints 提供按实际物理列规划的唯一键，每项包含 nameLiteral 和
+      columnLiterals，均为已转义 Kotlin 字符串字面量，模板使用 raw 输出。Strong ID 继续使用
+      attributeOverrideLength，保留原有关联及主键分配语义。未引入 managed
+      兼容层，未修改官网、父控制器或其他工作树，未推送或合并。
+    truncated: false
+  addressed_acceptance_ids:
+    - A2
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-13T18:12:31+08:00
+blockers: []
+verification:
+  candidate_id: 9febd8efefbf32cb57fa050ccbc41753592fa694
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a26ee2-451a-7911-ba09-4e35ce524a13
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: 实体规划、模板渲染与规范模型回归
+        truncated: false
+      result: passed
+      note:
+        text: 复用 ./gradlew.bat --offline --max-workers=2 --no-configuration-cache
+          :generator:plan:keel-generator-plan-aggregate:test
+          :generator:keel-generator-renderer-pebble:test
+          :generator:keel-generator-core:test --continue。独立核对 build/a2-tests.log
+          的 BUILD SUCCESSFUL 和三个模块
+          build/test-results/test/*.xml，分别通过108、122、231项，核心另跳过13项，零失败、零错误。源码差异保留
+          Strong ID、嵌入主键、关联列及 insertable/updatable 分支。
+        truncated: false
+      acceptance_ids:
+        - A2
+    - name:
+        text: 真实生成 Web/JPA 项目 Hibernate H2 自动建表与数据库约束
+        truncated: false
+      result: passed
+      note:
+        text: 复用 generator/examples/first-web-jpa/check.ps1 离线执行结果。build/a2-web.log 两次
+          BUILD
+          SUCCESSFUL；build/first-web-jpa/2fb54043-f133-43f5-a827-7e191d7a173c/first-slice/start/build/test-results/test/TEST-example.slice.FirstSliceTest.xml
+          确认 Hibernate 6.6.29.Final、jdbc:h2:mem:firstSlice，HTTP 与约束测试均通过。独立核对生成
+          CatalogListing.kt、测试源码与元数据断言：public_code 长1000、area_code
+          长12、local_number 均必填，listing_text
+          长1000000可空；单列及联合唯一键对应实际物理列。两种长度上限完整回读，超限22001、空值23502、两类重复23505；部分相同组合成功，最终3行。保留
+          IDENTITY，无预览 SQL 建表。
+        truncated: false
+      acceptance_ids:
+        - A2
+    - name:
+        text: 候选身份、工作树及实现差异独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 为确认既有证据适用于本候选，执行 git status --short --branch、git branch --show-current、git
+          rev-parse HEAD HEAD^、git diff --check HEAD^ HEAD 和 git diff -U1 HEAD^
+          HEAD。分支为
+          comet/supervisor/keel-domain-authoring/model-mappings，候选及直接父提交匹配，工作树干净，无空白错误。生成项目
+          FirstSliceTest.kt 与候选样例 git diff --no-index 无差异。
+        truncated: false
+      acceptance_ids:
+        - A2
+  summary:
+    text: 独立只读核验 A2 通过。候选直接基于 dca1ab6b587ac3088aa6909b04590d9eb1651a4a，共修改
+      EntityArtifactPlanner.kt、entity.kt.peb、PebbleArtifactRendererTest.kt、catalog.model.yaml、FirstSliceTest.kt
+      五个文件。规划器传递列长度及完整、无过滤条件的唯一键，默认模板通过原生 JPA Column 和 Table/UniqueConstraint
+      落实模型约束。真实生成项目的 Hibernate/H2 元数据和写入结果符合模型承诺，未发现 A2
+      范围内未解决问题。未引入通用字段兼容机制，未操作官网或父控制器状态。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-13T18:12:31+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-13T18:12:31+08:00

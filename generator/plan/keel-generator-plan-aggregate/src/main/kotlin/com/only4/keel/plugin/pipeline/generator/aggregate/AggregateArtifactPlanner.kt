@@ -44,12 +44,11 @@ class AggregateArtifactPlanner : GeneratorProvider {
     private val delegates: List<AggregateArtifactFamilyPlanner> = listOf(
         SchemaArtifactPlanner(),
         EntityArtifactPlanner(),
-        BehaviorArtifactPlanner(),
         RepositoryArtifactPlanner(),
         CreationValueArtifactPlanner(),
         FactoryArtifactPlanner(),
         StrongIdArtifactPlanner(),
-        ManagedFieldCatalogArtifactPlanner(),
+        EntityIdentityArtifactPlanner(),
         LocalEnumArtifactPlanner(),
     )
 

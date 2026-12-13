@@ -3,6 +3,8 @@ package com.only4.keel.plugin.pipeline.core.regeneration
 import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.api.PipelineResult
+import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -12,9 +14,13 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 
-internal fun safeSourcePath(path: String): Boolean =
+// Template IDs are inputs; only checked-in source outputs reserve the build directory.
+internal fun safeTemplateId(path: String): Boolean =
     path.none { it == '\\' || it == ':' || it.isISOControl() } &&
-        path.split('/').none { it.isBlank() || it == "." || it == ".." || it.equals("build", true) || it.equals(".git", true) }
+        path.split('/').none { it.isBlank() || it == "." || it == ".." || it.equals(".git", true) }
+
+internal fun safeSourcePath(path: String): Boolean =
+    safeTemplateId(path) && path.split('/').none { it.equals("build", true) }
 
 /** Validate the complete write set before reading existing sources or applying any part of the plan. */
 internal fun preflightRegeneration(
@@ -71,12 +77,29 @@ internal fun generationDigest(fields: List<String>): String {
     return Digests.sha256(bytes.toByteArray())
 }
 
+private val excludedCodegenDirs = setOf("build", ".gradle", ".kotlin")
+
+// Use the old plan's template IDs during replay, even when the model or generator has changed.
+internal fun overrideCandidates(root: Path, dirs: List<String>, ids: List<String>): List<List<String>> {
+    val project = root.toAbsolutePath().normalize()
+    return ids.map { id ->
+        require(safeTemplateId(id)) { "Invalid template ID: $id" }
+        dirs.map { dir ->
+            val file = Path.of(dir).resolve(id).normalize()
+            require(file.startsWith(project)) { "Template outside project: $id" }
+            project.relativize(file).toString().replace('\\', '/')
+        }
+    }
+}
+
 fun generationIdentity(
     root: Path,
     version: String,
     modelDigest: String,
     plugins: List<Path>,
     model: KeelModel? = null,
+    overrideDirs: List<String> = KeelConfigLoader.load(root).config.templates.overrideDirs,
+    templateIds: List<String>? = null,
 ): KeelLock {
     val fields = mutableListOf<String>()
     val inputs = model?.extensions.orEmpty()
@@ -85,10 +108,34 @@ fun generationIdentity(
         Files.walk(codegen).use { paths ->
             paths.filter { Files.isRegularFile(it) }
                 .map { root.relativize(it).toString().replace('\\', '/') }
-                .filter { path -> path.split('/').none { it == "build" || it == ".gradle" || it == ".kotlin" } }
+                .filter { path -> path.split('/').none { it in excludedCodegenDirs } }
                 .sorted().forEach { path ->
                     fields.addAll(listOf("file", path, Digests.sha256File(root.resolve(path))))
                 }
+        }
+    }
+    // Probe only planned names missed by the codegen walk. An excluded segment can
+    // occur in either the override root or the template ID (addons/foo/build/...).
+    val codegenRoot = codegen.toAbsolutePath().normalize()
+    val hasUnscannedRoot = overrideDirs.any { dir ->
+        val path = Path.of(dir)
+        !path.startsWith(codegenRoot) || codegenRoot.relativize(path).any { it.toString() in excludedCodegenDirs }
+    }
+    val ids = if (overrideDirs.isNotEmpty()) {
+        val planned = templateIds ?: KeelRenderer(root).plan(KeelConfigLoader.load(root).config, plugins)
+            .planItems.map { it.templateId }
+        planned.distinct().filter { id ->
+            hasUnscannedRoot || id.split('/').any { it in excludedCodegenDirs }
+        }.sorted()
+    } else emptyList()
+    if (hasUnscannedRoot || ids.isNotEmpty()) {
+        fields.add("template-overrides")
+        overrideCandidates(root, overrideDirs, ids).forEachIndexed { index, candidates ->
+            fields.addAll(listOf("template", ids[index]))
+            val selected = candidates.firstOrNull { Files.exists(root.resolve(it)) }
+            if (selected != null) {
+                fields.addAll(listOf("override", selected, Digests.sha256File(root.resolve(selected))))
+            }
         }
     }
     if (plugins.isNotEmpty()) {
@@ -105,6 +152,7 @@ fun generationIdentity(
         Digests.sha256File(root.resolve("keel.yaml")), generationDigest(fields), modelDigest,
         emptyList(), emptyList(),
         inputs.map { ArtifactAddonId(it.extensionId, it.contributionId) }.distinct().sortedWith(addonOrder),
+        ids,
     )
 }
 

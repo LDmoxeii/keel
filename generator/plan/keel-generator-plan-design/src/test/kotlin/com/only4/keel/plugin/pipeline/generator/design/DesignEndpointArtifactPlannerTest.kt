@@ -1,6 +1,7 @@
 package com.only4.keel.plugin.pipeline.generator.design
 
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
+import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.CanonicalTypeIdentity
 import com.only4.keel.plugin.pipeline.api.CanonicalTypeKind
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
@@ -91,6 +92,7 @@ class DesignEndpointArtifactPlannerTest {
 
         assertEquals("endpoint", item.generatorId)
         assertEquals("contract", item.moduleRole)
+        assertEquals(ArtifactOwnership.ANNOTATED, item.ownership)
         assertEquals("design/endpoint.kt.peb", item.templateId)
         assertEquals(
             "demo-contract/src/main/kotlin/com/acme/demo/contract/endpoints/booking/CreateBookingEndpoint.kt",
@@ -175,6 +177,7 @@ class DesignEndpointArtifactPlannerTest {
         val route = EndpointHttpRoute("POST", "/save", false)
         val binding = plan(route).single()
         assertEquals("design/endpoint-http.kt.peb", binding.templateId)
+        assertEquals(ArtifactOwnership.OWNED, binding.ownership)
         assertEquals(false, binding.context["hasInput"])
         assertEquals(false, binding.context["noBody"])
         val changed = plan(route.copy(path = "/save-new", noResponseBody = true)).single()

@@ -5,9 +5,6 @@ package {{ packageName }}
 {{ use("jakarta.persistence.Entity") -}}
 {{ use("jakarta.persistence.Id") -}}
 {{ use("jakarta.persistence.Table") -}}
-{% if hasVersionFields -%}
-{{ use("jakarta.persistence.Version") -}}
-{% endif -%}
 {% if hasConverterFields -%}
 {{ use("jakarta.persistence.Convert") -}}
 {% endif -%}
@@ -45,9 +42,6 @@ class {{ typeName }}(
 {% if entityJpa.entityEnabled %}
 {% if field.isId %}
     @Id
-{% endif %}
-{% if field.isVersion %}
-    @Version
 {% endif %}
     @Column(name = "{{ field.columnName }}")
 {% if field.converterClassRef -%}

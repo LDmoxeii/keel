@@ -29,8 +29,6 @@ abstract class KeelAnalysisPlanTask : DefaultTask() {
                     items = result.planItems,
                     outcome = PlanOutcome.SUCCEEDED,
                     diagnostics = result.diagnostics,
-                    managedFieldDefaults = null,
-                    managedFieldPolicies = emptyList(),
                     evidence = planEvidence(project, config),
                 )
             )
@@ -41,8 +39,6 @@ abstract class KeelAnalysisPlanTask : DefaultTask() {
                     items = emptyList(),
                     outcome = PlanOutcome.FAILED,
                     diagnostics = error.diagnostics,
-                    managedFieldDefaults = null,
-                    managedFieldPolicies = emptyList(),
                     evidence = planEvidence(project, config),
                 )
             )

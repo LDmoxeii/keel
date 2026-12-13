@@ -16,7 +16,6 @@ data class ProjectConfig(
         conflictPolicy = ConflictPolicy.SKIP,
     ),
     val artifactLayout: ArtifactLayoutConfig = ArtifactLayoutConfig(),
-    val managedFields: ManagedFieldDefaultsConfig = ManagedFieldDefaultsConfig(),
     val pipelineExtensions: Map<String, PipelineExtensionConfig> = emptyMap(),
 ) {
     fun typeRegistryFqns(): Map<String, String> = typeRegistry.entries.mapValues { it.value.fqn }
@@ -27,11 +26,6 @@ data class ProjectConfig(
     fun moduleRootOrNull(role: String): String? =
         modules[role] ?: if (layout == ProjectLayout.SINGLE_MODULE) "" else null
 }
-
-data class ManagedFieldDefaultsConfig(
-    val identifierDefaultPolicy: String = "identifier.uuid7",
-    val columnPolicyDefaults: Map<String, String> = emptyMap(),
-)
 
 data class TypeRegistryConfig(
     val entries: Map<String, TypeRegistryEntry> = emptyMap(),

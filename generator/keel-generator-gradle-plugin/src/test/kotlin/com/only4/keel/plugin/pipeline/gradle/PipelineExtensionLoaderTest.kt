@@ -4,15 +4,13 @@ import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.PIPELINE_EXTENSION_SPI_VERSION
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyContributionContext
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyDefinition
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyProvider
 import com.only4.keel.plugin.pipeline.api.PipelineContribution
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionProvider
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.net.URLClassLoader
@@ -126,23 +124,18 @@ class PipelineExtensionLoaderTest {
     }
 
     @Test
-    fun `builds independent typed registries for artifact and managed policy contributions`() {
+    fun `binds artifact contributions from independent extensions`() {
         val loaded = PipelineExtensionLoader.validateAndBind(
             listOf(
                 extension("artifact-only", listOf(addon("sample-addon"))),
-                extension("policy-only", listOf(managedPolicy("sample-policy"))),
                 extension(
                     "combined",
-                    listOf(addon("combined-addon"), managedPolicy("combined-policy")),
+                    listOf(addon("combined-addon")),
                 ),
             ),
         )
 
         assertEquals(listOf("sample-addon", "combined-addon"), loaded.artifactAddons.map { it.contribution.id })
-        assertEquals(
-            listOf("sample-policy", "combined-policy"),
-            loaded.managedFieldPolicies.map { it.contribution.id },
-        )
     }
 
     @Test
@@ -207,6 +200,27 @@ class PipelineExtensionLoaderTest {
         )
     }
 
+    @Test
+    fun `retired field provider cannot be silently ignored by service discovery`(@TempDir root: Path) {
+        val service = root.resolve("META-INF/services/" + PipelineExtensionProvider::class.java.name)
+        Files.createDirectories(service.parent)
+        Files.writeString(service, RetiredFieldExtension::class.java.name)
+        URLClassLoader(arrayOf(root.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                PipelineExtensionLoader.load(loader)
+            }
+            assertTrue(failure.message.orEmpty().contains("retired-field"))
+            assertTrue(failure.message.orEmpty().contains("ManagedFieldPolicyProvider"))
+            assertTrue(failure.cause?.cause is NoClassDefFoundError)
+        }
+    }
+
+    class RetiredFieldExtension : PipelineExtensionProvider {
+        override val descriptor = PipelineExtensionDescriptor("retired-field", PIPELINE_EXTENSION_SPI_VERSION)
+        override val contributions: List<PipelineContribution>
+            get() = throw NoClassDefFoundError("com/only4/keel/plugin/pipeline/api/ManagedFieldPolicyProvider")
+    }
+
     class ServiceLoadedExtensionProvider : PipelineExtensionProvider {
         override val descriptor: PipelineExtensionDescriptor = PipelineExtensionDescriptor(
             id = "service-loaded-extension",
@@ -241,12 +255,5 @@ class PipelineExtensionLoaderTest {
             override fun plan(context: ArtifactAddonContext): List<ArtifactPlanItem> = emptyList()
         }
 
-        private fun managedPolicy(id: String): ManagedFieldPolicyProvider = object : ManagedFieldPolicyProvider {
-            override val id: String = id
-
-            override fun definitions(
-                context: ManagedFieldPolicyContributionContext,
-            ): List<ManagedFieldPolicyDefinition> = emptyList()
-        }
     }
 }

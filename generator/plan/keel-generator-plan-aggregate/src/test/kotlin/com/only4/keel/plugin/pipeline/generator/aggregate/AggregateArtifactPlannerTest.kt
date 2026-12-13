@@ -7,12 +7,8 @@ import com.only4.keel.plugin.pipeline.api.AggregateEntityJpaModel
 import com.only4.keel.plugin.pipeline.api.AggregateCascadeType
 import com.only4.keel.plugin.pipeline.api.AggregateIdPolicyControl
 import com.only4.keel.plugin.pipeline.api.AggregateIdPolicyKind
-import com.only4.keel.plugin.pipeline.api.AggregateIdStorageKind
-import com.only4.keel.plugin.pipeline.api.AggregatePersistenceFieldControl
-import com.only4.keel.plugin.pipeline.api.AggregatePersistenceProviderControl
 import com.only4.keel.plugin.pipeline.api.AggregateRelationModel
 import com.only4.keel.plugin.pipeline.api.AggregateRelationType
-import com.only4.keel.plugin.pipeline.api.AggregateSoftDeletePolicy
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutConfig
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
@@ -36,17 +32,6 @@ import com.only4.keel.plugin.pipeline.api.PackageLayout
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.RepositoryModel
-import com.only4.keel.plugin.pipeline.api.ManagedCreationInputPolicy
-import com.only4.keel.plugin.pipeline.api.ManagedExplicitValuePolicy
-import com.only4.keel.plugin.pipeline.api.ManagedFieldLifecycle
-import com.only4.keel.plugin.pipeline.api.ManagedFieldRole
-import com.only4.keel.plugin.pipeline.api.ManagedPolicyDefinitionOwner
-import com.only4.keel.plugin.pipeline.api.ManagedPolicySelectionProvenance
-import com.only4.keel.plugin.pipeline.api.ManagedValueAuthority
-import com.only4.keel.plugin.pipeline.api.PersistenceParticipation
-import com.only4.keel.plugin.pipeline.api.ResolvedManagedEntityPolicy
-import com.only4.keel.plugin.pipeline.api.ResolvedManagedFieldPolicy
-import com.only4.keel.plugin.pipeline.api.ResolvedWriteSurfacePolicy
 import com.only4.keel.plugin.pipeline.api.SchemaModel
 import com.only4.keel.plugin.pipeline.api.SemanticBuiltinType
 import com.only4.keel.plugin.pipeline.api.SemanticBuiltinTypeRef
@@ -57,8 +42,6 @@ import com.only4.keel.plugin.pipeline.api.SemanticValueDefinition
 import com.only4.keel.plugin.pipeline.api.SemanticValueField
 import com.only4.keel.plugin.pipeline.api.SemanticValueRole
 import com.only4.keel.plugin.pipeline.api.SharedEnumDefinition
-import com.only4.keel.plugin.pipeline.api.SoftDeleteActiveSentinel
-import com.only4.keel.plugin.pipeline.api.SoftDeleteTombstoneStrategy
 import com.only4.keel.plugin.pipeline.api.StrongIdKind
 import com.only4.keel.plugin.pipeline.api.StrongIdModel
 import com.only4.keel.plugin.pipeline.api.TemplateConfig
@@ -70,7 +53,6 @@ import java.math.BigInteger
 import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -98,7 +80,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "String",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managed = "identifier.uuid7",
+                                    allocation = "uuid7",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 )
@@ -117,7 +99,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "String",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managed = "identifier.uuid7",
+                                    allocation = "uuid7",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 ),
@@ -145,7 +127,7 @@ class AggregateArtifactPlannerTest {
                                     kotlinType = "String",
                                     nullable = false,
                                     isPrimaryKey = true,
-                                    managed = "identifier.uuid7",
+                                    allocation = "uuid7",
                                     jdbcType = Types.VARCHAR,
                                     columnSize = 36,
                                 ),
@@ -318,8 +300,11 @@ class AggregateArtifactPlannerTest {
             )
         )
 
+        val shared = plan.single { it.templateId == "aggregate/entity.kt.peb" }
+        assertEquals(ArtifactOutputKind.CHECKED_IN_SOURCE, shared.outputKind)
+        assertEquals("SHARED", shared.ownership.name)
+        assertTrue(shared.outputPath.contains("/src/main/kotlin/"))
         val generatedItems = listOf(
-            plan.single { it.templateId == "aggregate/entity.kt.peb" },
             plan.single { it.templateId == "aggregate/schema.kt.peb" },
             plan.single { it.templateId == "aggregate/repository.kt.peb" },
             plan.single { it.templateId == "aggregate/enum.kt.peb" && it.context["typeName"] == "VideoPostVisibility" },
@@ -932,41 +917,6 @@ class AggregateArtifactPlannerTest {
                         },
                     )
                 ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "Content",
-                        entityPackageName = "com.acme.demo.domain.aggregates.content",
-                        tableName = "content",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "strong-id",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        version = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        managedFields = listOf(
-                            managedField(
-                                fieldName = "id",
-                                columnName = "id",
-                                writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                                source = ManagedSelectionSource.DSL_DEFAULT,
-                            )
-                        ),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "title", "authorId", "mediaProcessingTaskId"),
-                            updateAllowedFields = listOf("title"),
-                        ),
-                    ),
-                ),
                 strongIds = listOf(
                     StrongIdModel(
                         typeName = "ContentId",
@@ -1099,27 +1049,6 @@ class AggregateArtifactPlannerTest {
                     defaultAggregateEntityJpa(entity),
                     defaultAggregateEntityJpa(author),
                 ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "strong-id",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        version = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "authorId"),
-                            updateAllowedFields = listOf("authorId"),
-                        ),
-                    ),
-                ),
                 strongIds = listOf(
                     StrongIdModel(
                         typeName = "ContentId",
@@ -1178,7 +1107,7 @@ class AggregateArtifactPlannerTest {
     }
 
     @Test
-    fun `aggregate planner emits checked in behavior scaffold per aggregate root only`() {
+    fun `aggregate planner leaves optional behavior to the project`() {
         val root = EntityModel(
             name = "VideoPost",
             packageName = "com.acme.demo.domain.aggregates.video_post",
@@ -1231,15 +1160,7 @@ class AggregateArtifactPlannerTest {
             )
         )
 
-        val behavior = plan.single { it.templateId == "aggregate/behavior.kt.peb" }
-
-        assertEquals("demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPostBehavior.kt", behavior.outputPath)
-        assertEquals("demo-domain/src/main/kotlin", behavior.resolvedOutputRoot)
-        assertEquals(ArtifactOutputKind.CHECKED_IN_SOURCE, behavior.outputKind)
-        assertEquals(ConflictPolicy.SKIP, behavior.conflictPolicy)
-        assertEquals("com.acme.demo.domain.aggregates.video_post", behavior.context["packageName"])
-        assertEquals("VideoPost", behavior.context["rootName"])
-        assertFalse(plan.any { it.outputPath.endsWith("VideoFileBehavior.kt") })
+        assertFalse(plan.any { it.outputPath.endsWith("Behavior.kt") })
     }
 
 
@@ -1293,7 +1214,7 @@ class AggregateArtifactPlannerTest {
 
         assertFalse(plan.any { it.templateId == "aggregate/schema_base.kt.peb" })
         assertEquals(
-            "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/model/user_message/UserMessage.kt",
+            "demo-domain/src/main/kotlin/com/acme/demo/domain/model/user_message/UserMessage.kt",
             entityItem.outputPath,
         )
         assertEquals(
@@ -1857,250 +1778,6 @@ class AggregateArtifactPlannerTest {
     }
 
     @Test
-    fun `entity planner exposes explicit persistence field behavior in render model`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long"),
-                FieldModel("version", "Long"),
-                FieldModel("created_by", "String"),
-                FieldModel("updated_by", "String"),
-            ),
-            idField = FieldModel("id", "Long"),
-        )
-        val plan = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(
-                    defaultAggregateEntityJpa(entity)
-                ),
-                aggregatePersistenceFieldControls = listOf(
-                    AggregatePersistenceFieldControl(
-                        "VideoPost",
-                        "com.acme.demo.domain.aggregates.video_post",
-                        "id",
-                        "id",
-                        generatedValueStrategy = "IDENTITY",
-                    ),
-                    AggregatePersistenceFieldControl(
-                        "VideoPost",
-                        "com.acme.demo.domain.aggregates.video_post",
-                        "version",
-                        "version",
-                        version = true,
-                    ),
-                    AggregatePersistenceFieldControl(
-                        "VideoPost",
-                        "com.acme.demo.domain.aggregates.video_post",
-                        "created_by",
-                        "created_by",
-                        insertable = false,
-                    ),
-                    AggregatePersistenceFieldControl(
-                        "VideoPost",
-                        "com.acme.demo.domain.aggregates.video_post",
-                        "updated_by",
-                        "updated_by",
-                        updatable = false,
-                    ),
-                ),
-            )
-        )
-
-        val entityArtifact = plan.single { it.outputPath.endsWith("/VideoPost.kt") }
-        @Suppress("UNCHECKED_CAST")
-        val scalarFields = entityArtifact.context["fields"] as List<Map<String, Any?>>
-
-        assertEquals(true, entityArtifact.context["hasGeneratedValueFields"])
-        assertEquals(false, entityArtifact.context["hasVersionFields"])
-        assertEquals("IDENTITY", scalarFields.single { it["fieldName"] == "id" }["generatedValueStrategy"])
-        assertEquals(false, scalarFields.single { it["fieldName"] == "version" }["isVersion"])
-        assertEquals(false, scalarFields.single { it["fieldName"] == "created_by" }["insertable"])
-        assertEquals(true, scalarFields.single { it["fieldName"] == "created_by" }["updatable"])
-        assertEquals(true, scalarFields.single { it["fieldName"] == "updated_by" }["insertable"])
-        assertEquals(false, scalarFields.single { it["fieldName"] == "updated_by" }["updatable"])
-    }
-
-    @Test
-    fun `resolved managed authority drives JPA writes version and database readback metadata`() {
-        val config = aggregateConfig()
-        val model = DefaultCanonicalAssembler().assemble(
-            config = config,
-            snapshots = listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "video post",
-                            columns = listOf(
-                                DbColumnSnapshot(
-                                    name = "id",
-                                    dbType = "BIGINT",
-                                    kotlinType = "Long",
-                                    nullable = false,
-                                    isPrimaryKey = true,
-                                    managed = "identifier.assigned",
-                                ),
-                                DbColumnSnapshot("title", "VARCHAR", "String", false),
-                                DbColumnSnapshot(
-                                    "revision",
-                                    "BIGINT",
-                                    "Long",
-                                    false,
-                                    managed = "version",
-                                ),
-                                DbColumnSnapshot(
-                                    "created_at",
-                                    "TIMESTAMP",
-                                    "java.time.Instant",
-                                    false,
-                                    managed = "enrichment.audit-time.created-at",
-                                ),
-                                DbColumnSnapshot(
-                                    "updated_at",
-                                    "TIMESTAMP",
-                                    "java.time.Instant",
-                                    false,
-                                    managed = "enrichment.audit-time.updated-at",
-                                ),
-                                DbColumnSnapshot(
-                                    "computed_label",
-                                    "VARCHAR",
-                                    "String",
-                                    true,
-                                    managed = "database.generated-always",
-                                ),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                            aggregateRoot = true,
-                        )
-                    )
-                )
-            ),
-        ).model
-
-        val artifact = planAggregate(config, model)
-            .single { it.templateId == "aggregate/entity.kt.peb" && it.context["typeName"] == "VideoPost" }
-        @Suppress("UNCHECKED_CAST")
-        val fields = artifact.context["scalarFields"] as List<Map<String, Any?>>
-        val id = fields.single { it["name"] == "id" }
-        val revision = fields.single { it["name"] == "revision" }
-        val createdAt = fields.single { it["name"] == "createdAt" }
-        val updatedAt = fields.single { it["name"] == "updatedAt" }
-        val computed = fields.single { it["name"] == "computedLabel" }
-
-        assertAll(
-            { assertEquals(true, id["insertable"]) },
-            { assertEquals(false, id["updatable"]) },
-            { assertEquals(true, revision["isVersion"]) },
-            { assertEquals(true, revision["insertable"]) },
-            { assertEquals(true, revision["updatable"]) },
-            { assertEquals(true, createdAt["insertable"]) },
-            { assertEquals(false, createdAt["updatable"]) },
-            { assertEquals(true, updatedAt["insertable"]) },
-            { assertEquals(true, updatedAt["updatable"]) },
-            { assertEquals(false, computed["insertable"]) },
-            { assertEquals(false, computed["updatable"]) },
-            { assertEquals(listOf("INSERT", "UPDATE"), computed["generatedEvents"]) },
-            { assertEquals(true, artifact.context["hasVersionFields"]) },
-        )
-    }
-
-    @Test
-    fun `optional managed input remains nullable but preserves an explicit constructor value`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "id"),
-                FieldModel("externalRef", "String", columnName = "external_ref"),
-            ),
-            idField = FieldModel("id", "Long", columnName = "id"),
-        )
-        val policy = ResolvedManagedEntityPolicy(
-            entityName = entity.name,
-            entityPackageName = entity.packageName,
-            tableName = entity.tableName,
-            fields = listOf(
-                ResolvedManagedFieldPolicy(
-                    fieldName = "id",
-                    columnName = "id",
-                    fieldType = "Long",
-                    nullable = false,
-                    selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
-                    definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
-                    policyKey = "identifier.assigned",
-                    role = ManagedFieldRole.IDENTIFIER,
-                    creationInput = ManagedCreationInputPolicy.REQUIRED,
-                    explicitValue = ManagedExplicitValuePolicy.REQUIRE,
-                    lifecycles = setOf(ManagedFieldLifecycle.ENTITY_ADMISSION),
-                    handlerQualifier = "identifier.assigned",
-                    handlerSlot = null,
-                    semanticValueType = "Long",
-                    valueAdapterQualifier = null,
-                    persistence = PersistenceParticipation(
-                        ManagedValueAuthority.CALLER,
-                        ManagedValueAuthority.NONE,
-                    ),
-                ),
-                ResolvedManagedFieldPolicy(
-                    fieldName = "externalRef",
-                    columnName = "external_ref",
-                    fieldType = "String",
-                    nullable = false,
-                    selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
-                    definitionOwner = ManagedPolicyDefinitionOwner.Extension("sample-extension", "external-reference"),
-                    policyKey = "initialization.external-reference",
-                    role = ManagedFieldRole.INITIALIZATION,
-                    creationInput = ManagedCreationInputPolicy.OPTIONAL,
-                    explicitValue = ManagedExplicitValuePolicy.PRESERVE_IF_VALID,
-                    lifecycles = setOf(ManagedFieldLifecycle.ENTITY_ADMISSION),
-                    handlerQualifier = "initialization.external-reference",
-                    handlerSlot = null,
-                    semanticValueType = "String",
-                    valueAdapterQualifier = null,
-                    persistence = PersistenceParticipation(
-                        ManagedValueAuthority.MANAGED_HANDLER,
-                        ManagedValueAuthority.NONE,
-                    ),
-                ),
-            ),
-            writeSurface = ResolvedWriteSurfacePolicy(
-                createAllowedFields = listOf("id", "externalRef"),
-                updateAllowedFields = emptyList(),
-            ),
-        )
-        val artifact = EntityArtifactPlanner().plan(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                managedFieldPolicies = listOf(policy),
-            ),
-        ).single()
-        @Suppress("UNCHECKED_CAST")
-        val fields = artifact.context["scalarFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val constructorFields = artifact.context["constructorFields"] as List<Map<String, Any?>>
-        val externalRef = fields.single { it["name"] == "externalRef" }
-
-        assertAll(
-            { assertEquals(true, externalRef["constructorIncluded"]) },
-            { assertEquals(true, externalRef["constructorNullable"]) },
-            { assertEquals(true, externalRef["propertyNullable"]) },
-            { assertEquals("externalRef", externalRef["propertyInitializer"]) },
-            { assertEquals(listOf("id", "externalRef"), constructorFields.map { it["name"] }) },
-        )
-    }
-
-    @Test
     fun `entity planner omits application side uuid7 render keys on id field`() {
         val entity = EntityModel(
             name = "VideoPost",
@@ -2108,15 +1785,16 @@ class AggregateArtifactPlannerTest {
             tableName = "video_post",
             comment = "video post",
             fields = listOf(
-                FieldModel("id", "UUID"),
+                FieldModel("id", "VideoPostId"),
                 FieldModel("title", "String"),
             ),
-            idField = FieldModel("id", "UUID"),
+            idField = FieldModel("id", "VideoPostId"),
         )
         val plan = planAggregate(
             aggregateConfig(),
             CanonicalModel(
                 entities = listOf(entity),
+                strongIds = listOf(generatedOwnId("VideoPostId", entity.packageName, "UUID", entity.name, "uuid7")),
                 aggregateEntityJpa = listOf(
                     defaultAggregateEntityJpa(entity)
                 ),
@@ -2126,44 +1804,9 @@ class AggregateArtifactPlannerTest {
                         entityPackageName = "com.acme.demo.domain.aggregates.video_post",
                         tableName = "video_post",
                         idFieldName = "id",
-                        idFieldType = "UUID",
+                        idFieldType = "VideoPostId",
                         strategy = "uuid7",
                         kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "uuid7",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        version = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        managedFields = listOf(
-                            managedField(
-                                fieldName = "id",
-                                columnName = "id",
-                                writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                                source = ManagedSelectionSource.DSL_DEFAULT,
-                            )
-                        ),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "title"),
-                            updateAllowedFields = listOf("title"),
-                        ),
                     )
                 ),
             )
@@ -2181,94 +1824,13 @@ class AggregateArtifactPlannerTest {
         assertFalse(idField.containsKey("genericGenerator" + "Name"))
         assertFalse(idField.containsKey("genericGenerator" + "Strategy"))
         assertEquals(false, entityArtifact.context["hasGeneratedValueFields"])
-        assertEquals(listOf("java.util.UUID"), entityArtifact.context["imports"])
+        assertTrue(idField["generatedOwnId"] == true)
+        val identity = plan.single { it.templateId == "aggregate/entity_identity.kt.peb" }
+        assertTrue(identity.context.getValue("bindings").toString().contains("VideoPostId.of("))
     }
 
     @Test
-    fun `entity planner marks DSL default resolved version field without explicit version control`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long"),
-                FieldModel("version", "Long"),
-                FieldModel("title", "String"),
-            ),
-            idField = FieldModel("id", "Long"),
-        )
-        val plan = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(
-                    defaultAggregateEntityJpa(entity)
-                ),
-                aggregateIdPolicyControls = listOf(
-                    AggregateIdPolicyControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        idFieldType = "Long",
-                        strategy = "database-identity",
-                        kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                    )
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        versionFieldName = "version",
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "database-identity",
-                            kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.READ_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        version = managedMarkerPolicy(
-                            enabled = true,
-                            fieldName = "version",
-                            columnName = "version",
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.READ_ONLY,
-                        ),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("title"),
-                            updateAllowedFields = listOf("title"),
-                        ),
-                    )
-                ),
-            )
-        )
-
-        val entityArtifact = plan.single { it.outputPath.endsWith("/VideoPost.kt") }
-        @Suppress("UNCHECKED_CAST")
-        val scalarFields = entityArtifact.context["scalarFields"] as List<Map<String, Any?>>
-        val versionField = scalarFields.single { it["fieldName"] == "version" }
-
-        assertEquals(true, versionField["isVersion"])
-        assertFalse(versionField.containsKey("writePolicy"))
-    }
-
-    @Test
-    fun `entity planner omits uuid7 sentinel default when id field keeps qualified UUID type`() {
+    fun `entity planner omits sentinel default for qualified UUID type`() {
         val entity = EntityModel(
             name = "VideoPost",
             packageName = "com.acme.demo.domain.aggregates.video_post",
@@ -2286,17 +1848,6 @@ class AggregateArtifactPlannerTest {
                 entities = listOf(entity),
                 aggregateEntityJpa = listOf(
                     defaultAggregateEntityJpa(entity)
-                ),
-                aggregateIdPolicyControls = listOf(
-                    AggregateIdPolicyControl(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        idFieldName = "id",
-                        idFieldType = "java.util.UUID",
-                        strategy = "uuid7",
-                        kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                    )
                 ),
             )
         )
@@ -2354,187 +1905,10 @@ class AggregateArtifactPlannerTest {
 
         assertEquals("IDENTITY", idField["generatedValueStrategy"])
         assertEquals(false, idField["generatedOwnId"])
-        assertEquals(listOf("id", "title"), constructorFields.map { it["name"] })
+        assertEquals(listOf("title"), constructorFields.map { it["name"] })
+        assertEquals(true, idField["propertyNullable"])
+        assertEquals("null", idField["propertyInitializer"])
         assertEquals(true, entityArtifact.context["hasGeneratedValueFields"])
-    }
-
-    @Test
-    fun `entity planner construction matrix entrusts only database identity and resolved version`() {
-        data class Case(
-            val name: String,
-            val idType: String,
-            val idKind: AggregateIdPolicyKind,
-            val versionType: String?,
-        )
-
-        val cases = listOf(
-            Case("database identity without version", "Long", AggregateIdPolicyKind.DATABASE_SIDE, null),
-            Case("database identity with Short version", "Long", AggregateIdPolicyKind.DATABASE_SIDE, "Short"),
-            Case("database identity with Int version", "Long", AggregateIdPolicyKind.DATABASE_SIDE, "Int"),
-            Case("database identity with Long version", "Long", AggregateIdPolicyKind.DATABASE_SIDE, "Long"),
-            Case("application Strong ID with Long version", "ArticleId", AggregateIdPolicyKind.APPLICATION_SIDE, "Long"),
-        )
-
-        cases.forEachIndexed { index, case ->
-            val packageName = "com.acme.demo.domain.aggregates.article$index"
-            val fields = buildList {
-                add(FieldModel("id", case.idType, columnName = "id"))
-                case.versionType?.let { add(FieldModel("version", it, columnName = "version")) }
-                add(FieldModel("title", "String", columnName = "title"))
-                add(
-                    FieldModel(
-                        "createdAt",
-                        "java.time.LocalDateTime",
-                        columnName = "created_at",
-                    )
-                )
-            }
-            val entity = EntityModel(
-                name = "Article$index",
-                packageName = packageName,
-                tableName = "article_$index",
-                comment = case.name,
-                fields = fields,
-                idField = fields.first(),
-            )
-            val versionPolicy = managedMarkerPolicy(
-                enabled = case.versionType != null,
-                fieldName = case.versionType?.let { "version" },
-                columnName = case.versionType?.let { "version" },
-                source = if (case.versionType == null) ManagedSelectionSource.NONE else ManagedSelectionSource.DB_EXPLICIT,
-                writePolicy = ManagedWritePolicy.READ_ONLY,
-            )
-            val strongIds = if (case.idKind == AggregateIdPolicyKind.APPLICATION_SIDE) {
-                listOf(
-                    StrongIdModel(
-                        typeName = "ArticleId",
-                        packageName = packageName,
-                        valueType = "String",
-                        kind = StrongIdKind.OWN_ID,
-                        ownerEntityName = entity.name,
-                        ownerEntityPackageName = packageName,
-                        ownerAggregateName = entity.name,
-                        ownerAggregatePackageName = packageName,
-                        idStrategy = "uuid7",
-                        isEmbeddedId = true,
-                    )
-                )
-            } else {
-                emptyList()
-            }
-            val model = CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregateIdPolicyControls = listOf(
-                    AggregateIdPolicyControl(
-                        entityName = entity.name,
-                        entityPackageName = packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        idFieldType = case.idType,
-                        strategy = if (case.idKind == AggregateIdPolicyKind.DATABASE_SIDE) {
-                            "database-identity"
-                        } else {
-                            "uuid7"
-                        },
-                        kind = case.idKind,
-                    )
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = entity.name,
-                        entityPackageName = packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        versionFieldName = case.versionType?.let { "version" },
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = entity.name,
-                        entityPackageName = packageName,
-                        tableName = entity.tableName,
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = if (case.idKind == AggregateIdPolicyKind.DATABASE_SIDE) {
-                                "database-identity"
-                            } else {
-                                "uuid7"
-                            },
-                            kind = case.idKind,
-                            source = ManagedSelectionSource.DB_EXPLICIT,
-                            writePolicy = if (case.idKind == AggregateIdPolicyKind.DATABASE_SIDE) {
-                                ManagedWritePolicy.READ_ONLY
-                            } else {
-                                ManagedWritePolicy.CREATE_ONLY
-                            },
-                        ),
-                        deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        version = versionPolicy,
-                        managedFields = listOf(
-                            managedField(
-                                fieldName = "createdAt",
-                                columnName = "created_at",
-                                writePolicy = ManagedWritePolicy.READ_ONLY,
-                                source = ManagedSelectionSource.DB_EXPLICIT,
-                            )
-                        ),
-                    )
-                ),
-                strongIds = strongIds,
-            )
-
-            val artifact = EntityArtifactPlanner().plan(aggregateConfig(), model).single()
-            @Suppress("UNCHECKED_CAST")
-            val scalarFields = artifact.context["scalarFields"] as List<Map<String, Any?>>
-            @Suppress("UNCHECKED_CAST")
-            val constructorFields = artifact.context["constructorFields"] as List<Map<String, Any?>>
-            val id = scalarFields.single { it["name"] == "id" }
-            val title = scalarFields.single { it["name"] == "title" }
-            val createdAt = scalarFields.single { it["name"] == "createdAt" }
-
-            assertAll(
-                case.name,
-                { assertEquals(case.idKind == AggregateIdPolicyKind.DATABASE_SIDE, id["providerAssignedIdentity"] == true) },
-                { assertEquals(false, id["providerAssignedVersion"] == true) },
-                { assertEquals(true, id["propertyNullable"]) },
-                { assertEquals("null", id["propertyInitializer"]) },
-                { assertEquals(false, id["constructorIncluded"]) },
-                { assertEquals(false, id["nullable"]) },
-                { assertEquals(false, id["attributeOverrideNullable"]) },
-                { assertEquals(case.idKind == AggregateIdPolicyKind.APPLICATION_SIDE, id["generatedOwnId"] == true) },
-                { assertEquals(false, title["propertyNullable"]) },
-                { assertEquals("title", title["propertyInitializer"]) },
-                { assertEquals(true, title["constructorIncluded"]) },
-                { assertEquals(false, createdAt["providerAssignedIdentity"] == true) },
-                { assertEquals(false, createdAt["providerAssignedVersion"] == true) },
-                { assertEquals(true, createdAt["propertyNullable"]) },
-                { assertEquals("null", createdAt["propertyInitializer"]) },
-                { assertEquals(false, createdAt["constructorIncluded"]) },
-                { assertNull(createdAt["insertable"]) },
-                { assertNull(createdAt["updatable"]) },
-                { assertEquals(false, createdAt["providerAssignedManagedField"] == true) },
-                { assertFalse(createdAt.containsKey("writePolicy")) },
-                { assertEquals(listOf("title"), constructorFields.map { it["name"] }) },
-            )
-
-            case.versionType?.let { versionType ->
-                val version = scalarFields.single { it["name"] == "version" }
-                assertAll(
-                    case.name,
-                    { assertEquals(versionType, version["fieldType"]) },
-                    { assertEquals(false, version["providerAssignedIdentity"] == true) },
-                    { assertEquals(true, version["providerAssignedVersion"]) },
-                    { assertEquals(true, version["propertyNullable"]) },
-                    { assertEquals("null", version["propertyInitializer"]) },
-                    { assertEquals(false, version["constructorIncluded"]) },
-                    { assertEquals(false, version["nullable"]) },
-                    { assertEquals(false, version["attributeOverrideNullable"]) },
-                    { assertEquals(true, version["isVersion"]) },
-                )
-            } ?: assertFalse(scalarFields.any { it["isVersion"] == true }, case.name)
-        }
     }
 
     @Test
@@ -2832,7 +2206,7 @@ class AggregateArtifactPlannerTest {
         val entityArtifact = plan.single { it.outputPath.endsWith("/VideoPost.kt") }
 
         assertEquals(false, entityArtifact.context["hasGeneratedValueFields"])
-        assertEquals(false, entityArtifact.context["hasVersionFields"])
+        assertFalse(entityArtifact.context.containsKey("hasVersionFields"))
     }
 
     @Test
@@ -3181,859 +2555,6 @@ class AggregateArtifactPlannerTest {
             "aggregate field com.acme.demo.domain.aggregates.video_post.VideoPost.priority default 1.0 cannot be projected to Long",
             error.message,
         )
-    }
-
-    @Test
-    fun `entity planner renders self id soft delete sql`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "id"),
-                FieldModel("version", "Long", defaultValue = "0", columnName = "version"),
-                FieldModel(
-                    "deleted",
-                    "Long",
-                    defaultValue = "0::bigint",
-                    columnName = "deleted",
-                ),
-                FieldModel("title", "String", columnName = "title"),
-            ),
-            idField = FieldModel("id", "Long"),
-        )
-        val planItems = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregateIdPolicyControls = listOf(
-                    AggregateIdPolicyControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        idFieldType = "Long",
-                        strategy = "identity",
-                        kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                    )
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        softDelete = semanticSoftDeletePolicy(),
-                        idFieldName = "id",
-                        versionFieldName = "version",
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    softDeleteResolvedPolicy(
-                        entity = entity,
-                        versionFieldName = "version",
-                        createAllowedFields = listOf("title"),
-                    )
-                ),
-            )
-        )
-        val artifact = planItems.single { it.templateId == "aggregate/entity.kt.peb" }
-
-        @Suppress("UNCHECKED_CAST")
-        val softDelete = artifact.context["softDelete"] as Map<String, Any?>
-        @Suppress("UNCHECKED_CAST")
-        val scalarFields = artifact.context["scalarFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val constructorFields = artifact.context["constructorFields"] as List<Map<String, Any?>>
-        val deleted = scalarFields.single { it["name"] == "deleted" }
-        val title = scalarFields.single { it["name"] == "title" }
-        val factory = planItems.single { it.templateId == "aggregate/factory.kt.peb" }.context
-        @Suppress("UNCHECKED_CAST")
-        val payloadFields = factory["payloadFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val constructorPayloadFields = factory["rootConstructorFields"] as List<Map<String, Any?>>
-
-        assertEquals("update \"video_post\" set \"deleted\" = \"id\" where \"id\" = ? and \"version\" = ?", artifact.context["softDeleteSql"])
-        assertEquals("\"deleted\" = 0", artifact.context["softDeleteWhereClause"])
-        assertEquals((artifact.context["softDeleteSql"] as String).toKotlinStringLiteral(), artifact.context["softDeleteSqlKotlinStringLiteral"])
-        assertEquals((artifact.context["softDeleteWhereClause"] as String).toKotlinStringLiteral(), artifact.context["softDeleteWhereClauseKotlinStringLiteral"])
-        assertEquals(
-            setOf("enabled", "columnName", "storageKind", "activeSentinel", "tombstoneStrategy"),
-            softDelete.keys,
-        )
-        assertEquals(true, softDelete["enabled"])
-        assertEquals("deleted", softDelete["columnName"])
-        assertEquals("INTEGRAL", softDelete["storageKind"])
-        assertEquals("ZERO", softDelete["activeSentinel"])
-        assertEquals("SELF_ID", softDelete["tombstoneStrategy"])
-        assertEquals("Long", deleted["fieldType"])
-        assertEquals(false, deleted["strongId"])
-        assertEquals(null, deleted["defaultValue"])
-        assertEquals("0L", deleted["propertyInitializer"])
-        assertEquals("title", title["propertyInitializer"])
-        assertFalse(constructorFields.any { it["name"] == "deleted" })
-        assertFalse(payloadFields.any { it["name"] == "deleted" })
-        assertFalse(constructorPayloadFields.any { it["name"] == "deleted" })
-    }
-
-    @Test
-    fun `entity planner preserves exact physical table id deleted and version case`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "Video_Post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long"),
-                FieldModel("lockVersion", "Long"),
-                FieldModel("deleted", "Int"),
-            ),
-            idField = FieldModel("id", "Long"),
-        )
-        val artifact = planAggregate(
-            aggregateConfig(database = DatabaseConfig(dialect = "postgresql")),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(
-                    AggregateEntityJpaModel(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        entityEnabled = true,
-                        tableName = entity.tableName,
-                        columns = listOf(
-                            AggregateColumnJpaModel("id", "Video_Post_ID", true, null),
-                            AggregateColumnJpaModel("lockVersion", "Lock_Version", false, null),
-                            AggregateColumnJpaModel("deleted", "DeLeted", false, null),
-                        ),
-                    )
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "Video_Post",
-                        softDelete = semanticSoftDeletePolicy(
-                            columnName = "DeLeted",
-                        ),
-                        idFieldName = "id",
-                        versionFieldName = "lockVersion",
-                    )
-                ),
-            )
-        ).single { it.templateId == "aggregate/entity.kt.peb" }
-
-        assertEquals(
-            "update \"Video_Post\" set \"DeLeted\" = \"Video_Post_ID\" where \"Video_Post_ID\" = ? and \"Lock_Version\" = ?",
-            artifact.context["softDeleteSql"],
-        )
-        assertEquals("\"DeLeted\" = 0", artifact.context["softDeleteWhereClause"])
-    }
-
-    @Test
-    fun `entity planner renders versionless self id soft delete sql`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("aggregateId", "Long"),
-                FieldModel("deleted", "Int"),
-            ),
-            idField = FieldModel("aggregateId", "Long"),
-        )
-        val artifact = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(
-                    AggregateEntityJpaModel(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        entityEnabled = true,
-                        tableName = entity.tableName,
-                        columns = listOf(
-                            AggregateColumnJpaModel("aggregateId", "video_post_id", true, null),
-                            AggregateColumnJpaModel("deleted", "deleted", false, null),
-                        ),
-                    )
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        softDelete = semanticSoftDeletePolicy(),
-                        idFieldName = "aggregateId",
-                        versionFieldName = null,
-                    )
-                ),
-            )
-        ).single { it.templateId == "aggregate/entity.kt.peb" }
-
-        assertEquals("update \"video_post\" set \"deleted\" = \"video_post_id\" where \"video_post_id\" = ?", artifact.context["softDeleteSql"])
-        assertEquals("\"deleted\" = 0", artifact.context["softDeleteWhereClause"])
-    }
-
-    @Test
-    fun `entity planner renders mysql self id soft delete sql with backticks`() {
-        val entity = EntityModel(
-            name = "Category",
-            packageName = "com.acme.demo.domain.aggregates.category",
-            tableName = "category",
-            comment = "category",
-            fields = listOf(
-                FieldModel("id", "Long"),
-                FieldModel("version", "Long"),
-                FieldModel("deleted", "Int"),
-            ),
-            idField = FieldModel("id", "Long"),
-        )
-        val artifact = planAggregate(
-            aggregateConfig(database = DatabaseConfig(dialect = "mysql")),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = "Category",
-                        entityPackageName = "com.acme.demo.domain.aggregates.category",
-                        tableName = "category",
-                        softDelete = semanticSoftDeletePolicy(),
-                        idFieldName = "id",
-                        versionFieldName = "version",
-                    )
-                ),
-            )
-        ).single { it.templateId == "aggregate/entity.kt.peb" }
-
-        assertEquals("update `category` set `deleted` = `id` where `id` = ? and `version` = ?", artifact.context["softDeleteSql"])
-        assertEquals("`deleted` = 0", artifact.context["softDeleteWhereClause"])
-    }
-
-    @Test
-    fun `entity planner escapes double quote delimiters in soft delete identifiers`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video\"post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "i\"d"),
-                FieldModel("deleted", "Long", columnName = "de\"leted"),
-            ),
-            idField = FieldModel("id", "Long", columnName = "i\"d"),
-        )
-        val artifact = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(
-                    AggregateEntityJpaModel(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        entityEnabled = true,
-                        tableName = entity.tableName,
-                        columns = listOf(
-                            AggregateColumnJpaModel("id", "i\"d", true, null),
-                            AggregateColumnJpaModel("deleted", "de\"leted", false, null),
-                        ),
-                    )
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        softDelete = semanticSoftDeletePolicy(
-                            columnName = "de\"leted",
-                        ),
-                        idFieldName = "id",
-                    )
-                ),
-            )
-        ).single { it.templateId == "aggregate/entity.kt.peb" }
-
-        assertEquals(
-            "update \"video\"\"post\" set \"de\"\"leted\" = \"i\"\"d\" where \"i\"\"d\" = ?",
-            artifact.context["softDeleteSql"],
-        )
-        assertEquals("\"de\"\"leted\" = 0", artifact.context["softDeleteWhereClause"])
-    }
-
-    @Test
-    fun `entity planner renders exact supported jdbc dialect matrix`() {
-        val entity = EntityModel(
-            name = "DialectEntity",
-            packageName = "com.acme.demo.domain.aggregates.dialect_entity",
-            tableName = "Dialect_Table",
-            comment = "dialect entity",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "Physical_ID"),
-                FieldModel("version", "Long", columnName = "Lock_Version"),
-                FieldModel("deleted", "Int", defaultValue = "0", columnName = "Deleted_Flag"),
-            ),
-            idField = FieldModel("id", "Long", columnName = "Physical_ID"),
-        )
-        val model = CanonicalModel(
-            entities = listOf(entity),
-            aggregateEntityJpa = listOf(
-                AggregateEntityJpaModel(
-                    entityName = entity.name,
-                    entityPackageName = entity.packageName,
-                    entityEnabled = true,
-                    tableName = entity.tableName,
-                    columns = listOf(
-                        AggregateColumnJpaModel("id", "Physical_ID", true),
-                        AggregateColumnJpaModel("version", "Lock_Version", false),
-                        AggregateColumnJpaModel("deleted", "Deleted_Flag", false),
-                    ),
-                )
-            ),
-            aggregatePersistenceProviderControls = listOf(
-                AggregatePersistenceProviderControl(
-                    entityName = entity.name,
-                    entityPackageName = entity.packageName,
-                    tableName = entity.tableName,
-                    softDelete = semanticSoftDeletePolicy(columnName = "Deleted_Flag"),
-                    idFieldName = "id",
-                    versionFieldName = "version",
-                )
-            ),
-        )
-        val backtickSql =
-            "update \u0060Dialect_Table\u0060 set \u0060Deleted_Flag\u0060 = \u0060Physical_ID\u0060 " +
-                "where \u0060Physical_ID\u0060 = ? and \u0060Lock_Version\u0060 = ?"
-        val doubleQuoteSql =
-            "update \"Dialect_Table\" set \"Deleted_Flag\" = \"Physical_ID\" " +
-                "where \"Physical_ID\" = ? and \"Lock_Version\" = ?"
-        data class DialectCase(
-            val dialect: String,
-            val expectedSql: String,
-            val expectedWhereClause: String,
-            val identifierDelimiter: String,
-        )
-        val cases = listOf(
-            DialectCase("mysql", backtickSql, "\u0060Deleted_Flag\u0060 = 0", "`"),
-            DialectCase("mariadb", backtickSql, "\u0060Deleted_Flag\u0060 = 0", "`"),
-            DialectCase("h2", doubleQuoteSql, "\"Deleted_Flag\" = 0", "\""),
-            DialectCase("postgresql", doubleQuoteSql, "\"Deleted_Flag\" = 0", "\""),
-        )
-
-        cases.forEach { (dialect, expectedSql, expectedWhereClause, identifierDelimiter) ->
-            val artifact = EntityArtifactPlanner()
-                .plan(aggregateConfig(database = DatabaseConfig(dialect = dialect)), model)
-                .single()
-
-            @Suppress("UNCHECKED_CAST")
-            val entityJpa = artifact.context["entityJpa"] as Map<String, Any?>
-            @Suppress("UNCHECKED_CAST")
-            val scalarFields = artifact.context["scalarFields"] as List<Map<String, Any?>>
-            fun quotedIdentifier(value: String): String =
-                "$identifierDelimiter$value$identifierDelimiter".toKotlinStringLiteral()
-
-            assertEquals(expectedSql, artifact.context["softDeleteSql"], dialect)
-            assertEquals(expectedWhereClause, artifact.context["softDeleteWhereClause"], dialect)
-            assertEquals(
-                quotedIdentifier("Dialect_Table"),
-                entityJpa["tableNameKotlinStringLiteral"],
-                dialect,
-            )
-            assertEquals(
-                quotedIdentifier("Physical_ID"),
-                scalarFields.single { it["name"] == "id" }["columnNameKotlinStringLiteral"],
-                dialect,
-            )
-            assertEquals(
-                quotedIdentifier("Lock_Version"),
-                scalarFields.single { it["name"] == "version" }["columnNameKotlinStringLiteral"],
-                dialect,
-            )
-            assertEquals(
-                quotedIdentifier("Deleted_Flag"),
-                scalarFields.single { it["name"] == "deleted" }["columnNameKotlinStringLiteral"],
-                dialect,
-            )
-        }
-    }
-
-    @Test
-    fun `soft delete entity planner quotes every mapped relation join column`() {
-        val entity = EntityModel(
-            name = "MixedRelation",
-            packageName = "com.acme.demo.domain.aggregates.mixed_relation",
-            tableName = "Mixed_Relation",
-            comment = "mixed relation",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "Physical_ID"),
-                FieldModel("authorId", "Long", columnName = "Author_ID"),
-                FieldModel("profileId", "Long", columnName = "Profile_ID"),
-                FieldModel("deleted", "Long", columnName = "Deleted_Flag"),
-            ),
-            idField = FieldModel("id", "Long", columnName = "Physical_ID"),
-        )
-        val artifact = EntityArtifactPlanner().plan(
-            aggregateConfig(database = DatabaseConfig(dialect = "postgresql")),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        softDelete = semanticSoftDeletePolicy(columnName = "Deleted_Flag"),
-                        idFieldName = "id",
-                    )
-                ),
-                aggregateRelations = listOf(
-                    AggregateRelationModel(
-                        ownerEntityName = entity.name,
-                        ownerEntityPackageName = entity.packageName,
-                        fieldName = "author",
-                        targetEntityName = "Author",
-                        targetEntityPackageName = "com.acme.demo.domain.identity.author",
-                        relationType = AggregateRelationType.MANY_TO_ONE,
-                        joinColumn = "Author_ID",
-                        fetchType = AggregateFetchType.LAZY,
-                        nullable = false,
-                    ),
-                    AggregateRelationModel(
-                        ownerEntityName = entity.name,
-                        ownerEntityPackageName = entity.packageName,
-                        fieldName = "profile",
-                        targetEntityName = "Profile",
-                        targetEntityPackageName = "com.acme.demo.domain.identity.profile",
-                        relationType = AggregateRelationType.ONE_TO_ONE,
-                        joinColumn = "Profile_ID",
-                        fetchType = AggregateFetchType.LAZY,
-                        nullable = true,
-                    ),
-                    AggregateRelationModel(
-                        ownerEntityName = entity.name,
-                        ownerEntityPackageName = entity.packageName,
-                        fieldName = "items",
-                        targetEntityName = "MixedRelationItem",
-                        targetEntityPackageName = "com.acme.demo.domain.aggregates.mixed_relation_item",
-                        relationType = AggregateRelationType.ONE_TO_MANY,
-                        joinColumn = "Owner_ID",
-                        fetchType = AggregateFetchType.LAZY,
-                        nullable = false,
-                        joinColumnNullable = false,
-                    ),
-                ),
-            ),
-        ).single()
-
-        @Suppress("UNCHECKED_CAST")
-        val relationFields = artifact.context["relationFields"] as List<Map<String, Any?>>
-
-        assertEquals(
-            mapOf(
-                "author" to "\"\\\"Author_ID\\\"\"",
-                "profile" to "\"\\\"Profile_ID\\\"\"",
-                "items" to "\"\\\"Owner_ID\\\"\"",
-            ),
-            relationFields.associate { it.getValue("name") to it["joinColumnKotlinStringLiteral"] },
-        )
-    }
-
-    @Test
-    fun `entity planner resolves database dialect only for semantic soft delete`() {
-        val plainEntity = EntityModel(
-            name = "PlainEntity",
-            packageName = "com.acme.demo.domain.aggregates.plain_entity",
-            tableName = "plain_entity",
-            comment = "plain entity",
-            fields = listOf(FieldModel("id", "Long", columnName = "id")),
-            idField = FieldModel("id", "Long", columnName = "id"),
-        )
-        val plainModel = CanonicalModel(
-            entities = listOf(plainEntity),
-            aggregateEntityJpa = listOf(defaultAggregateEntityJpa(plainEntity)),
-        )
-        // 方言解析是惰性的：没有语义软删除的实体不关心方言配置。
-        listOf(
-            aggregateConfig(),
-            aggregateConfig(database = DatabaseConfig(dialect = "mysql")),
-            aggregateConfig(database = DatabaseConfig(dialect = "postgresql")),
-        ).forEach { config ->
-            assertEquals(1, EntityArtifactPlanner().plan(config, plainModel).size)
-        }
-
-        val deletedEntity = plainEntity.copy(
-            name = "DeletedEntity",
-            packageName = "com.acme.demo.domain.aggregates.deleted_entity",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "id"),
-                FieldModel("deleted", "Long", defaultValue = "0", columnName = "deleted"),
-            ),
-        )
-        val deletedModel = CanonicalModel(
-            entities = listOf(deletedEntity),
-            aggregateEntityJpa = listOf(defaultAggregateEntityJpa(deletedEntity)),
-            aggregatePersistenceProviderControls = listOf(
-                AggregatePersistenceProviderControl(
-                    entityName = deletedEntity.name,
-                    entityPackageName = deletedEntity.packageName,
-                    tableName = deletedEntity.tableName,
-                    softDelete = semanticSoftDeletePolicy(),
-                    idFieldName = "id",
-                )
-            ),
-        )
-
-        // 有语义软删除时才解析方言，非法值必须显式失败。
-        listOf(
-            aggregateConfig(database = DatabaseConfig(dialect = "oracle")),
-            aggregateConfig(database = DatabaseConfig(dialect = "")),
-        ).forEach { config ->
-            val error = assertThrows(IllegalArgumentException::class.java) {
-                EntityArtifactPlanner().plan(config, deletedModel)
-            }
-            assertTrue(error.message!!.contains("unsupported database dialect"), error.message)
-        }
-    }
-
-    @Test
-    fun `entity planner keeps semantic deleted storage raw beside generated own strong ids`() {
-        data class Case(
-            val entityName: String,
-            val idType: String,
-            val idValueType: String,
-            val idStrategy: String,
-            val deletedType: String,
-            val deletedDefault: String?,
-            val storageKind: AggregateIdStorageKind,
-            val activeSentinel: SoftDeleteActiveSentinel,
-            val expectedInitializer: String,
-        )
-
-        val cases = listOf(
-            Case(
-                "StringMarker",
-                "StringMarkerId",
-                "String",
-                "uuid7",
-                "String",
-                "'00000000-0000-0000-0000-000000000000'",
-                AggregateIdStorageKind.CHARACTER,
-                SoftDeleteActiveSentinel.NIL_UUID,
-                "\"00000000-0000-0000-0000-000000000000\"",
-            ),
-            Case(
-                "UuidMarker",
-                "UuidMarkerId",
-                "UUID",
-                "uuid7",
-                "UUID",
-                null,
-                AggregateIdStorageKind.NATIVE_UUID,
-                SoftDeleteActiveSentinel.NIL_UUID,
-                "UUID(0L, 0L)",
-            ),
-        )
-
-        cases.forEach { case ->
-            val packageName = "com.acme.demo.domain.aggregates.raw_deleted"
-            val entity = EntityModel(
-                name = case.entityName,
-                packageName = packageName,
-                tableName = case.entityName,
-                comment = case.entityName,
-                fields = listOf(
-                    FieldModel("id", case.idType, columnName = "id"),
-                    FieldModel(
-                        "deleted",
-                        case.deletedType,
-                        defaultValue = case.deletedDefault,
-                        columnName = "deleted",
-                    ),
-                    FieldModel("title", "String", columnName = "title"),
-                ),
-                idField = FieldModel("id", case.idType, columnName = "id"),
-            )
-            val model = CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        softDelete = semanticSoftDeletePolicy(
-                            storageKind = case.storageKind,
-                            activeSentinel = case.activeSentinel,
-                        ),
-                        idFieldName = "id",
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    softDeleteResolvedPolicy(
-                        entity = entity,
-                        idKind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                        idStrategy = case.idStrategy,
-                        createAllowedFields = listOf("title"),
-                    )
-                ),
-                strongIds = listOf(
-                    StrongIdModel(
-                        typeName = case.idType,
-                        packageName = packageName,
-                        valueType = case.idValueType,
-                        kind = StrongIdKind.OWN_ID,
-                        ownerEntityName = entity.name,
-                        ownerEntityPackageName = packageName,
-                        ownerAggregateName = entity.name,
-                        ownerAggregatePackageName = packageName,
-                        idStrategy = case.idStrategy,
-                        isEmbeddedId = true,
-                    )
-                ),
-            )
-
-            val context = EntityArtifactPlanner()
-                .plan(aggregateConfig(database = DatabaseConfig(dialect = "postgresql")), model)
-                .single()
-                .context
-            @Suppress("UNCHECKED_CAST")
-            val scalarFields = context["scalarFields"] as List<Map<String, Any?>>
-            @Suppress("UNCHECKED_CAST")
-            val constructorFields = context["constructorFields"] as List<Map<String, Any?>>
-            val id = scalarFields.single { it["name"] == "id" }
-            val deleted = scalarFields.single { it["name"] == "deleted" }
-
-            assertAll(
-                { assertEquals(case.idType, id["fieldType"], case.entityName) },
-                { assertEquals(true, id["strongId"], case.entityName) },
-                { assertEquals(true, id["generatedOwnId"], case.entityName) },
-                { assertEquals(case.deletedType, deleted["fieldType"], case.entityName) },
-                { assertEquals(case.deletedType, deleted["type"], case.entityName) },
-                { assertEquals(false, deleted["strongId"], case.entityName) },
-                { assertEquals(case.expectedInitializer, deleted["propertyInitializer"], case.entityName) },
-                { assertFalse(constructorFields.any { it["name"] == "id" }, case.entityName) },
-                { assertFalse(constructorFields.any { it["name"] == "deleted" }, case.entityName) },
-            )
-        }
-    }
-
-    @Test
-    fun `soft deleted roots and owned children omit deleted from construction and root factory surfaces`() {
-        val packageName = "com.acme.demo.domain.aggregates.order"
-        val root = EntityModel(
-            name = "Order",
-            packageName = packageName,
-            tableName = "orders",
-            comment = "order",
-            fields = listOf(
-                FieldModel("id", "OrderId", columnName = "id"),
-                FieldModel(
-                    "deleted",
-                    "Long",
-                    defaultValue = "0",
-                    columnName = "deleted",
-                ),
-                FieldModel("title", "String", columnName = "title"),
-            ),
-            idField = FieldModel("id", "OrderId", columnName = "id"),
-            aggregateRoot = true,
-        )
-        val child = EntityModel(
-            name = "OrderLine",
-            packageName = packageName,
-            tableName = "order_line",
-            comment = "order line",
-            fields = listOf(
-                FieldModel("id", "OrderLineId", columnName = "id"),
-                FieldModel(
-                    "deleted",
-                    "Long",
-                    defaultValue = "0",
-                    columnName = "deleted",
-                ),
-                FieldModel("lineNo", "Int", columnName = "line_no"),
-            ),
-            idField = FieldModel("id", "OrderLineId", columnName = "id"),
-            aggregateRoot = false,
-            parentEntityName = root.name,
-        )
-        val plan = planAggregate(
-            aggregateConfig(database = DatabaseConfig(dialect = "postgresql")),
-            CanonicalModel(
-                entities = listOf(root, child),
-                aggregateEntityJpa = listOf(
-                    defaultAggregateEntityJpa(root),
-                    defaultAggregateEntityJpa(child),
-                ),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = root.name,
-                        entityPackageName = packageName,
-                        tableName = root.tableName,
-                        softDelete = semanticSoftDeletePolicy(),
-                        idFieldName = "id",
-                    ),
-                    AggregatePersistenceProviderControl(
-                        entityName = child.name,
-                        entityPackageName = packageName,
-                        tableName = child.tableName,
-                        softDelete = semanticSoftDeletePolicy(),
-                        idFieldName = "id",
-                    ),
-                ),
-                managedFieldPolicies = listOf(
-                    softDeleteResolvedPolicy(
-                        entity = root,
-                        idKind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                        idStrategy = "uuid7",
-                        createAllowedFields = listOf("title"),
-                    ),
-                    softDeleteResolvedPolicy(
-                        entity = child,
-                        idKind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                        idStrategy = "uuid7",
-                        createAllowedFields = listOf("lineNo"),
-                    ),
-                ),
-                strongIds = listOf(
-                    StrongIdModel(
-                        typeName = "OrderId",
-                        packageName = packageName,
-                        valueType = "String",
-                        kind = StrongIdKind.OWN_ID,
-                        ownerEntityName = root.name,
-                        ownerEntityPackageName = packageName,
-                        ownerAggregateName = root.name,
-                        ownerAggregatePackageName = packageName,
-                        idStrategy = "uuid7",
-                        isEmbeddedId = true,
-                    ),
-                    StrongIdModel(
-                        typeName = "OrderLineId",
-                        packageName = packageName,
-                        valueType = "String",
-                        kind = StrongIdKind.OWN_ID,
-                        ownerEntityName = child.name,
-                        ownerEntityPackageName = packageName,
-                        ownerAggregateName = root.name,
-                        ownerAggregatePackageName = packageName,
-                        idStrategy = "uuid7",
-                        isEmbeddedId = true,
-                    ),
-                ),
-            ),
-        )
-
-        val rootContext = plan.single {
-            it.templateId == "aggregate/entity.kt.peb" && it.context["typeName"] == root.name
-        }.context
-        val childContext = plan.single {
-            it.templateId == "aggregate/entity.kt.peb" && it.context["typeName"] == child.name
-        }.context
-        @Suppress("UNCHECKED_CAST")
-        val rootFields = rootContext["scalarFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val rootConstructorFields = rootContext["constructorFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val childFields = childContext["scalarFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val childConstructorFields = childContext["constructorFields"] as List<Map<String, Any?>>
-        val factory = plan.single { it.templateId == "aggregate/factory.kt.peb" }.context
-        @Suppress("UNCHECKED_CAST")
-        val payloadFields = factory["payloadFields"] as List<Map<String, Any?>>
-        @Suppress("UNCHECKED_CAST")
-        val constructorPayloadFields = factory["rootConstructorFields"] as List<Map<String, Any?>>
-
-        assertAll(
-            { assertEquals("OrderId", rootFields.single { it["name"] == "id" }["fieldType"]) },
-            { assertEquals(true, rootFields.single { it["name"] == "id" }["generatedOwnId"]) },
-            { assertEquals("OrderLineId", childFields.single { it["name"] == "id" }["fieldType"]) },
-            { assertEquals(true, childFields.single { it["name"] == "id" }["generatedOwnId"]) },
-            { assertFalse(rootConstructorFields.any { it["name"] == "deleted" }) },
-            { assertFalse(childConstructorFields.any { it["name"] == "deleted" }) },
-            { assertFalse(payloadFields.any { it["name"] == "deleted" }) },
-            { assertFalse(constructorPayloadFields.any { it["name"] == "deleted" }) },
-            { assertEquals(listOf("title"), payloadFields.map { it["name"] }) },
-            { assertEquals(listOf("title"), constructorPayloadFields.map { it["name"] }) },
-            {
-                assertFalse(
-                    plan.any {
-                        it.templateId == "aggregate/factory.kt.peb" &&
-                            it.context["entityName"] == child.name
-                    }
-                )
-            },
-            {
-                assertFalse(
-                    plan.any {
-                        it.templateId.contains("persist", ignoreCase = true) &&
-                            it.context["entityName"] == child.name
-                    }
-                )
-            },
-        )
-    }
-
-    @Test
-    fun `entity planner renders managed field without legacy write policy metadata`() {
-        val entity = EntityModel(
-            name = "FutureManaged",
-            packageName = "com.acme.demo.domain.aggregates.future_managed",
-            tableName = "future_managed",
-            comment = "future managed",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "id"),
-                FieldModel("archived", "String", columnName = "archived"),
-            ),
-            idField = FieldModel("id", "Long", columnName = "id"),
-        )
-        val model = CanonicalModel(
-            entities = listOf(entity),
-            aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-            aggregateIdPolicyControls = listOf(
-                AggregateIdPolicyControl(
-                    entityName = entity.name,
-                    entityPackageName = entity.packageName,
-                    tableName = entity.tableName,
-                    idFieldName = "id",
-                    idFieldType = "Long",
-                    strategy = "identity",
-                    kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                )
-            ),
-            managedFieldPolicies = listOf(
-                managedEntityPolicy(
-                    entityName = entity.name,
-                    entityPackageName = entity.packageName,
-                    tableName = entity.tableName,
-                    id = managedIdPolicy(
-                        fieldName = "id",
-                        columnName = "id",
-                        strategy = "identity",
-                        kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                        source = ManagedSelectionSource.DB_EXPLICIT,
-                        writePolicy = ManagedWritePolicy.READ_ONLY,
-                    ),
-                    deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                    version = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                    managedFields = listOf(
-                        managedField(
-                            fieldName = "archived",
-                            columnName = "archived",
-                            writePolicy = ManagedWritePolicy.SYSTEM_TRANSITION_ONLY,
-                            source = ManagedSelectionSource.DB_EXPLICIT,
-                        )
-                    ),
-                    writeSurface = ResolvedWriteSurfacePolicy(),
-                )
-            ),
-        )
-
-        val artifact = EntityArtifactPlanner().plan(aggregateConfig(), model).single()
-        @Suppress("UNCHECKED_CAST")
-        val fields = artifact.context["scalarFields"] as List<Map<String, Any?>>
-        assertTrue(fields.any { it["fieldName"] == "archived" })
     }
 
     @Test
@@ -4683,7 +3204,7 @@ class AggregateArtifactPlannerTest {
 
         val planItems = planAggregate(config, model)
 
-        assertEquals(5, planItems.size)
+        assertEquals(4, planItems.size)
         assertFalse(planItems.any { it.templateId == "aggregate/schema_base.kt.peb" })
         assertEquals(
             "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/_share/meta/video_post/SVideoPost.kt",
@@ -4710,7 +3231,7 @@ class AggregateArtifactPlannerTest {
             planItems.first { it.templateId == "aggregate/schema.kt.peb" }.context.containsKey("repositorySupportQuerydsl"),
         )
         assertEquals(
-            "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPost.kt",
+            "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPost.kt",
             planItems.first { it.templateId == "aggregate/entity.kt.peb" }.outputPath,
         )
         val entityContext = planItems.first { it.templateId == "aggregate/entity.kt.peb" }.context
@@ -4802,7 +3323,7 @@ class AggregateArtifactPlannerTest {
         val planItems = planAggregate(aggregateConfig(), model)
 
         assertTrue(planItems.any {
-            it.outputPath == "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/aggregates/video/VideoFile.kt"
+            it.outputPath == "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video/VideoFile.kt"
         })
         assertTrue(planItems.any {
             it.outputPath == "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/_share/meta/video/SVideoFile.kt"
@@ -5213,6 +3734,8 @@ class AggregateArtifactPlannerTest {
             "demo-domain/src/main/kotlin/com/acme/demo/domain/catalog/shared/types/Status.kt",
             manifestEnum.outputPath,
         )
+        assertEquals(ArtifactOutputKind.GENERATED_SOURCE, localEnum.outputKind)
+        assertEquals(ConflictPolicy.OVERWRITE, localEnum.conflictPolicy)
         assertEquals(ArtifactOutputKind.CHECKED_IN_SOURCE, manifestEnum.outputKind)
         assertEquals(ConflictPolicy.SKIP, manifestEnum.conflictPolicy)
         assertEquals("com.acme.demo.domain.model.video_post.enums", localEnum.context["packageName"])
@@ -5493,213 +4016,6 @@ class AggregateArtifactPlannerTest {
     }
 
     @Test
-    fun `factory planner exposes filtered payload metadata for resolved write surface`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "Long", columnName = "id"),
-                FieldModel("title", "String", columnName = "title"),
-                FieldModel("createdBy", "String", nullable = true, columnName = "created_by"),
-            ),
-            idField = FieldModel("id", "Long", columnName = "id"),
-        )
-
-        val planItems = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregateIdPolicyControls = listOf(
-                    AggregateIdPolicyControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        idFieldType = "Long",
-                        strategy = "database-identity",
-                        kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "database-identity",
-                            kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                            source = ManagedSelectionSource.NONE,
-                            writePolicy = ManagedWritePolicy.READ_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        version = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "title"),
-                            updateAllowedFields = listOf("title"),
-                        ),
-                    ),
-                ),
-            )
-        )
-
-        val factoryContext = planItems.first { it.templateId == "aggregate/factory.kt.peb" }.context
-        @Suppress("UNCHECKED_CAST")
-        val payloadFields = (factoryContext["payloadFields"] as? List<Map<String, Any?>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val constructorPayloadFields =
-            (factoryContext["rootConstructorFields"] as? List<Map<String, Any?>>).orEmpty()
-        assertAll(
-            { assertEquals("Payload", factoryContext["payloadTypeName"]) },
-            { assertEquals("VideoPostPayload", factoryContext["payloadMetadataName"]) },
-            { assertEquals(listOf("title"), payloadFields.map { it["name"] }) },
-            { assertEquals(listOf("String"), payloadFields.map { it["renderedType"] }) },
-            { assertEquals(listOf("title"), constructorPayloadFields.map { it["name"] }) },
-            { assertFalse(factoryContext.containsKey("payloadWriteSurfaceResolved")) },
-            { assertFalse(factoryContext.containsKey("constructorMappingResolved")) },
-            { assertTrue(factoryContext.keys.none { it.contains("parentRef", ignoreCase = true) }) },
-            { assertTrue(factoryContext.keys.none { it.contains("child", ignoreCase = true) }) },
-        )
-    }
-
-    @Test
-    fun `factory planner resolves database identity version and soft delete construction matrix`() {
-        data class MatrixCell(
-            val versionType: String,
-            val softDelete: Boolean = false,
-        )
-
-        listOf(
-            MatrixCell(versionType = "Short"),
-            MatrixCell(versionType = "Int"),
-            MatrixCell(versionType = "Long"),
-            MatrixCell(versionType = "Long", softDelete = true),
-        ).forEach { cell ->
-            val entity = EntityModel(
-                name = "VideoPost",
-                packageName = "com.acme.demo.domain.aggregates.video_post",
-                tableName = "video_post",
-                comment = "video post",
-                fields = buildList {
-                    add(FieldModel("id", "Long", columnName = "id"))
-                    add(FieldModel("version", cell.versionType, columnName = "version"))
-                    add(FieldModel("title", "String", columnName = "title"))
-                    if (cell.softDelete) {
-                        add(
-                            FieldModel(
-                                "deleted",
-                                "Long",
-                                columnName = "deleted",
-                            )
-                        )
-                    }
-                },
-                idField = FieldModel("id", "Long", columnName = "id"),
-            )
-            val policy = managedEntityPolicy(
-                entityName = entity.name,
-                entityPackageName = entity.packageName,
-                tableName = entity.tableName,
-                id = managedIdPolicy(
-                    fieldName = "id",
-                    columnName = "id",
-                    strategy = "database-identity",
-                    kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                    source = ManagedSelectionSource.DB_EXPLICIT,
-                    writePolicy = ManagedWritePolicy.READ_ONLY,
-                ),
-                deleted = if (cell.softDelete) {
-                    managedMarkerPolicy(
-                        enabled = true,
-                        fieldName = "deleted",
-                        columnName = "deleted",
-                        source = ManagedSelectionSource.DB_EXPLICIT,
-                        writePolicy = ManagedWritePolicy.SYSTEM_TRANSITION_ONLY,
-                    )
-                } else {
-                    managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE)
-                },
-                version = managedMarkerPolicy(
-                    enabled = true,
-                    fieldName = "version",
-                    columnName = "version",
-                    source = ManagedSelectionSource.DB_EXPLICIT,
-                    writePolicy = ManagedWritePolicy.READ_ONLY,
-                ),
-                managedFields = if (cell.softDelete) {
-                    listOf(
-                        managedField(
-                            fieldName = "deleted",
-                            columnName = "deleted",
-                            writePolicy = ManagedWritePolicy.SYSTEM_TRANSITION_ONLY,
-                            source = ManagedSelectionSource.DB_EXPLICIT,
-                        )
-                    )
-                } else {
-                    emptyList()
-                },
-                writeSurface = ResolvedWriteSurfacePolicy(
-                    createAllowedFields = listOf("id", "title"),
-                    updateAllowedFields = listOf("title"),
-                ),
-            )
-
-            val factoryContext = planAggregate(
-                aggregateConfig(),
-                CanonicalModel(
-                    entities = listOf(entity),
-                    aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                    aggregateIdPolicyControls = listOf(
-                        AggregateIdPolicyControl(
-                            entityName = entity.name,
-                            entityPackageName = entity.packageName,
-                            tableName = entity.tableName,
-                            idFieldName = "id",
-                            idFieldType = "Long",
-                            strategy = "database-identity",
-                            kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                        )
-                    ),
-                    aggregatePersistenceProviderControls = listOf(
-                        AggregatePersistenceProviderControl(
-                            entityName = entity.name,
-                            entityPackageName = entity.packageName,
-                            tableName = entity.tableName,
-                            idFieldName = "id",
-                            versionFieldName = "version",
-                            softDelete = if (cell.softDelete) semanticSoftDeletePolicy() else null,
-                        )
-                    ),
-                    managedFieldPolicies = listOf(policy),
-                ),
-            ).first { it.templateId == "aggregate/factory.kt.peb" }.context
-            @Suppress("UNCHECKED_CAST")
-            val payloadFields = (factoryContext["payloadFields"] as? List<Map<String, Any?>>).orEmpty()
-            @Suppress("UNCHECKED_CAST")
-            val constructorPayloadFields =
-                (factoryContext["rootConstructorFields"] as? List<Map<String, Any?>>).orEmpty()
-            assertAll(
-                "version=${cell.versionType}, softDelete=${cell.softDelete}",
-                { assertEquals(listOf("title"), payloadFields.map { it["name"] }) },
-                { assertEquals(listOf("title"), constructorPayloadFields.map { it["name"] }) },
-                { assertFalse(factoryContext.containsKey("constructorMappingResolved")) },
-                { assertTrue(factoryContext.keys.none { it.contains("parentRef", ignoreCase = true) }) },
-                { assertTrue(factoryContext.keys.none { it.contains("child", ignoreCase = true) }) },
-            )
-        }
-    }
-
-    @Test
     fun `factory planner imports rendered payload field types from strong ids and qualified model types`() {
         val entity = EntityModel(
             name = "MediaProcessingTask",
@@ -5748,33 +4064,6 @@ class AggregateArtifactPlannerTest {
                         kind = StrongIdKind.AGGREGATE_REFERENCE,
                         ownerAggregateName = "Content",
                         ownerAggregatePackageName = "com.acme.demo.domain.aggregates.content",
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "MediaProcessingTask",
-                        entityPackageName = "com.acme.demo.domain.aggregates.media_processing_task",
-                        tableName = "media_processing_task",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "database-identity",
-                            kind = AggregateIdPolicyKind.DATABASE_SIDE,
-                            source = ManagedSelectionSource.NONE,
-                            writePolicy = ManagedWritePolicy.READ_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        version = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf(
-                                "id",
-                                "contentId",
-                                "processingStatus",
-                                "resultSnapshot",
-                                "dbUpdatedAt",
-                            ),
-                            updateAllowedFields = listOf("processingStatus", "resultSnapshot"),
-                        ),
                     )
                 ),
             )
@@ -5846,37 +4135,6 @@ class AggregateArtifactPlannerTest {
             CanonicalModel(
                 entities = listOf(entity),
                 aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "assigned",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DB_EXPLICIT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        version = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        managedFields = listOf(
-                            managedField(
-                                fieldName = "tenantId",
-                                columnName = "tenant_id",
-                                source = ManagedSelectionSource.DB_EXPLICIT,
-                                managedRole = ManagedRole.SCOPE,
-                            ),
-                            managedField(
-                                fieldName = "createdBy",
-                                columnName = "created_by",
-                                source = ManagedSelectionSource.DB_EXPLICIT,
-                                managedRole = ManagedRole.SYSTEM,
-                            ),
-                        ),
-                    ),
-                ),
             )
         )
 
@@ -5919,27 +4177,6 @@ class AggregateArtifactPlannerTest {
             CanonicalModel(
                 entities = listOf(entity),
                 aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "uuid7",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        version = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "title"),
-                            updateAllowedFields = listOf("title"),
-                        ),
-                    ),
-                ),
                 strongIds = listOf(
                     StrongIdModel(
                         typeName = "VideoPostId",
@@ -5953,197 +4190,14 @@ class AggregateArtifactPlannerTest {
                         isEmbeddedId = true,
                     ),
                 ),
-            )
+            ),
+            payloadNames = setOf("title"),
         ).first { it.templateId == "aggregate/factory.kt.peb" }.context
         @Suppress("UNCHECKED_CAST")
         val payloadFields = factoryContext["payloadFields"] as List<Map<String, Any?>>
 
         assertEquals(listOf("title"), payloadFields.map { it["name"] })
         assertFalse(payloadFields.any { it["name"] == "externalCode" })
-    }
-
-    @Test
-    fun `factory planner resolves strong id aggregate with provider assigned version`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "VideoPostId", columnName = "id"),
-                FieldModel("version", "Long", columnName = "version"),
-                FieldModel("title", "String", columnName = "title"),
-            ),
-            idField = FieldModel("id", "VideoPostId", columnName = "id"),
-        )
-
-        val planItems = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-                aggregatePersistenceProviderControls = listOf(
-                    AggregatePersistenceProviderControl(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        idFieldName = "id",
-                        versionFieldName = "version",
-                    )
-                ),
-                managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = "VideoPost",
-                        entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        tableName = "video_post",
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "uuid7",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(
-                            enabled = false,
-                            source = ManagedSelectionSource.NONE,
-                        ),
-                        version = managedMarkerPolicy(
-                            enabled = true,
-                            fieldName = "version",
-                            columnName = "version",
-                            source = ManagedSelectionSource.DB_EXPLICIT,
-                            writePolicy = ManagedWritePolicy.READ_ONLY,
-                        ),
-                        managedFields = listOf(
-                            managedField(
-                                fieldName = "id",
-                                columnName = "id",
-                                writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                                source = ManagedSelectionSource.DSL_DEFAULT,
-                            ),
-                            managedField(
-                                fieldName = "version",
-                                columnName = "version",
-                                writePolicy = ManagedWritePolicy.READ_ONLY,
-                                source = ManagedSelectionSource.DB_EXPLICIT,
-                            ),
-                        ),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "title"),
-                            updateAllowedFields = listOf("title"),
-                        ),
-                    ),
-                ),
-                strongIds = listOf(
-                    StrongIdModel(
-                        typeName = "VideoPostId",
-                        packageName = "com.acme.demo.domain.aggregates.video_post",
-                        kind = StrongIdKind.OWN_ID,
-                        ownerEntityName = "VideoPost",
-                        ownerEntityPackageName = "com.acme.demo.domain.aggregates.video_post",
-                        ownerAggregateName = "VideoPost",
-                        ownerAggregatePackageName = "com.acme.demo.domain.aggregates.video_post",
-                        idStrategy = "uuid7",
-                        isEmbeddedId = true,
-                    ),
-                ),
-            )
-        )
-
-        val factoryContext = planItems.first { it.templateId == "aggregate/factory.kt.peb" }.context
-        @Suppress("UNCHECKED_CAST")
-        val payloadFields = (factoryContext["payloadFields"] as? List<Map<String, Any?>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val constructorPayloadFields =
-            (factoryContext["rootConstructorFields"] as? List<Map<String, Any?>>).orEmpty()
-        assertAll(
-            { assertTrue("constructor" + "StructuralFields" !in factoryContext) },
-            { assertEquals(listOf("title"), payloadFields.map { it["name"] }) },
-            { assertEquals(listOf("title"), constructorPayloadFields.map { it["name"] }) },
-            { assertFalse(factoryContext.containsKey("constructorMappingResolved")) },
-            { assertTrue(factoryContext.keys.none { it.contains("parentRef", ignoreCase = true) }) },
-            { assertTrue(factoryContext.keys.none { it.contains("child", ignoreCase = true) }) },
-        )
-    }
-
-    @Test
-    fun `factory planner keeps unrelated generic managed read only field unresolved for strong id aggregate`() {
-        val entity = EntityModel(
-            name = "VideoPost",
-            packageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            comment = "video post",
-            fields = listOf(
-                FieldModel("id", "VideoPostId", columnName = "id"),
-                FieldModel(
-                    name = "auditStamp",
-                    type = "String",
-                    columnName = "audit_stamp",
-                ),
-                FieldModel("title", "String", columnName = "title"),
-            ),
-            idField = FieldModel("id", "VideoPostId", columnName = "id"),
-        )
-
-        val factoryContext = planAggregate(
-            aggregateConfig(),
-            CanonicalModel(
-                entities = listOf(entity),
-                aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-            managedFieldPolicies = listOf(
-                    managedEntityPolicy(
-                        entityName = entity.name,
-                        entityPackageName = entity.packageName,
-                        tableName = entity.tableName,
-                        id = managedIdPolicy(
-                            fieldName = "id",
-                            columnName = "id",
-                            strategy = "uuid7",
-                            kind = AggregateIdPolicyKind.APPLICATION_SIDE,
-                            source = ManagedSelectionSource.DSL_DEFAULT,
-                            writePolicy = ManagedWritePolicy.CREATE_ONLY,
-                        ),
-                        deleted = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        version = managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE),
-                        managedFields = listOf(
-                            managedField(
-                                fieldName = "auditStamp",
-                                columnName = "audit_stamp",
-                                writePolicy = ManagedWritePolicy.READ_ONLY,
-                                source = ManagedSelectionSource.DB_EXPLICIT,
-                            )
-                        ),
-                        writeSurface = ResolvedWriteSurfacePolicy(
-                            createAllowedFields = listOf("id", "title"),
-                            updateAllowedFields = listOf("title"),
-                        ),
-                    )
-                ),
-                strongIds = listOf(
-                    generatedOwnId(
-                        typeName = "VideoPostId",
-                        packageName = entity.packageName,
-                        valueType = "UUID",
-                        entityName = entity.name,
-                        strategy = "uuid7",
-                    )
-                ),
-            ),
-        ).first { it.templateId == "aggregate/factory.kt.peb" }.context
-        @Suppress("UNCHECKED_CAST")
-        val payloadFields = (factoryContext["payloadFields"] as? List<Map<String, Any?>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val constructorPayloadFields =
-            (factoryContext["rootConstructorFields"] as? List<Map<String, Any?>>).orEmpty()
-        assertAll(
-            { assertEquals(listOf("title"), payloadFields.map { it["name"] }) },
-            { assertEquals(listOf("title"), constructorPayloadFields.map { it["name"] }) },
-            { assertFalse(factoryContext.containsKey("constructorUnresolvedFields")) },
-            { assertTrue(factoryContext.keys.none { it.contains("lifecycle", ignoreCase = true) }) },
-            { assertTrue(factoryContext.keys.none { it.contains("parentRef", ignoreCase = true) }) },
-            { assertTrue(factoryContext.keys.none { it.contains("child", ignoreCase = true) }) },
-        )
     }
 
     @Test
@@ -6165,7 +4219,8 @@ class AggregateArtifactPlannerTest {
             CanonicalModel(
                 entities = listOf(entity),
                 aggregateEntityJpa = listOf(defaultAggregateEntityJpa(entity)),
-            )
+            ),
+            payloadNames = emptySet(),
         )
 
         val factoryContext = planItems.first { it.templateId == "aggregate/factory.kt.peb" }.context
@@ -6214,7 +4269,8 @@ class AggregateArtifactPlannerTest {
                         isEmbeddedId = true,
                     ),
                 ),
-            )
+            ),
+            payloadNames = emptySet(),
         )
 
         val factoryContext = planItems.first { it.templateId == "aggregate/factory.kt.peb" }.context
@@ -6686,279 +4742,6 @@ class AggregateArtifactPlannerTest {
             artifactLayout = artifactLayout,
         )
 
-    private enum class ManagedSelectionSource {
-        DB_EXPLICIT,
-        DSL_DEFAULT,
-        NONE,
-    }
-
-    private enum class ManagedWritePolicy {
-        READ_ONLY,
-        CREATE_ONLY,
-        SYSTEM_TRANSITION_ONLY,
-    }
-
-    private enum class ManagedRole {
-        SYSTEM,
-        DELETED,
-        SCOPE,
-    }
-
-    private data class ManagedIdInput(
-        val fieldName: String,
-        val columnName: String,
-        val strategy: String,
-        val kind: AggregateIdPolicyKind,
-        val source: ManagedSelectionSource,
-        val writePolicy: ManagedWritePolicy,
-    )
-
-    private data class ManagedMarkerInput(
-        val enabled: Boolean,
-        val fieldName: String? = null,
-        val columnName: String? = null,
-        val source: ManagedSelectionSource,
-        val writePolicy: ManagedWritePolicy = ManagedWritePolicy.READ_ONLY,
-    )
-
-    private data class ManagedFieldInput(
-        val fieldName: String,
-        val columnName: String,
-        val fieldType: String = "String",
-        val writePolicy: ManagedWritePolicy = ManagedWritePolicy.READ_ONLY,
-        val source: ManagedSelectionSource = ManagedSelectionSource.DB_EXPLICIT,
-        val managedRole: ManagedRole? = null,
-    )
-
-    private fun managedIdPolicy(
-        fieldName: String,
-        columnName: String,
-        strategy: String,
-        kind: AggregateIdPolicyKind,
-        source: ManagedSelectionSource,
-        writePolicy: ManagedWritePolicy,
-    ) = ManagedIdInput(fieldName, columnName, strategy, kind, source, writePolicy)
-
-    private fun managedMarkerPolicy(
-        enabled: Boolean,
-        fieldName: String? = null,
-        columnName: String? = null,
-        source: ManagedSelectionSource,
-        writePolicy: ManagedWritePolicy = ManagedWritePolicy.READ_ONLY,
-    ) = ManagedMarkerInput(enabled, fieldName, columnName, source, writePolicy)
-
-    private fun managedField(
-        fieldName: String,
-        columnName: String,
-        fieldType: String = "String",
-        writePolicy: ManagedWritePolicy = ManagedWritePolicy.READ_ONLY,
-        source: ManagedSelectionSource = ManagedSelectionSource.DB_EXPLICIT,
-        managedRole: ManagedRole? = null,
-    ) = ManagedFieldInput(fieldName, columnName, fieldType, writePolicy, source, managedRole)
-
-    private fun managedEntityPolicy(
-        entityName: String,
-        entityPackageName: String,
-        tableName: String,
-        id: ManagedIdInput,
-        deleted: ManagedMarkerInput,
-        version: ManagedMarkerInput,
-        managedFields: List<ManagedFieldInput> = emptyList(),
-        writeSurface: ResolvedWriteSurfacePolicy = ResolvedWriteSurfacePolicy(),
-    ): ResolvedManagedEntityPolicy {
-        val fields = buildList {
-            add(
-                resolvedManagedField(
-                    fieldName = id.fieldName,
-                    columnName = id.columnName,
-                    fieldType = "String",
-                    policyKey = if (id.kind == AggregateIdPolicyKind.DATABASE_SIDE) {
-                        "identifier.database-identity"
-                    } else {
-                        "identifier.uuid7"
-                    },
-                    role = ManagedFieldRole.IDENTIFIER,
-                    source = id.source,
-                    insert = if (id.kind == AggregateIdPolicyKind.DATABASE_SIDE) {
-                        ManagedValueAuthority.DATABASE
-                    } else {
-                        ManagedValueAuthority.FRAMEWORK
-                    },
-                ),
-            )
-            if (deleted.enabled && deleted.fieldName != null && deleted.columnName != null) {
-                add(
-                    resolvedManagedField(
-                        fieldName = deleted.fieldName,
-                        columnName = deleted.columnName,
-                        fieldType = "Long",
-                        policyKey = "soft-delete",
-                        role = ManagedFieldRole.SOFT_DELETE,
-                        source = deleted.source,
-                        insert = ManagedValueAuthority.FRAMEWORK,
-                        update = ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                    ),
-                )
-            }
-            if (version.enabled && version.fieldName != null && version.columnName != null) {
-                add(
-                    resolvedManagedField(
-                        fieldName = version.fieldName,
-                        columnName = version.columnName,
-                        fieldType = "Long",
-                        policyKey = "version",
-                        role = ManagedFieldRole.VERSION,
-                        source = version.source,
-                        insert = ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                        update = ManagedValueAuthority.PERSISTENCE_PROVIDER,
-                    ),
-                )
-            }
-            managedFields.forEach { input ->
-                if (input.fieldName !in map { it.fieldName }) {
-                    add(
-                        resolvedManagedField(
-                            fieldName = input.fieldName,
-                            columnName = input.columnName,
-                            fieldType = input.fieldType,
-                            policyKey = when (input.managedRole) {
-                                ManagedRole.DELETED -> "soft-delete"
-                                ManagedRole.SCOPE -> "scope.tenant"
-                                ManagedRole.SYSTEM, null -> "database.generated-always"
-                            },
-                            role = when (input.managedRole) {
-                                ManagedRole.DELETED -> ManagedFieldRole.SOFT_DELETE
-                                ManagedRole.SCOPE -> ManagedFieldRole.SCOPE
-                                ManagedRole.SYSTEM, null -> ManagedFieldRole.DATABASE_GENERATED
-                            },
-                            source = input.source,
-                            insert = if (input.writePolicy == ManagedWritePolicy.READ_ONLY) {
-                                ManagedValueAuthority.NONE
-                            } else {
-                                ManagedValueAuthority.FRAMEWORK
-                            },
-                        ),
-                    )
-                }
-            }
-        }
-        return ResolvedManagedEntityPolicy(
-            entityName = entityName,
-            entityPackageName = entityPackageName,
-            tableName = tableName,
-            fields = fields,
-            writeSurface = writeSurface,
-        )
-    }
-
-    private fun resolvedManagedField(
-        fieldName: String,
-        columnName: String,
-        fieldType: String,
-        policyKey: String,
-        role: ManagedFieldRole,
-        source: ManagedSelectionSource,
-        insert: ManagedValueAuthority,
-        update: ManagedValueAuthority = ManagedValueAuthority.NONE,
-    ) = ResolvedManagedFieldPolicy(
-        fieldName = fieldName,
-        columnName = columnName,
-        fieldType = fieldType,
-        nullable = false,
-        selection = when (source) {
-            ManagedSelectionSource.DB_EXPLICIT -> ManagedPolicySelectionProvenance.ExplicitModelField("test")
-            ManagedSelectionSource.DSL_DEFAULT -> ManagedPolicySelectionProvenance.IdentifierDefault("test")
-            ManagedSelectionSource.NONE -> ManagedPolicySelectionProvenance.ExactColumnDefault("test")
-        },
-        definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
-        policyKey = policyKey,
-        role = role,
-        creationInput = ManagedCreationInputPolicy.OMIT,
-        explicitValue = ManagedExplicitValuePolicy.FORBID,
-        lifecycles = emptySet<ManagedFieldLifecycle>(),
-        handlerQualifier = null,
-        handlerSlot = null,
-        semanticValueType = fieldType,
-        valueAdapterQualifier = null,
-        persistence = PersistenceParticipation(insert, update),
-    )
-
-    private fun semanticSoftDeletePolicy(
-        fieldName: String = "deleted",
-        columnName: String = "deleted",
-        storageKind: AggregateIdStorageKind = AggregateIdStorageKind.INTEGRAL,
-        activeSentinel: SoftDeleteActiveSentinel = SoftDeleteActiveSentinel.ZERO,
-    ): AggregateSoftDeletePolicy =
-        AggregateSoftDeletePolicy(
-            fieldName = fieldName,
-            columnName = columnName,
-            storageKind = storageKind,
-            activeSentinel = activeSentinel,
-            tombstoneStrategy = SoftDeleteTombstoneStrategy.SELF_ID,
-        )
-
-    private fun softDeleteResolvedPolicy(
-        entity: EntityModel,
-        idFieldName: String = entity.idField.name,
-        idColumnName: String = entity.idField.columnName ?: idFieldName,
-        deletedFieldName: String = "deleted",
-        deletedColumnName: String = "deleted",
-        versionFieldName: String? = null,
-        versionColumnName: String? = versionFieldName,
-        idKind: AggregateIdPolicyKind = AggregateIdPolicyKind.DATABASE_SIDE,
-        idStrategy: String = if (idKind == AggregateIdPolicyKind.DATABASE_SIDE) "identity" else "uuid7",
-        createAllowedFields: List<String> = entity.fields
-            .map { it.name }
-            .filterNot { it == idFieldName || it == deletedFieldName || it == versionFieldName },
-    ): ResolvedManagedEntityPolicy =
-        managedEntityPolicy(
-            entityName = entity.name,
-            entityPackageName = entity.packageName,
-            tableName = entity.tableName,
-            id = managedIdPolicy(
-                fieldName = idFieldName,
-                columnName = idColumnName,
-                strategy = idStrategy,
-                kind = idKind,
-                source = ManagedSelectionSource.DB_EXPLICIT,
-                writePolicy = if (idKind == AggregateIdPolicyKind.DATABASE_SIDE) {
-                    ManagedWritePolicy.READ_ONLY
-                } else {
-                    ManagedWritePolicy.CREATE_ONLY
-                },
-            ),
-            deleted = managedMarkerPolicy(
-                enabled = true,
-                fieldName = deletedFieldName,
-                columnName = deletedColumnName,
-                source = ManagedSelectionSource.DB_EXPLICIT,
-                writePolicy = ManagedWritePolicy.SYSTEM_TRANSITION_ONLY,
-            ),
-            version = if (versionFieldName == null) {
-                managedMarkerPolicy(enabled = false, source = ManagedSelectionSource.NONE)
-            } else {
-                managedMarkerPolicy(
-                    enabled = true,
-                    fieldName = versionFieldName,
-                    columnName = versionColumnName,
-                    source = ManagedSelectionSource.DB_EXPLICIT,
-                    writePolicy = ManagedWritePolicy.READ_ONLY,
-                )
-            },
-            managedFields = listOf(
-                managedField(
-                    fieldName = deletedFieldName,
-                    columnName = deletedColumnName,
-                    writePolicy = ManagedWritePolicy.SYSTEM_TRANSITION_ONLY,
-                    source = ManagedSelectionSource.DB_EXPLICIT,
-                )
-            ),
-            writeSurface = ResolvedWriteSurfacePolicy(
-                createAllowedFields = createAllowedFields,
-                updateAllowedFields = createAllowedFields,
-            ),
-        )
-
     private fun generatedOwnId(
         typeName: String,
         packageName: String,
@@ -6998,11 +4781,12 @@ class AggregateArtifactPlannerTest {
     /**
      * Most tests in this class exercise non-Factory aggregate families with deliberately minimal hand-built models.
      * Production planning now requires a canonical creation graph for every aggregate root, so those fixtures receive
-     * an explicit empty semantic root payload here instead of reintroducing production fallback synthesis.
+     * an explicit semantic root payload here instead of reintroducing production fallback synthesis.
      */
     private fun planAggregate(
         config: ProjectConfig,
         model: CanonicalModel,
+        payloadNames: Set<String>? = null,
     ): List<ArtifactPlanItem> {
         val existingGraphRoots = model.aggregateCreationGraphs.map { it.rootEntity.fqn }.toSet()
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
@@ -7010,16 +4794,8 @@ class AggregateArtifactPlannerTest {
             .filter { it.aggregateRoot }
             .filterNot { entity -> "${entity.packageName}.${entity.name}" in existingGraphRoots }
             .map { entity ->
-                val createAllowedFields = model.managedFieldPolicies
-                    .singleOrNull {
-                        it.entityName == entity.name && it.entityPackageName == entity.packageName
-                    }
-                    ?.writeSurface
-                    ?.createAllowedFields
-                    .orEmpty()
-                    .toSet()
                 val payloadFields = entity.fields
-                    .filter { it.name in createAllowedFields }
+                    .filter { payloadNames == null || it.name in payloadNames }
                     .filterNot { it.name == entity.idField.name }
                     .map { field ->
                         SemanticValueField(

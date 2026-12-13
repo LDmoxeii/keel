@@ -22,11 +22,11 @@ class ModelShapeValidatorTest {
     }
 
     @Test
-    fun acceptsPluginManagedPolicyKey() {
+    fun acceptsIdentifierAllocation() {
         val model = json.readTree(
             """
             {"aggregates":{"WebsiteCustomer":{"fields":{
-              "id":{"type":"uuid","managed":"enrichment.audit-actor.updated-user-id"}
+              "id":{"type":"uuid","allocation":"assigned"}
             }}}}
             """.trimIndent(),
         )
@@ -34,9 +34,9 @@ class ModelShapeValidatorTest {
     }
 
     @Test
-    fun rejectsMalformedManagedKey() {
+    fun rejectsRetiredManagedKey() {
         val model = json.readTree(
-            """{"aggregates":{"WebsiteCustomer":{"fields":{"id":{"type":"uuid","managed":"Audit_Actor"}}}}}""",
+            """{"aggregates":{"WebsiteCustomer":{"fields":{"id":{"type":"uuid","managed":"identifier.uuid7"}}}}}""",
         )
         val error = assertThrows<ModelShapeException> { ModelSchema.validate(model, "slice.model.yaml") }
         assertEquals("aggregates.WebsiteCustomer.fields.id.managed", error.path)

@@ -52,7 +52,7 @@ aggregates:
     context: website.demand
     table: website_demand
     fields:
-      id:         { type: uuid, managed: identifier.uuid7 }
+      id:         { type: uuid }
       customerId: { type: uuid, references: WebsiteCustomer, required: true }
       status:     { type: DemandStatus, required: true }
       content:    { type: text, required: true }
@@ -198,8 +198,8 @@ model:
 8. 装配结果导出 DDL → 含表名、列类型、主键、唯一约束、外键、索引；两次导出逐字节相同。
 9. 三类操作（`command` / `query` / `capability`）缺 `context` → `MODEL_SHAPE`；endpoint 写 `operation` → 未知键 `MODEL_SHAPE`。
 10. `list<DemandSummary>` / `map<string,int>` 能解析并出现在规范化输出；`list<list<string>>` 报形状错误；`list<Missing>` 报引用未解析。
-11. `types.kind: read-model` 不产生表、不产生列；`managed` 使用插件贡献的键（如 `enrichment.audit-actor.updated-user-id`）能通过模型层校验，`Audit_Actor` 报形状错误。
-12. `events` 缺 `aggregate`、`integration` 缺 `eventName`、`domain` 带 `eventName`、写 `persist` → `MODEL_SHAPE`；事件字段拒绝 `column` / `managed` / `references` / `onDelete` / `default`。
+11. `types.kind: read-model` 不产生表、不产生列；`allocation` 仅限主键，取 `uuid7`（默认）、`assigned` 或 `database-identity`。
+12. `events` 缺 `aggregate`、`integration` 缺 `eventName`、`domain` 带 `eventName`、写 `persist` → `MODEL_SHAPE`；事件字段拒绝 `column` / `allocation` / `references` / `onDelete` / `default`。
 13. `operationId` 显式声明时原样保留；缺省按逻辑名派生 kebab 形态（`WebsiteDemandCallback` → `website-demand-callback`）且规范化输出省略该键；值含大写或下划线 → `MODEL_SHAPE`。
 14. `transport: event` 的入口必须有 `event`，且不得出现 `method` / `path`；它只进 `endpoints`，不产生 `events` 条目。
 14a. 任何 transport 的入口缺 `context` → `MODEL_SHAPE`（`endpoints.<name>.context`）；`context` 未在 `contexts` 声明 → `UNRESOLVED_REFERENCE`。不做"唯一上下文推断"。

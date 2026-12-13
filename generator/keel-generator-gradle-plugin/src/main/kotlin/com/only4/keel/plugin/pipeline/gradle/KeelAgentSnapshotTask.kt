@@ -42,7 +42,6 @@ import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.AnalyzerSnapshot
 import com.only4.keel.plugin.pipeline.api.analyzerSnapshotStatus
 import com.only4.keel.plugin.pipeline.api.analyzerSourceIdentity
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyProvider
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityActivation
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityKind
@@ -232,11 +231,6 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         return try {
             val capabilityDescriptors = mutableListOf<PipelineCapabilityDescriptor>()
             for (binding in runtime.artifactAddons) {
-                capabilityDescriptors += binding.contribution.descriptor.copy(
-                    provenance = PipelineCapabilityProvenance.extension(binding.extensionId)
-                )
-            }
-            for (binding in runtime.managedFieldPolicies) {
                 capabilityDescriptors += binding.contribution.descriptor.copy(
                     provenance = PipelineCapabilityProvenance.extension(binding.extensionId)
                 )
@@ -485,8 +479,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                     PipelineCapabilityActivation.INPUT_DRIVEN -> false
                     PipelineCapabilityActivation.INSTALLED -> true
                 }
-                PipelineCapabilityKind.ARTIFACT_ADDON,
-                PipelineCapabilityKind.MANAGED_FIELD_POLICY -> when (descriptor.activation) {
+                PipelineCapabilityKind.ARTIFACT_ADDON -> when (descriptor.activation) {
                     PipelineCapabilityActivation.INSTALLED -> true
                     PipelineCapabilityActivation.INPUT_DRIVEN -> false
                     PipelineCapabilityActivation.EXPLICIT_CONFIGURATION -> config.pipelineExtensions.values.any { extensionConfig ->

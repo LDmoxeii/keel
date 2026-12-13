@@ -1,0 +1,27 @@
+schema: comet.native.children.v2
+# A16–A19 由总变更负责。A20 与身份接纳在同一子任务内完成。
+children:
+  - name: template-replay
+    depends_on: []
+    covers: [A1]
+  - name: field-retirement
+    depends_on: []
+    covers: [A3, A20]
+  - name: model-mappings
+    depends_on: [field-retirement]
+    covers: [A2]
+  - name: shared-entities
+    depends_on: [template-replay, model-mappings]
+    covers: [A4, A5, A6, A7]
+  - name: entity-members
+    depends_on: [shared-entities]
+    covers: [A8, A9]
+  - name: contract-annotations
+    depends_on: [shared-entities]
+    covers: [A10, A11]
+  - name: native-persistence
+    depends_on: [shared-entities]
+    covers: [A12, A13]
+  - name: ownership-review
+    depends_on: [entity-members, contract-annotations, native-persistence]
+    covers: [A14, A15]

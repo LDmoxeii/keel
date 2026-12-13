@@ -1,41 +1,32 @@
 package com.only4.keel.ddd.application
 
-import com.only4.keel.ddd.core.application.AggregatePersistenceIntentRecorder
-import com.only4.keel.ddd.core.application.CommandUnitOfWorkCoordinator
 import com.only4.keel.ddd.core.application.context.ExecutionContextAccessor
 import com.only4.keel.ddd.core.application.context.ExecutionContextSnapshot
+import com.only4.keel.ddd.core.application.AggregatePersistenceIntentRecorder
+import com.only4.keel.ddd.core.application.CommandUnitOfWorkCoordinator
 import com.only4.keel.ddd.core.application.event.IntegrationEventManager
 import com.only4.keel.ddd.core.domain.aggregate.AggregateLifecycleInvoker
 import com.only4.keel.ddd.core.domain.aggregate.impl.ReflectiveAggregateLifecycleInvoker
 import com.only4.keel.ddd.core.domain.event.DomainEventManager
 import com.only4.keel.ddd.core.domain.event.EventRuntimeContextManager
-import com.only4.keel.ddd.core.domain.managed.DefaultManagedFieldRegistry
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldBinding
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldLifecycle
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldRegistry
-import com.only4.keel.ddd.core.domain.managed.ManagedValueAuthority
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinator
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
 import org.hibernate.Hibernate
 import org.hibernate.FlushMode
 import org.hibernate.Session
 import org.hibernate.action.spi.BeforeTransactionCompletionProcess
-import org.hibernate.collection.spi.PersistentCollection
 import org.hibernate.engine.spi.SessionImplementor
-import org.hibernate.engine.spi.SessionFactoryImplementor
 import org.hibernate.engine.spi.Status
 import org.hibernate.type.EntityType
 import org.springframework.core.Ordered
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.InitializingBean
 import org.springframework.context.annotation.Lazy
 import org.springframework.data.jpa.repository.support.JpaEntityInformationSupport
 import org.springframework.data.repository.core.EntityInformation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
 
 private enum class UnitOfWorkEntryKind {
@@ -123,22 +114,17 @@ private enum class JpaUnitOfWorkPhase {
     INTEGRATION_RECORDS,
     NORMALIZE_INTENT,
     CANDIDATE_DETECTION,
-    PERSISTENCE_ENRICHMENT,
     FINAL_DETECTION,
     PROVIDER_FLUSH,
     DOMAIN_EVENT_FRONTIER,
     STABLE,
 }
 
-private class JpaUnitOfWorkContext(
-    auditTime: java.time.Instant,
-    executionContext: ExecutionContextSnapshot,
-) {
+private class JpaUnitOfWorkContext(val executionContext: ExecutionContextSnapshot) {
     val pendingEntries = PendingEntrySet()
     val trackedRoots = InsertionOrderedIdentitySet<Any>()
     val deletedLifecycleRoots = InsertionOrderedIdentitySet<Any>()
     val repositoryObservationBaseline = JpaRepositoryObservationBaseline()
-    val enrichmentContext = JpaPersistenceEnrichmentContext(auditTime, executionContext)
     var phase: JpaUnitOfWorkPhase = JpaUnitOfWorkPhase.HANDLER
     var flushCount: Int = 0
     var frontierCount: Int = 0
@@ -165,34 +151,24 @@ open class JpaUnitOfWork(
     private val domainEventManager: DomainEventManager,
     private val integrationEventManager: IntegrationEventManager? = null,
     private val lifecycleInvoker: AggregateLifecycleInvoker = ReflectiveAggregateLifecycleInvoker(),
-    private val managedFieldRegistry: ManagedFieldRegistry = DefaultManagedFieldRegistry(emptyList()),
-    private val managedEntityAdmissionCoordinator: ManagedEntityAdmissionCoordinator =
-        ManagedEntityAdmissionCoordinator.NO_OP,
-    persistenceEnrichers: List<JpaPersistenceEnricher> = emptyList(),
+    private val identityAdmissionCoordinator: IdentityAdmissionCoordinator =
+        IdentityAdmissionCoordinator.NO_OP,
     private val limits: JpaUnitOfWorkLimits = JpaUnitOfWorkLimits(),
-    private val clock: Clock = Clock.systemUTC(),
     private val executionContextAccessor: ExecutionContextAccessor =
         ExecutionContextAccessor { ExecutionContextSnapshot.EMPTY },
 ) : CommandUnitOfWorkCoordinator,
     AggregatePersistenceIntentRecorder,
-    JpaRepositoryObservationRecorder,
-    InitializingBean {
+    JpaRepositoryObservationRecorder {
 
     @PersistenceContext
     lateinit var entityManager: EntityManager
 
-    private val persistenceEnrichers: List<JpaPersistenceEnricher> =
-        validateAndSortPersistenceEnrichers(persistenceEnrichers)
     private val ownedRelationTraversal = JpaGeneratedOwnedRelationTraversal()
     private val repositoryObservationBaseline: JpaRepositoryObservationBaseline
         get() = currentContext().repositoryObservationBaseline
     @Autowired
     @Lazy
     private lateinit var self: JpaUnitOfWork
-
-    override fun afterPropertiesSet() {
-        validateProviderMutationFootprints()
-    }
 
     companion object {
         private val contextThreadLocal = ThreadLocal<JpaUnitOfWorkContext>()
@@ -223,6 +199,7 @@ open class JpaUnitOfWork(
     override fun <RESULT> execute(block: () -> RESULT): RESULT {
         if (active) {
             val context = currentContext()
+            checkExecutionContext(context)
             check(
                 context.phase == JpaUnitOfWorkPhase.HANDLER ||
                     context.phase == JpaUnitOfWorkPhase.NESTED_COMMAND ||
@@ -256,7 +233,7 @@ open class JpaUnitOfWork(
     @Transactional(rollbackFor = [Exception::class])
     open fun <RESULT> required(block: () -> RESULT): RESULT {
         check(!active) { "Only the outer Unit of Work may create a transaction context" }
-        val context = JpaUnitOfWorkContext(clock.instant(), executionContextAccessor.current())
+        val context = JpaUnitOfWorkContext(executionContextAccessor.current())
         contextThreadLocal.set(context)
         EventRuntimeContextManager.beginUnitOfWork()
         var cleanupDeferred = false
@@ -433,8 +410,15 @@ open class JpaUnitOfWork(
         return JpaObservedIdentity(entityClass, id)
     }
 
+    private fun checkExecutionContext(context: JpaUnitOfWorkContext) {
+        check(context.executionContext == executionContextAccessor.current()) {
+            "Execution context differs from the outer Command Unit of Work"
+        }
+    }
+
     private fun stabilize(context: JpaUnitOfWorkContext) {
         while (true) {
+            checkExecutionContext(context)
             context.phase = JpaUnitOfWorkPhase.INTEGRATION_RECORDS
             integrationEventManager?.release()
             synchronizePersistence(context)
@@ -479,45 +463,17 @@ open class JpaUnitOfWork(
         validateObservedRootIds(context)
 
         context.phase = JpaUnitOfWorkPhase.CANDIDATE_DETECTION
-        val aggregateChanges = detectAggregateChanges(context, pendingEntries)
-        if (aggregateChanges.isNotEmpty()) {
-            aggregateChanges.flatMap(JpaAggregateChange::entityChanges)
-                .filter { it.type == JpaEntityChangeType.CREATE }
-                .forEach { managedEntityAdmissionCoordinator.validate(it.entity, context.enrichmentContext.executionContext) }
-            val topologyBefore = capturePersistentTopology(context)
-            val eventCountBefore = domainEventManager.pendingCount()
-            context.phase = JpaUnitOfWorkPhase.PERSISTENCE_ENRICHMENT
-            enrichPersistenceCandidates(aggregateChanges, context.enrichmentContext)
-            check(capturePersistentTopology(context) == topologyBefore) {
-                "Managed persistence enrichment must not change persistent Entity or relation topology"
-            }
-            check(domainEventManager.pendingCount() == eventCountBefore) {
-                "Managed persistence enrichment must not produce Domain Events"
-            }
+        detectAggregateChanges(context, pendingEntries).forEach { aggregate ->
+            aggregate.entityChanges.filter { it.type == JpaEntityChangeType.CREATE }
+                .forEach { identityAdmissionCoordinator.validate(it.entity) }
         }
 
         val results = FlushResult()
-        if (hasManagedRootDeleteFields(aggregateChanges)) {
-            pendingEntries.filter { it.kind == UnitOfWorkEntryKind.CREATE }.forEach { entry ->
-                context.trackedRoots.add(entry.entity)
-                applyCreate(entry.entity, results)
-            }
-            if (results.needsFlush || entityManager.unwrap(Session::class.java).isDirty) {
-                flushProvider(context)
-                results.refreshList.forEach { entityManager.refresh(it) }
-                results.refreshList.clear()
-            }
-            pendingEntries.filter { it.kind == UnitOfWorkEntryKind.REMOVE }.forEach { entry ->
-                context.trackedRoots.add(entry.entity)
-                applyRemove(entry.entity, results)
-            }
-        } else {
-            pendingEntries.forEach { entry ->
-                context.trackedRoots.add(entry.entity)
-                when (entry.kind) {
-                    UnitOfWorkEntryKind.CREATE -> applyCreate(entry.entity, results)
-                    UnitOfWorkEntryKind.REMOVE -> applyRemove(entry.entity, results)
-                }
+        pendingEntries.forEach { entry ->
+            context.trackedRoots.add(entry.entity)
+            when (entry.kind) {
+                UnitOfWorkEntryKind.CREATE -> applyCreate(entry.entity, results)
+                UnitOfWorkEntryKind.REMOVE -> applyRemove(entry.entity, results)
             }
         }
 
@@ -540,328 +496,6 @@ open class JpaUnitOfWork(
         )
         entityManager.flush()
         context.flushCount++
-    }
-
-    private fun hasManagedRootDeleteFields(aggregateChanges: List<JpaAggregateChange>): Boolean =
-        persistenceEnrichers.any { enricher ->
-            aggregateChanges.any { change ->
-                change.rootOperation == JpaAggregateRootOperation.DELETE &&
-                    managedFieldsFor(change, enricher.qualifiers).any { entityFields ->
-                        entityFields.operation == JpaManagedOperation.DELETE && entityFields.handles.isNotEmpty()
-                    }
-            }
-        }
-
-    private fun enrichPersistenceCandidates(
-        aggregateChanges: List<JpaAggregateChange>,
-        enrichmentContext: JpaPersistenceEnrichmentContext,
-    ) {
-        persistenceEnrichers.forEach { enricher ->
-            aggregateChanges.forEach { change ->
-                val fields = managedFieldsFor(change, enricher.qualifiers)
-                if (!fields.iterator().hasNext()) return@forEach
-                val session = entityManager.unwrap(SessionImplementor::class.java)
-                val guardedEntities = InsertionOrderedIdentitySet<Any>().apply {
-                    addAll(
-                        session.persistenceContextInternal.reentrantSafeEntityEntries()
-                            .map { (entity, _) -> entity },
-                    )
-                    addAll(ownedRelationTraversal.reachableOwnedEntities(change.root))
-                    addAll(change.entityChanges.map(JpaEntityChange::entity))
-                }
-                val before = linkedMapOf<ObjectIdentityKey, ProviderState>().apply {
-                    guardedEntities.forEach { entity ->
-                        put(ObjectIdentityKey(entity), captureProviderState(entity))
-                    }
-                }
-                enricher.enrich(change, enrichmentContext, fields)
-                session.persistenceContextInternal.reentrantSafeEntityEntries().forEach entryLoop@{ (entity, entry) ->
-                    if (!guardedEntities.add(entity)) return@entryLoop
-                    val loadedState = checkNotNull(entry.loadedState) {
-                        "JpaPersistenceEnricher ${enricher.javaClass.name} introduced provider-managed entity " +
-                            "${persistentEntityClass(entity).name} without a loaded-state baseline"
-                    }
-                    before[ObjectIdentityKey(entity)] = captureProviderState(entity, loadedState)
-                }
-                guardedEntities.forEach { entity ->
-                    val entityFields = fields.forEntity(entity)
-                    val allowed = entityFields?.handles
-                        ?.flatMapTo(linkedSetOf()) { it.mutationFootprint }
-                        .orEmpty()
-                    val changed = changedProviderProperties(
-                        before = before.getValue(ObjectIdentityKey(entity)),
-                        entity = entity,
-                    )
-                    check(changed.all(allowed::contains)) {
-                        val unauthorized = changed.filterNot(allowed::contains).sorted()
-                        val policies = entityFields?.handles.orEmpty().joinToString { handle ->
-                            "${handle.policyKey}:${handle.handlerSlot ?: "<default>"}"
-                        }
-                        "JpaPersistenceEnricher ${enricher.javaClass.name} changed unauthorized provider properties " +
-                            "$unauthorized on ${persistentEntityClass(entity).name}; " +
-                            "qualifiers=${enricher.qualifiers.sorted()}; policies=[$policies]; allowed=${allowed.sorted()}"
-                    }
-                }
-            }
-        }
-    }
-
-    private fun managedFieldsFor(
-        change: JpaAggregateChange,
-        qualifiers: Set<String>,
-    ): JpaManagedFieldSet {
-        val entries = change.entityChanges.mapNotNull { entityChange ->
-            val operation = when (entityChange.type) {
-                JpaEntityChangeType.CREATE -> JpaManagedOperation.CREATE
-                JpaEntityChangeType.UPDATE -> JpaManagedOperation.UPDATE
-                JpaEntityChangeType.DELETE -> {
-                    if (
-                        change.rootOperation != JpaAggregateRootOperation.DELETE ||
-                        entityChange.entity !== change.root
-                    ) {
-                        return@mapNotNull null
-                    }
-                    JpaManagedOperation.DELETE
-                }
-            }
-            val entityType = persistentEntityClass(entityChange.entity).kotlin
-            val allowedBindings = managedFieldRegistry
-                .bindings(entityType, ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT)
-                .filter { it.handlerQualifier in qualifiers }
-                .filter { binding ->
-                    when (operation) {
-                        JpaManagedOperation.CREATE ->
-                            binding.persistence.insert == ManagedValueAuthority.MANAGED_HANDLER
-                        JpaManagedOperation.UPDATE ->
-                            binding.persistence.update == ManagedValueAuthority.MANAGED_HANDLER
-                        JpaManagedOperation.DELETE ->
-                            binding.persistence.delete == ManagedValueAuthority.MANAGED_HANDLER
-                    }
-                }
-            if (allowedBindings.isEmpty()) return@mapNotNull null
-            val allowedKeys = allowedBindings.mapTo(hashSetOf()) { it.fieldName to it.policyKey }
-            val handles = managedFieldRegistry.handles(
-                entity = entityChange.entity,
-                lifecycle = ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT,
-                qualifiers = qualifiers,
-            ).filter { (it.fieldName to it.policyKey) in allowedKeys }
-            if (handles.isEmpty()) return@mapNotNull null
-            JpaManagedEntityFields(entityChange.entity, operation, handles)
-        }
-        return DefaultJpaManagedFieldSet(entries)
-    }
-
-    private data class ProviderState(
-        val propertyNames: Array<String>,
-        val propertyTypes: Array<org.hibernate.type.Type>,
-        val values: Array<Any?>,
-        val associationSnapshots: Map<Int, Any?>,
-        val collectionSnapshots: Map<Int, ProviderCollectionState>,
-    )
-
-    private data class ProviderCollectionState(
-        val wrapperIdentity: ObjectIdentityKey?,
-        val dirty: Boolean,
-        val queuedOperations: Boolean,
-        val queuedAdditions: List<Any?>,
-        val contents: Any?,
-    ) {
-        fun changedTo(after: ProviderCollectionState): Boolean =
-            wrapperIdentity != after.wrapperIdentity ||
-                dirty != after.dirty ||
-                queuedOperations != after.queuedOperations ||
-                queuedAdditions != after.queuedAdditions ||
-                (contents != null && after.contents != null && contents != after.contents)
-    }
-
-    private data class ProviderSequenceSnapshot(val elements: List<Any?>)
-
-    private data class ProviderSetSnapshot(val elements: Set<Any?>)
-
-    private data class ProviderMapSnapshot(val entries: Set<Pair<Any?, Any?>>)
-
-    private data class ProviderArraySnapshot(val elements: List<Any?>)
-
-    private data class ProviderPersistentReference(
-        val entityClassName: String,
-        val identifier: Any,
-    )
-
-    private fun captureProviderState(
-        entity: Any,
-        baseline: Array<out Any?>? = null,
-    ): ProviderState {
-        val session = entityManager.unwrap(SessionImplementor::class.java)
-        val persister = session.factory.mappingMetamodel.getEntityDescriptor(persistentEntityClass(entity))
-        val types = persister.propertyTypes
-        val sourceValues = baseline ?: persister.getValues(entity)
-        val values = sourceValues
-            .mapIndexed { index, value -> types[index].deepCopy(value, session.factory) }
-            .toTypedArray()
-        val associationSnapshots = types.indices
-            .filter { index -> types[index].isAssociationType && !types[index].isCollectionType }
-            .associateWith { index -> providerRelationSnapshot(session, sourceValues[index]) }
-        val collectionSnapshots = types.indices
-            .filter { index -> types[index].isCollectionType }
-            .associateWith { index ->
-                captureProviderCollectionState(
-                    session = session,
-                    value = sourceValues[index],
-                    loadedBaseline = baseline != null,
-                )
-            }
-        return ProviderState(
-            persister.propertyNames,
-            types,
-            values,
-            associationSnapshots,
-            collectionSnapshots,
-        )
-    }
-
-    private fun changedProviderProperties(before: ProviderState, entity: Any): Set<String> {
-        val session = entityManager.unwrap(SessionImplementor::class.java)
-        val persister = session.factory.mappingMetamodel.getEntityDescriptor(persistentEntityClass(entity))
-        check(before.propertyNames.contentEquals(persister.propertyNames)) {
-            "Hibernate provider metadata changed during managed persistence enrichment for ${persistentEntityClass(entity).name}"
-        }
-        val after = persister.getValues(entity)
-        return before.propertyNames.indices
-            .filterTo(linkedSetOf()) { index ->
-                val propertyType = before.propertyTypes[index]
-                if (before.propertyNames[index].endsWith("Backref")) return@filterTo false
-                when {
-                    propertyType.isCollectionType -> before.collectionSnapshots.getValue(index).changedTo(
-                        captureProviderCollectionState(session, after[index], loadedBaseline = false)
-                    )
-                    propertyType.isAssociationType ->
-                        before.associationSnapshots[index] != providerRelationSnapshot(session, after[index])
-                    else -> {
-                        val equal = runCatching {
-                            propertyType.isEqual(before.values[index], after[index], session.factory)
-                        }.getOrElse {
-                            before.values[index] === after[index] || before.values[index] == after[index]
-                        }
-                        !equal
-                    }
-                }
-            }
-            .mapTo(linkedSetOf()) { before.propertyNames[it] }
-    }
-
-    private fun captureProviderCollectionState(
-        session: SessionImplementor,
-        value: Any?,
-        loadedBaseline: Boolean,
-    ): ProviderCollectionState {
-        val persistent = value as? PersistentCollection<*>
-        val initialized = persistent == null || persistent.wasInitialized()
-        return ProviderCollectionState(
-            wrapperIdentity = value?.let(::ObjectIdentityKey),
-            dirty = if (loadedBaseline) false else persistent?.isDirty == true,
-            queuedOperations = if (loadedBaseline) false else persistent?.hasQueuedOperations() == true,
-            queuedAdditions = if (loadedBaseline || persistent?.hasQueuedOperations() != true) {
-                emptyList()
-            } else {
-                persistent.queuedAdditionIterator().asSequence()
-                    .map { providerRelationSnapshot(session, it) }
-                    .toList()
-            },
-            contents = if (!loadedBaseline && initialized) {
-                providerCollectionContentsSnapshot(session, persistent?.value ?: value)
-            } else {
-                null
-            },
-        )
-    }
-
-    private fun providerCollectionContentsSnapshot(session: SessionImplementor, value: Any?): Any? = when (value) {
-        null -> null
-        is Map<*, *> -> ProviderMapSnapshot(
-            value.entries.mapTo(linkedSetOf()) { (key, item) ->
-                providerRelationSnapshot(session, key) to providerRelationSnapshot(session, item)
-            }
-        )
-        is Set<*> -> ProviderSetSnapshot(
-            value.mapTo(linkedSetOf()) { providerRelationSnapshot(session, it) }
-        )
-        is Iterable<*> -> ProviderSequenceSnapshot(
-            value.map { providerRelationSnapshot(session, it) }
-        )
-        is Array<*> -> ProviderArraySnapshot(
-            value.map { providerRelationSnapshot(session, it) }
-        )
-        else -> ObjectIdentityKey(value)
-    }
-
-    private fun providerRelationSnapshot(session: SessionImplementor, value: Any?): Any? = when (value) {
-        null,
-        is String,
-        is Number,
-        is Boolean,
-        is Char,
-        is Enum<*>,
-        -> value
-        else -> session.persistenceContextInternal.getEntry(value)?.let { entry ->
-            entry.id?.let { identifier ->
-                ProviderPersistentReference(persistentEntityClass(value).name, identifier)
-            }
-        } ?: ObjectIdentityKey(value)
-    }
-
-    private fun validateAndSortPersistenceEnrichers(
-        enrichers: List<JpaPersistenceEnricher>,
-    ): List<JpaPersistenceEnricher> {
-        val owners = linkedMapOf<String, JpaPersistenceEnricher>()
-        enrichers.forEach { enricher ->
-            require(enricher.qualifiers.isNotEmpty() && enricher.qualifiers.none(String::isBlank)) {
-                "JpaPersistenceEnricher ${enricher.javaClass.name} must own nonblank qualifiers"
-            }
-            enricher.qualifiers.forEach { qualifier ->
-                val previous = owners.putIfAbsent(qualifier, enricher)
-                require(previous == null || previous === enricher) {
-                    "duplicate JpaPersistenceEnricher qualifier '$qualifier': " +
-                        "${previous?.javaClass?.name} and ${enricher.javaClass.name}"
-                }
-                require(managedFieldRegistry.initializerFor(qualifier) == null) {
-                    "managed qualifier '$qualifier' cannot belong to both admission and persistence enrichment"
-                }
-            }
-        }
-        managedFieldRegistry.allBindings
-            .filter { ManagedFieldLifecycle.PERSISTENCE_ENRICHMENT in it.lifecycles }
-            .forEach { binding ->
-                val qualifier = requireNotNull(binding.handlerQualifier) {
-                    "persistence-enriched binding ${binding.label} requires a handler qualifier"
-                }
-                require(owners.containsKey(qualifier)) {
-                    "persistence-enriched binding ${binding.label} has no JpaPersistenceEnricher for '$qualifier'"
-                }
-            }
-        return enrichers.sortedWith(
-            compareBy<JpaPersistenceEnricher>({ it.qualifiers.sorted().joinToString("\u0000") }, { it.javaClass.name })
-        )
-    }
-
-    private fun validateProviderMutationFootprints() {
-        val sessionFactory = entityManager.entityManagerFactory.unwrap(SessionFactoryImplementor::class.java)
-        managedFieldRegistry.allBindings
-            .forEach { binding ->
-                val persister = sessionFactory.mappingMetamodel.getEntityDescriptor(binding.entityType.java)
-                val providerProperties = buildSet {
-                    addAll(persister.propertyNames)
-                    persister.identifierPropertyName?.let(::add)
-                }
-                val footprint = managedFieldRegistry.mutationFootprint(
-                    binding.entityType,
-                    binding.fieldName,
-                    binding.policyKey,
-                )
-                require(footprint.all(providerProperties::contains)) {
-                    "managed binding ${binding.label} has unknown Hibernate mutation footprint " +
-                        "${footprint - providerProperties}; known=${providerProperties.sorted()}"
-                }
-            }
     }
 
     private fun checkLimit(
@@ -1046,12 +680,6 @@ open class JpaUnitOfWork(
         aggregateRootForOrNull(context, entity) ?: error(
             "Changed persistent Entity ${persistentEntityClass(entity).name} must belong to exactly one tracked aggregate root; owners=[]",
         )
-
-    private fun capturePersistentTopology(context: JpaUnitOfWorkContext): Map<ObjectIdentityKey, List<ObjectIdentityKey>> =
-        context.trackedRoots.associate { root ->
-            ObjectIdentityKey(root) to ownedRelationTraversal.reachableOwnedEntities(root)
-                .map(::ObjectIdentityKey)
-        }
 
     private fun detectRemovedObservedEntities(context: JpaUnitOfWorkContext): List<Any> =
         context.repositoryObservationBaseline.observedRoots().flatMap { root ->

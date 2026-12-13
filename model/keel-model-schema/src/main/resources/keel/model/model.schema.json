@@ -35,10 +35,6 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$"
     },
-    "managedKey": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$"
-    },
     "project": {
       "type": "object",
       "additionalProperties": false,
@@ -73,7 +69,7 @@
         "scale": { "type": "integer", "minimum": 0, "maximum": 30 },
         "column": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
-        "managed": { "$ref": "#/definitions/managedKey" },
+        "allocation": { "enum": ["uuid7", "assigned", "database-identity"] },
         "references": { "$ref": "#/definitions/logicalName" },
         "onDelete": { "enum": ["cascade", "set-null", "restrict"] },
         "default": { "type": "string" }

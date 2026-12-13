@@ -110,7 +110,7 @@ manifest-authored shared 和 aggregate-owned Business Enum 都由 `keelPlan` / `
 - Kotlin 文件首次物化到 domain module 的 `src/main/kotlin`。
 - plan item 使用 `CHECKED_IN_SOURCE` 和 `SKIP`。
 - 文件进入版本控制后，项目作者可以在 enum class 中增加领域方法和其他手写逻辑。
-- 后续 manifest 变化不会覆盖既有文件；需要重物化时，应显式删除目标文件、重新生成并审查版本控制 diff。
+- `keelGenerate` 跳过已有文件；`keelUpdate` 对 `SHARED` 枚举三方合并。保留常量身份和已存储的数字值，不能依靠声明顺序或自动迁移。只有字段信息派生的局部枚举才按构建源码重建；归属不取决于名称或有无方法。
 - Business Enum artifact 不属于 build-owned generated source；`keelGenerateSources` 可以读取 enum manifest 作为其他 generated artifacts 的 canonical type input，但不会物化或覆盖 enum class。
 
 生成类型继续提供 `value: Int`、`description: String`、`valueOfOrNull(Int?)` 和 nested JPA `Converter` API；自定义 properties 排在 `value` 与 `description` 之后，并按 `fields` 顺序生成。

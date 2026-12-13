@@ -50,12 +50,12 @@ plan review 要把输出分成四种不同责任：
 
 ## Checked-In Refresh Boundary
 
-checked-in source 不是 generator 与作者长期共享维护的文件。作者应确认：
+区分首次生成和后续同步。作者应确认：
 
 - 初始 template 是否提供了合适的 handwritten surface。
 - plan 中 `outputKind = CHECKED_IN_SOURCE` 且 `conflictPolicy = SKIP`。
-- 后续 template 演进不会自动进入已提交文件。
-- 如果确实需要重建，先用版本控制保护当前实现，再删除、materialize 和审查差异。
+- `keelUpdate` 按 `ownership` 同步模板与模型变化，`SHARED` 实体保留非竞争的成员和声明增强；`ANNOTATED` 消息仅允许声明注解及安全导入；`OWNED` 不接受手改。
+- 不删除源码来刷新模板。核对冲突和结构偏差，保持纯生成基线可重放。
 
 如果 plan 或输出文件无法让作者判断 ownership，先暂停 generation，查 [Outputs](../reference/outputs.md)、[Plan JSON](../reference/plan-json.md) 和对应 generator documentation。不要在 ownership 不清楚时继续写业务逻辑。
 

@@ -34,6 +34,7 @@
   "outputKind": "CHECKED_IN_SOURCE",
   "resolvedOutputRoot": "",
   "outputPath": "demo-application/src/main/kotlin/com/acme/demo/application/commands/content/workflow/SubmitContentForReviewCmd.kt",
+  "ownership": "SHARED",
   "conflictPolicy": "SKIP"
 }
 ```
@@ -61,7 +62,7 @@
 | `OVERWRITE` | build-owned generated source/resource 或明确要重新生成的 artifacts。 |
 | `FAIL` | 明确要求已有文件阻止 materialization 的严格输出。 |
 
-`CHECKED_IN_SOURCE` 的 policy 不受 source-generation template override 改写：plan 必须呈现 `SKIP`。作者需要更新 skeleton 时，应通过版本控制自行删除旧文件、重新 materialize 并审查差异。
+`CHECKED_IN_SOURCE` 的 policy 不受 source-generation template override 改写：plan 必须呈现 `SKIP`。再生成走 `keelUpdate`，按[入库源码归属](outputs.md)区分 `SHARED`、`ANNOTATED` 与 `OWNED`。
 
 `src/main/kotlin` 不自动等于 handwritten ownership。Plan fields 必须一起阅读。
 

@@ -4,11 +4,10 @@ aggregates:
     table: website_demand
     description: 官网需求单
     fields:
-      id: { type: uuid, managed: identifier.uuid7 }
+      id: { type: uuid }
       customerId: { type: uuid, references: WebsiteCustomer, required: true }
       status: { type: DemandStatus, required: true }
       content: { type: text, required: true }
-      createdAt: { type: datetime, managed: enrichment.audit-time.created-at, required: true }
 
 operations:
   SubmitWebsiteDemand:

@@ -1,8 +1,10 @@
 # Ownership Boundaries
 
-- Generator inputs are author-owned sources. Plan, diagnostics, analysis and visual outputs are evidence, not business source truth.
-- `CHECKED_IN_SOURCE` is first-materialized project source. Existing handwritten logic is protected by `SKIP`; regeneration is an explicit delete/rematerialize/version-control review operation. Manifest-authored Business Enums follow this contract under domain `src/main/kotlin`: authors may extend them with domain logic, and later manifest changes do not overwrite the checked-in file.
-- `GENERATED_SOURCE` is build-owned and replaceable. Manifest-authored Business Enum artifacts are not in this category. `keelGenerateSources` may read the enum manifest as canonical type input for other generated artifacts, but it must not materialize or overwrite the checked-in enum class. Never place durable handwritten logic there. Endpoint RPC Provider registrations and the feature-scoped `endpoint-client` remote Handlers/auto-configuration are generated outputs; `endpoint-client` is reusable Consumer outbound-adapter packaging, not a fifth default DDD layer or a home for checked-in business code.
-- Review generator identity, template identity, output kind, resolved path/root and conflict policy together before mutation.
-- If supported inputs can express missing structure, update inputs and plan again. Do not create a parallel skeleton to make compilation pass.
-- Handwritten logic belongs in checked-in author-owned surfaces or an explicit structural exception. Preserve ordinary handwritten slots and managed-field handler slots.
+- Edit inputs, not evidence. Review fresh generator/template, kind, root, path, policy and ownership. Fix missing structure in inputs; replan rather than duplicate.
+- `CHECKED_IN_SOURCE`: `SKIP` protects initial materialization. Run `keelUpdate` after model/template edits; resolve conflicts before acceptance. Verify structure independently.
+- `SHARED`: root/child entities, factories, Command and handlers. Put behavior in members. Keep ordinary business setters private, ID/association setters internal. Optional public no-arg `onCreate`/`onDeleted` members outrank extensions; migrate callers without duplication.
+- Manifest Business Enums are shared domain source. Preserve FQN, methods, constants and converter numbers. Field-derived local enums are rebuilt.
+- `ANNOTATED`: only add declaration annotations and safe imports to Endpoint, Query and Capability messages including nested payloads. Preserve operation identity, markers, field order, types, nullability and defaults. Never edit `OWNED`.
+- `GENERATED_SOURCE` and resources are replaceable, including HTTP/RPC wiring. `endpoint-client` packages outbound adapters, not a layer.
+- Declare business fields directly. Only keys take `allocation`: `uuid7` (default), `assigned`, `database-identity`. Use `templates.overrideDirs` (`aggregate/entity.kt.peb`) for company bases and native JPA audit/version/tenant mappings; Kotlin for exceptions.
+- `S*` and `build/keel/views/schema.sql` omit project columns. Query them separately. Model intent and observed mappings are not database proof; test Hibernate writes and isolation.

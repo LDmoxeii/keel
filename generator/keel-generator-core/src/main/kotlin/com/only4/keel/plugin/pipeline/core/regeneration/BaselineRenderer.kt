@@ -42,9 +42,19 @@ internal class BaselineRenderer(
             if (relative.isAbsolute || relative.startsWith("..")) unavailable("invalid HEAD model.dir: $modelDir")
             val inputs = listOf(relative.toString().replace('\\', '/').ifEmpty { "." }, "codegen")
             extract(workspace, inputs.distinct().filter(::exists), checkout)
+            val dirs = loaded.config.templates.overrideDirs
+            val candidates = overrideCandidates(workspace, dirs, lock.templateIds).flatten().distinct()
+            for (batch in candidates.chunked(64)) {
+                val files = Git.run(
+                    projectDir, "--literal-pathspecs", "ls-tree", "-z", "--name-only", head, "--", *batch.toTypedArray(),
+                )
+                if (files.exitCode != 0) unavailable(files.output)
+                extract(workspace, files.output.split('\u0000').filter { it in batch }, checkout)
+            }
             val model = KeelModelLoader.load(loaded.yamlTree, workspace)
             return generationIdentity(
                 workspace, lock.generatorVersion, Digests.canonicalModelDigest(model.canonicalYaml()), extensionJars, model,
+                dirs, lock.templateIds,
             ).fingerprint
         }
         // A checkout with autocrlf=true may have rendered CRLF bytes before Git normalized them.

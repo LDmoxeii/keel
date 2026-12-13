@@ -10,18 +10,16 @@ The compiler analysis output root is typically:
 build/cap4k-code-analysis
 ```
 
-Flow planning reads the IR graph files `nodes.json` and `rels.json` from the configured `sources.ir-analysis.options.inputDirs`. Other analysis files may be present, but flow edges come only from the analyzer graph.
+Flow planning reads the IR graph files `nodes.json` and `rels.json` from the configured `analysis.inputDirs`. Other analysis files may be present, but flow edges come only from the analyzer graph.
 
 ## Configuration
 
 ```yaml
-sources:
-  ir-analysis:
-    options:
-      inputDirs:
-        - demo-domain/build/cap4k-code-analysis
-        - demo-application/build/cap4k-code-analysis
-        - demo-adapter/build/cap4k-code-analysis
+analysis:
+  inputDirs:
+    - demo-domain/build/cap4k-code-analysis
+    - demo-application/build/cap4k-code-analysis
+    - demo-adapter/build/cap4k-code-analysis
 generators:
   flow: {}
 ```

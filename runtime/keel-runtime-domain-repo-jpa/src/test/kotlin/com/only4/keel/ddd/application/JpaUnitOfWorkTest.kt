@@ -1,5 +1,9 @@
 package com.only4.keel.ddd.application
 
+import com.only4.keel.ddd.core.application.context.DefaultExecutionContextManager
+import com.only4.keel.ddd.core.application.context.ExecutionContextElement
+import com.only4.keel.ddd.core.application.context.ExecutionContextKey
+import com.only4.keel.ddd.core.application.context.ExecutionContextSnapshot
 import com.only4.keel.ddd.core.application.event.IntegrationEventManager
 import com.only4.keel.ddd.core.domain.event.DomainEventManager
 import io.mockk.every
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class JpaUnitOfWorkTest {
+    private val contexts = DefaultExecutionContextManager()
     private val session = mockk<Session>(relaxed = true)
     private val entityManager = mockk<EntityManager>(relaxed = true)
 
@@ -39,6 +44,26 @@ class JpaUnitOfWorkTest {
 
         assertEquals("nested", result)
         assertFalse(unitOfWork.active)
+    }
+
+    @Test
+    fun `nested command cannot drop attribution and exception restores the outer scope`() {
+        class Actor : ExecutionContextElement
+        val actor = ExecutionContextKey("actor", Actor::class.java)
+        val snapshot = ExecutionContextSnapshot.builder().put(actor, Actor()).build()
+        val uow = unitOfWork(RecordingDomainEventManager())
+        contexts.install(snapshot).use {
+            assertThrows(IllegalStateException::class.java) {
+                uow.execute {
+                    contexts.install(ExecutionContextSnapshot.EMPTY).use {
+                        uow.execute { error("handler must not run") }
+                    }
+                }
+            }.also { assertTrue(it.message.orEmpty().contains("Execution context")) }
+            assertEquals(snapshot, contexts.current())
+            assertFalse(uow.active)
+        }
+        assertEquals(ExecutionContextSnapshot.EMPTY, contexts.current())
     }
 
     @Test
@@ -157,7 +182,7 @@ class JpaUnitOfWorkTest {
         every { entityManager.unwrap(Session::class.java) } returns session
         every { session.hibernateFlushMode } returns FlushMode.AUTO
         every { session.isDirty } returns dirty
-        return object : JpaUnitOfWork(events, integrationEvents, limits = limits) {
+        return object : JpaUnitOfWork(events, integrationEvents, limits = limits, executionContextAccessor = contexts) {
             override fun <RESULT> executeRequired(block: () -> RESULT): RESULT = required(block)
         }.also { it.entityManager = entityManager }
     }

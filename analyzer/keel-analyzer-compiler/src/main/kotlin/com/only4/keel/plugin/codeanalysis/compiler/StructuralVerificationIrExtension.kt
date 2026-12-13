@@ -28,6 +28,8 @@ import org.jetbrains.kotlin.ir.types.IrTypeProjection
 import org.jetbrains.kotlin.ir.types.SimpleTypeNullability
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 import org.jetbrains.kotlin.types.Variance
+import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.util.parentAsClass
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
@@ -84,12 +86,17 @@ internal class StructuralVerificationIrExtension(private val output: Path) : IrG
             if (declaration is IrDeclarationWithVisibility) put("visibility", declaration.visibility.name)
             when (declaration) {
                 is IrClass -> {
+                    put("mapping", declaration.annotations.mapping())
                     put("classKind", declaration.kind.name.lowercase())
                     put("modality", declaration.modality.name.lowercase())
                     put("supertypes", declaration.superTypes.map(IrType::structureType).sorted())
                     put("typeParameters", declaration.typeParameters.map(IrTypeParameter::structureTypeParameter))
                 }
                 is IrProperty -> {
+                    val mapping = declaration.backingField?.annotations.orEmpty().mapping()
+                    put("mapping", mapping)
+                    if ("Id" in mapping || "EmbeddedId" in mapping) put("lateinit", declaration.isLateinit)
+                    put("getterMapping", declaration.getter?.annotations.orEmpty().mapping())
                     val getter = declaration.getter
                     val type = getter?.returnType ?: checkNotNull(declaration.backingField) {
                         "Missing property type for $fqName in $sourceFile"
@@ -216,4 +223,38 @@ private fun StringBuilder.appendJson(value: Any?) {
         }
         else -> error("Unsupported structural JSON value: $value")
     }
+}
+
+
+// Only persistence annotations enter the verification snapshot. Keep use sites distinct:
+// a getter annotation cannot replace a mapping on an entity using field access.
+private val mappingNames = setOf(
+    "Entity", "Table", "Id", "EmbeddedId", "Embedded", "GeneratedValue", "AttributeOverride",
+    "AttributeOverrides", "Column", "Convert", "Converts", "ManyToOne", "OneToMany", "OneToOne",
+    "ManyToMany", "JoinColumn", "JoinColumns", "JoinTable", "Transient", "Access", "Enumerated", "MapsId",
+)
+
+private fun List<IrConstructorCall>.mapping() = mapNotNull { call ->
+    val name = call.symbol.owner.parentAsClass.fqNameWhenAvailable?.asString()
+    when {
+        name == "kotlin.jvm.Transient" -> name to call.mappingArguments()
+        name?.substringBeforeLast('.') == "jakarta.persistence" && name.substringAfterLast('.') in mappingNames ->
+            name.substringAfterLast('.') to call.mappingArguments()
+        else -> null
+    }
+}.groupBy({ it.first }, { it.second })
+
+private fun IrConstructorCall.mappingArguments(): Map<String, Any?> = buildMap {
+    symbol.owner.parameters.forEachIndexed { index, parameter ->
+        arguments[index]?.let { put(parameter.name.asString(), it.mappingValue()) }
+    }
+}
+
+private fun IrExpression.mappingValue(): Any? = when (this) {
+    is IrConst -> value
+    is IrGetEnumValue -> symbol.owner.name.asString()
+    is IrClassReference -> classType.structureType()
+    is IrConstructorCall -> mappingArguments()
+    is IrVararg -> elements.map { (it as IrExpression).mappingValue() }
+    else -> error("Unsupported JPA annotation argument: $this")
 }

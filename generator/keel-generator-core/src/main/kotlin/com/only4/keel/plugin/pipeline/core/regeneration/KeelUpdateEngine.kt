@@ -15,6 +15,7 @@ import java.nio.file.Path
 data class TheirsArtifact(
     val content: String,
     val ownership: ArtifactOwnership,
+    val endpoint: Boolean = false,
 )
 
 /**
@@ -44,7 +45,10 @@ class KeelUpdateEngine(
         theirs.entries.firstOrNull { ConflictMarkerScanner.hasMarkers(it.value.content) }?.let {
             throw KeelConflictException("conflict markers in rendered source: ${it.key}")
         }
-        val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars, model)
+        val identity = generationIdentity(
+            projectDir, currentVersion, modelDigest, pluginJars, model,
+            config.templates.overrideDirs, plan.planItems.map { it.templateId },
+        )
         val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
         val committed by lazy { replay.committed() }
         val lock = working ?: committed
@@ -165,7 +169,14 @@ class KeelUpdateEngine(
                     unmanaged += path
                     continue
                 }
-                if (artifact.ownership == ArtifactOwnership.OWNED) {
+                val annotated = artifact.ownership == ArtifactOwnership.ANNOTATED
+                val disk = Files.readString(target)
+                val diskNormalizedSha = Digests.sha256(disk.toLf())
+                // Even after accept, always rebase local annotations from the pure snapshot,
+                // never replace a recorded enhanced file with a fresh projection.
+                val mergeableMessage = annotated && baseContent != null &&
+                    (diskNormalizedSha == baseSha || contractDifference(baseContent, disk, artifact.endpoint) == null)
+                if (artifact.ownership != ArtifactOwnership.SHARED && !mergeableMessage) {
                     val diskSha = Digests.sha256File(target)
                     val expected = if (conflict != null) conflict.expectedOwned(path, recorded) else recorded
                     when {
@@ -177,13 +188,13 @@ class KeelUpdateEngine(
                             retainedOwned += path
                             skipped += path
                         }
+                        // A lost pending snapshot cannot prove which annotations belong to the user.
+                        annotated && (replayedOutputs == null || hasDeclarationAnnotations(disk)) -> ownedDrift += path
                         else -> writes += path to artifact.content
                     }
                     continue
                 }
 
-                val disk = Files.readString(target)
-                val diskNormalizedSha = Digests.sha256(disk.toLf())
                 when {
                     // 磁盘等于 Base：没有手改，直接换成本次生成结果。
                     diskNormalizedSha == baseSha && baseSha != theirsSha -> {
@@ -199,6 +210,8 @@ class KeelUpdateEngine(
                         writes += path to merged.content
                         if (merged.conflictBlocks > 0) {
                             conflicts += path
+                        } else if (annotated && contractDifference(artifact.content, merged.content, artifact.endpoint) != null) {
+                            ownedDrift += path
                         }
                     }
                 }
@@ -270,11 +283,13 @@ class KeelUpdateEngine(
         // 合并结果按磁盘原有换行还原，避免“每行都算改动”的整文件冲突。
         val oursText = Files.readString(ours, Charsets.UTF_8)
         val usesCrlf = oursText.contains("\r\n")
-        val inputs = MergeSources(oursText.toLf(), baseContent.orEmpty().toLf(), theirsContent.toLf()).alignImports(path)
-        Files.writeString(oursCopy, inputs.ours)
-        Files.writeString(baseFile, inputs.base)
-        Files.writeString(theirsFile, inputs.theirs)
-        val merged = merger.merge(oursCopy, baseFile, theirsFile)
+        val sources = MergeSources(oursText.toLf(), baseContent.orEmpty().toLf(), theirsContent.toLf())
+        val merged = sources.mergeKotlin(path) { inputs ->
+            Files.writeString(oursCopy, inputs.ours)
+            Files.writeString(baseFile, inputs.base)
+            Files.writeString(theirsFile, inputs.theirs)
+            merger.merge(oursCopy, baseFile, theirsFile)
+        }
         val content = if (usesCrlf) merged.content.replace("\r\n", "\n").replace("\n", "\r\n") else merged.content
         return MergeResult(content, merged.conflictBlocks)
     }
@@ -282,11 +297,14 @@ class KeelUpdateEngine(
     private fun String.toLf(): String = replace("\r\n", "\n")
 
     private fun renderTheirs(result: PipelineResult): Map<String, TheirsArtifact> {
+        val endpoints = result.publicMessagePaths()
         generatedArtifacts = result.renderedArtifacts
             .filter { artifact -> artifact.outputKind != ArtifactOutputKind.CHECKED_IN_SOURCE }
         return result.renderedArtifacts
             .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
-            .associate { artifact -> artifact.outputPath to TheirsArtifact(artifact.content, artifact.ownership) }
+            .associate { artifact ->
+                artifact.outputPath to TheirsArtifact(artifact.content, artifact.ownership, artifact.outputPath in endpoints)
+            }
             .toSortedMap().also { tree ->
                 tree.keys.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
             }

@@ -10,6 +10,7 @@ import com.only4.keel.model.loader.FieldType
 import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
+import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -18,6 +19,7 @@ import com.only4.keel.plugin.pipeline.core.regeneration.KeelLock
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelLockCodec
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelLockException
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelPreconditionException
+import com.only4.keel.plugin.pipeline.core.regeneration.publicMessagePaths
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -84,7 +86,10 @@ fun verifyProject(
         .associateBy { it.outputPath }
     val drift = mutableListOf<VerificationDrift>()
     val currentModelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
-    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(projectDir, runningVersion, currentModelDigest, plugins, model)
+    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(
+        projectDir, runningVersion, currentModelDigest, plugins, model,
+        loaded.config.templates.overrideDirs, plan.planItems.map { it.templateId },
+    )
     if (identity.fingerprint != lock.fingerprint) {
         drift += VerificationDrift("generation", 1, "signature-mismatch", lock.fingerprint, identity.fingerprint)
     }
@@ -104,13 +109,30 @@ fun verifyProject(
                 drift += VerificationDrift(path, 1, "missing-element", "file", "missing")
         }
     }
+    // Conventional callback files are project code, not missing model declarations.
+    val behaviorFiles = plan.planItems.asSequence()
+        .filter { it.templateId == "aggregate/entity.kt.peb" && it.context["aggregateRoot"] == true }
+        .map { it.outputPath.removeSuffix(".kt") + "Behavior.kt" }
+        .toSet()
     managedSources.asSequence()
+        .filterNot { it in behaviorFiles }
         .filter { it !in managedPaths && it !in expected.keys && it !in lock.suppressed }
         .forEach { extra ->
             drift += VerificationDrift(extra, 1, "extra-element", "not declared by the model", "unmanaged file")
         }
     if (drift.isEmpty()) {
-        drift += compareVerificationIr(projectDir, expected.filterKeys { it.endsWith(".kt") }, verbose, err)
+        val entities = plan.planItems.filter { it.templateId == "aggregate/entity.kt.peb" }
+            .mapTo(mutableSetOf()) { it.outputPath }
+        val contracts = expected.filterValues { it.ownership == ArtifactOwnership.ANNOTATED }.keys
+        // Never let a project template serve as evidence of its own mappings or message structure.
+        val official = if ((entities.isEmpty() && contracts.isEmpty()) || loaded.config.templates.overrideDirs.isEmpty()) expected else {
+            val defaults = loaded.config.copy(templates = loaded.config.templates.copy(overrideDirs = emptyList()))
+            KeelRenderer(projectDir).plan(defaults, plugins).renderedArtifacts.associateBy { it.outputPath }
+        }
+        val baseline = expected.filterKeys { it.endsWith(".kt") }.mapValues { (path, artifact) ->
+            if (path in entities || path in contracts) official.getValue(path) else artifact
+        }
+        drift += compareVerificationIr(projectDir, baseline, verbose, err, entities, plan.publicMessagePaths())
     }
     return VerificationReport(drift.distinct().sortedWith(
         compareBy(VerificationDrift::path, VerificationDrift::line, VerificationDrift::kind, VerificationDrift::expected),

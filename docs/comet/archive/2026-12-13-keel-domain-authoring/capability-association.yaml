@@ -1,0 +1,13 @@
+schema: comet.capability-association.v1
+status: explicit
+workflow: native
+capability: keel-kotlin-import-merge
+current_spec: docs/comet/specs/keel-kotlin-import-merge/spec.md
+current_hash: 822e2b236545aaab75cc9216a7b388160645990989fe348e25eed23ffd477745
+confidence: high
+query: 你用comet看看这次R1-R8要怎么编排，我还是想走一次性全盘决策+后续你自行管理推进流程的方式
+reason: 用户显式指定能力，已直接核对当前总 Spec 路径。
+historical_sources: []
+evidence:
+  - source: docs/comet/specs/keel-kotlin-import-merge/spec.md
+    kind: native-spec

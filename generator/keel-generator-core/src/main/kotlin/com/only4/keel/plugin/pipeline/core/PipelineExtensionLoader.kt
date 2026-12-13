@@ -2,7 +2,6 @@ package com.only4.keel.plugin.pipeline.core
 
 import com.only4.keel.plugin.pipeline.agent.AgentHashing
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyProvider
 import com.only4.keel.plugin.pipeline.api.PIPELINE_EXTENSION_SPI_VERSION
 import com.only4.keel.plugin.pipeline.api.PipelineContribution
 import com.only4.keel.plugin.pipeline.api.PipelineContributionBinding
@@ -15,7 +14,6 @@ data class LoadedPipelineExtensions(
     val providers: List<PipelineExtensionProvider>,
     val contributions: List<PipelineContributionBinding<PipelineContribution>>,
     val artifactAddons: List<PipelineContributionBinding<ArtifactAddonProvider>>,
-    val managedFieldPolicies: List<PipelineContributionBinding<ManagedFieldPolicyProvider>>,
 )
 
 object PipelineExtensionLoader {
@@ -92,7 +90,14 @@ object PipelineExtensionLoader {
 
         val bindings = providers.flatMap { provider ->
             val extensionId = provider.descriptor.id
-            val contributionIds = provider.contributions.map { contribution ->
+            val contributions = try {
+                provider.contributions
+            } catch (failure: LinkageError) {
+                throw IllegalArgumentException(
+                    "Cannot link pipeline contributions in extension $extensionId: ${failure.message}", failure,
+                )
+            }
+            val contributionIds = contributions.map { contribution ->
                 contributionId(contribution, extensionId)
             }
             val duplicateContributionId = contributionIds
@@ -104,18 +109,15 @@ object PipelineExtensionLoader {
             require(duplicateContributionId == null) {
                 "duplicate pipeline contribution id in extension $extensionId: $duplicateContributionId"
             }
-            provider.contributions.map { contribution ->
+            contributions.map { contribution ->
                 PipelineContributionBinding(extensionId, contribution)
             }
         }
 
         val artifactAddons = mutableListOf<PipelineContributionBinding<ArtifactAddonProvider>>()
-        val managedFieldPolicies = mutableListOf<PipelineContributionBinding<ManagedFieldPolicyProvider>>()
         bindings.forEach { binding ->
             when (val contribution = binding.contribution) {
                 is ArtifactAddonProvider -> artifactAddons +=
-                    PipelineContributionBinding(binding.extensionId, contribution)
-                is ManagedFieldPolicyProvider -> managedFieldPolicies +=
                     PipelineContributionBinding(binding.extensionId, contribution)
                 else -> throw IllegalArgumentException(
                     "unknown pipeline contribution type in extension ${binding.extensionId}: " +
@@ -137,7 +139,6 @@ object PipelineExtensionLoader {
             providers = providers,
             contributions = bindings,
             artifactAddons = artifactAddons,
-            managedFieldPolicies = managedFieldPolicies,
         )
     }
 
@@ -147,7 +148,6 @@ object PipelineExtensionLoader {
     ): String {
         val id = when (contribution) {
             is ArtifactAddonProvider -> contribution.id
-            is ManagedFieldPolicyProvider -> contribution.id
             else -> throw IllegalArgumentException(
                 "unknown pipeline contribution type" +
                     extensionId?.let { " in extension $it" }.orEmpty() +

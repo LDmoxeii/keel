@@ -18,12 +18,11 @@
 | --- | --- | --- |
 | `project` | 配置侧 | `basePackage`、`layout` |
 | `modules` | 配置侧 | 模块角色 → 仓库相对路径 |
+| `analysis` / `database` / `regeneration` | 配置侧 | 分析输入、方言和再生成 |
 | `types` | 配置侧 | 类型注册表与清单文件 |
-| `sources` | 配置侧 | 数据源 id → options |
 | `generators` | 配置侧 | 生成器 id → options |
 | `templates` | 配置侧 | 预设、覆盖目录、冲突策略 |
 | `artifactLayout` | 配置侧 | 产物路径规则，只写需要覆盖的键 |
-| `managedFields` | 配置侧 | 标识默认策略、按列策略 |
 | `model` | 模型加载器 | 切片目录与 include 规则 |
 
 ## 完整形状
@@ -55,7 +54,10 @@ types:
   enumManifests: []                 # 项目相对路径列表
   valueObjectManifests: []
 
-sources: {}                         # id -> { options: {...} }，options 原样交给 Provider
+analysis: { inputDirs: [] }
+database: { dialect: h2 }
+regeneration: { lockFile: keel.lock }
+
 generators: {}                      # id -> { options: {...} }
 
 templates:
@@ -65,9 +67,6 @@ templates:
   templateConflictPolicies: {}      # templateId -> 策略
 
 artifactLayout: {}                  # 只写需要覆盖的键，其余取默认值
-managedFields:
-  identifierDefaultPolicy: identifier.uuid7
-  columnPolicyDefaults: {}          # 列名 -> 策略键
 ```
 
 ## 段内规则
@@ -86,7 +85,7 @@ managedFields:
 - `registryFile` 读取 JSON 对象；与内联 `registry` 同名即报错。注册表文件保留既有 `converter: false | "nested" | "<Fqn>"` 形状。
 - `enumManifests` 与 `valueObjectManifests` 在运行时分别接到 `enum-manifest` 与 `value-object-manifest` 源。
 
-### sources 与 generators
+### generators
 
 - 键是 Provider id，值只允许 `options`。
 - `options` 是 `Map<String, Any?>`：字符串、布尔、整数、浮点、数组与嵌套映射都保留原类型，不统一转成字符串。
@@ -122,19 +121,18 @@ endpoints:
 
 ### templates
 
+- [公司模板示例](db-schema.md)：`overrideDirs: [codegen/templates]` 下按 `aggregate/entity.kt.peb` 覆盖实体模板，不为父类附加列增加业务字段。
 - `overrideDirs` 在构造配置时解析成绝对路径，模板解析器不依赖进程工作目录。
 - `conflictPolicy` 与 `templateConflictPolicies` 的值是 `skip | overwrite | fail`。
 - 预设模板从 `presets/<preset>/` 读取；扩展 jar 的模板从 `keel/<templateId>` 读取。
 
-### artifactLayout 与 managedFields
+### artifactLayout
 
 - `artifactLayout` 的键名与 API 字段同名，值形状与对应 data class 相同：
   - `PackageLayout`：`packageRoot`、`packageSuffix`、`defaultPackage`
   - `OutputRootLayout`：`outputRoot`
   - `ArtifactLayoutRule`：`id`
 - 未写的键取 API 默认值，YAML 侧不复制默认值。
-- `managedFields.identifierDefaultPolicy` 默认 `identifier.uuid7`。
-- `managedFields.columnPolicyDefaults` 的列名不区分大小写地判重。
 
 ## 错误
 

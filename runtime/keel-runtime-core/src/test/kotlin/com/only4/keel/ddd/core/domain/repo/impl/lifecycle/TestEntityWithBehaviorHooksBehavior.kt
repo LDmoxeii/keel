@@ -6,4 +6,5 @@ fun TestEntityWithBehaviorHooks.onCreate() {
 
 fun TestEntityWithBehaviorHooks.onDeleted() {
     onDeletedCallCount++
+    deletionFailure?.let { throw it }
 }

@@ -1,13 +1,11 @@
 package com.only4.keel.ddd.domain.repo
 
 import com.only4.keel.ddd.application.JpaUnitOfWork
+import com.only4.keel.ddd.core.application.context.ExecutionContextAccessor
 import com.only4.keel.ddd.application.JpaQueryExecution
-import com.only4.keel.ddd.application.JpaAuditTimePersistenceEnricher
-import com.only4.keel.ddd.application.JpaPersistenceEnricher
 import com.only4.keel.ddd.application.JpaUnitOfWorkLimits
 import com.only4.keel.ddd.core.application.AggregatePersistenceIntentRecorder
 import com.only4.keel.ddd.core.application.CommandUnitOfWorkCoordinator
-import com.only4.keel.ddd.core.application.context.ExecutionContextAccessor
 import com.only4.keel.ddd.core.application.query.QueryExecution
 import com.only4.keel.ddd.core.application.invocation.InvocationScopeAccessor
 import com.only4.keel.ddd.core.application.event.IntegrationEventManager
@@ -20,19 +18,16 @@ import com.only4.keel.ddd.core.domain.aggregate.impl.DefaultAggregateFactorySupe
 import com.only4.keel.ddd.core.domain.aggregate.impl.FactoryDerivedAggregateRootCatalog
 import com.only4.keel.ddd.core.domain.aggregate.impl.ReflectiveAggregateLifecycleInvoker
 import com.only4.keel.ddd.core.domain.event.DomainEventManager
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldRegistry
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinator
 import com.only4.keel.ddd.core.domain.repo.Repository
 import com.only4.keel.ddd.core.domain.repo.RepositorySupervisor
 import com.only4.keel.ddd.domain.repo.configure.JpaUnitOfWorkProperties
 import com.only4.keel.ddd.domain.repo.impl.DefaultRepositorySupervisor
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.ListableBeanFactory
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
-import java.time.Clock
 
 @AutoConfiguration
 @EnableConfigurationProperties(JpaUnitOfWorkProperties::class)
@@ -67,13 +62,13 @@ class JpaRepositoryAutoConfiguration {
         persistenceIntents: AggregatePersistenceIntentRecorder,
         invocationScopeAccessor: InvocationScopeAccessor,
         lifecycleInvoker: AggregateLifecycleInvoker,
-        managedEntityAdmissionCoordinator: ManagedEntityAdmissionCoordinator,
+        identityAdmissionCoordinator: IdentityAdmissionCoordinator,
     ): DefaultAggregateFactorySupervisor = DefaultAggregateFactorySupervisor(
         factories,
         persistenceIntents,
         invocationScopeAccessor,
         lifecycleInvoker,
-        managedEntityAdmissionCoordinator,
+        identityAdmissionCoordinator,
     ).apply {
         init()
     }
@@ -85,10 +80,7 @@ class JpaRepositoryAutoConfiguration {
         beanFactory: ListableBeanFactory,
         lifecycleInvoker: AggregateLifecycleInvoker,
         jpaUnitOfWorkProperties: JpaUnitOfWorkProperties,
-        managedFieldRegistry: ManagedFieldRegistry,
-        managedEntityAdmissionCoordinator: ManagedEntityAdmissionCoordinator,
-        persistenceEnrichers: List<JpaPersistenceEnricher>,
-        clock: ObjectProvider<Clock>,
+        identityAdmissionCoordinator: IdentityAdmissionCoordinator,
         executionContextAccessor: ExecutionContextAccessor,
     ): JpaUnitOfWork = JpaUnitOfWork(
         domainEventManager = domainEventManager,
@@ -98,10 +90,7 @@ class JpaRepositoryAutoConfiguration {
             "integration-event-manager",
         ),
         lifecycleInvoker = lifecycleInvoker,
-        managedFieldRegistry = managedFieldRegistry,
-        managedEntityAdmissionCoordinator = managedEntityAdmissionCoordinator,
-        persistenceEnrichers = persistenceEnrichers,
-        clock = clock.getIfAvailable { Clock.systemUTC() },
+        identityAdmissionCoordinator = identityAdmissionCoordinator,
         executionContextAccessor = executionContextAccessor,
         limits = JpaUnitOfWorkLimits(
             maxFrontierRounds = jpaUnitOfWorkProperties.maxFrontierRounds,
@@ -110,11 +99,6 @@ class JpaRepositoryAutoConfiguration {
             maxProviderFlushes = jpaUnitOfWorkProperties.maxProviderFlushes,
         ),
     ).also { JpaQueryUtils.configure(it, jpaUnitOfWorkProperties.retrieveCountWarnThreshold) }
-
-    @Bean
-    @ConditionalOnMissingBean(JpaAuditTimePersistenceEnricher::class)
-    fun jpaAuditTimePersistenceEnricher(): JpaAuditTimePersistenceEnricher =
-        JpaAuditTimePersistenceEnricher()
 
     @Bean
     @ConditionalOnMissingBean(QueryExecution::class)
