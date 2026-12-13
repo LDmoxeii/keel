@@ -1,0 +1,130 @@
+schema: comet.native.v4
+name: ownership-review
+language: en
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/keel-domain-authoring/ownership-review
+  target_branch: feature/keel-domain-authoring
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A14
+    source: brief.md
+    text: 对照真实规划和输出，复核带业务行为的清单枚举、字段派生的局部枚举、工厂、标准仓储、ID、查询元模型、转换器、唯一性支持、身份元数据、传输基础设施和派生视图。验证枚举方法与持久化数值保留，没有同名重复类型，锁里不含仅用于构建的产物。
+    result: passed
+    reason:
+      text: 实际规划与输出一致。清单枚举及嵌套转换器随源码维护，工厂和处理器入库；构建产物不入锁。唯一键由实体映射和 DDL 表达，不虚构独立 Unique
+        类型。
+      truncated: false
+  - id: A15
+    source: brief.md
+    text: 同步
+      Runtime、Generator、Analyzer、AgentFacts、公开文档和编写技能。清理旧字段策略示例和事实，示范用公司模板统一配置，说明模型
+      DDL 与查询元模型不自动包含项目附加列。导出事实并运行能力、运行时、技能、PR 模板与工作流检查，逐项记录证据或原因，不另建手写能力目录。
+    result: passed
+    reason:
+      text: Generator 与 AgentFacts 按生产计划投影入库归属；Runtime、Analyzer
+        无需本轮追加改动。公开文档及技能同步原生映射、公司模板和成员行为边界，明确 DDL、S* 不补项目附加列，未新增手写能力目录。
+      truncated: false
+builder_handoff:
+  candidate_id: b616eab6abeafbe70d2c64fe3868d837a4066835
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a26f24-15c7-7733-abce-1cc19ab4074b
+  iteration: 1
+  summary:
+    text: Generator、AgentFacts、Public Docs、Skill：modified。补齐 ownership.json
+      入库权限、真实规划回归、AGENTS 导航、公司模板示例及编写边界；明确 SHARED 实体、ANNOTATED 消息、setter、枚举、模型
+      DDL/S* 附加列限制及 Spring
+      多上下文可选隔离。Runtime、Analyzer：verified-no-change，现有身份接纳、成员回调和结构核验无需调整。唯一性由实体映射与
+      DDL 承担，不虚构 Unique* 产物。未改归档或官网。
+    truncated: false
+  addressed_acceptance_ids:
+    - A14
+    - A15
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-13T19:43:19+08:00
+blockers: []
+verification:
+  candidate_id: b616eab6abeafbe70d2c64fe3868d837a4066835
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a26f34-f1a9-7b11-958b-bb0a591749b6
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: 生成树与产物归属
+        truncated: false
+      result: passed
+      note:
+        text: Compare-Object 比对 build/keel/{old,new}.manifest：31→28，仅移除三个
+          Behavior、更新三个实体，DDL 不变。核对仓储、ID、S*、身份元数据与源码路径；suite.log 记录 48 项
+          KeelRegenerationTest 通过。
+        truncated: false
+      acceptance_ids:
+        - A14
+    - name:
+        text: 枚举、映射与传输
+        truncated: false
+      result: passed
+      note:
+        text: 复用 build/keel/commands.txt 两组离线 Gradle 命令，suite.log、final.log
+          均成功。核对枚举实编译、三个常量数值双向转换、无重复类型及锁集合断言；局部枚举、唯一约束、HTTP/RPC 与 Agent 快照测试通过。
+        truncated: false
+      acceptance_ids:
+        - A14
+        - A15
+    - name:
+        text: 能力投影与治理
+        truncated: false
+      result: passed
+      note:
+        text: 核对 build/keel/capability-contract-facts.json
+          及同目录日志：事实导出、能力校验及自测、Runtime、Skill、PR 模板与工作流、Markdown 链接均通过。git diff
+          --check 0729fab HEAD 无异常。
+        truncated: false
+      acceptance_ids:
+        - A15
+  summary:
+    text: 独立复核 A14、A15 通过。候选相对 0729fab 修改 32 个文件，涉及 Agent
+      归属投影、生成回归测试、golden、公开文档及编写技能。未发现本子任务范围内未解决的问题。工作树干净，未修改源码。整合验证及官网实测归父控制器。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-13T19:43:19+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-13T19:43:19+08:00
