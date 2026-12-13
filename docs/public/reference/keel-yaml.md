@@ -93,6 +93,33 @@ managedFields:
 - 项目相对路径在进入 Provider 前按 `projectDir` 解析成绝对路径，因此 CLI 与 Gradle 得到同一组输入。
 - options 的语义归各 Provider 所有，配置侧不做第二次解释。
 
+### 模型中的同步操作与标准分页
+
+在 `*.model.yaml` 声明内部同步操作。默认模板为无有效输入字段的 Command、Query 和 Capability 各生成独立的 `data object Request`，例如 `Mediator.queries.ask(HealthQry.Request)`。有字段时仍构造 `Request(...)`。没有业务输出的 Command 使用 `Command<Unit>`；有输出时返回操作自己的 `Response`。这不改变可靠消息编解码，也不决定 HTTP 请求体、响应体或状态码。
+
+标准分页在 Query 与 HTTP Endpoint 各自声明，例如下例中的 `DemandSummary` 是模型中已声明的 read-model：
+
+```yaml
+operations:
+  PageDemands:
+    kind: query
+    context: demand
+    pageElement: DemandSummary
+    input:
+      keyword: { type: string }
+endpoints:
+  PageDemands:
+    transport: http
+    context: demand
+    method: POST
+    path: /demands/page
+    pageElement: DemandSummary
+    input:
+      keyword: { type: string }
+```
+
+两侧请求都补齐 `pageNum: Int = 1` 和 `pageSize: Int = 10`，响应各自包含 `pageNum: Int`、`pageSize: Int`、`totalCount: Long` 和 `items` 列表。Handler 显式映射业务数据和各自的元素类型。`pageElement` 不与显式 `output`、手写页码/大小或 `paging: false` 混用。异型结果用显式 `output`；仅需 Query 分页输入可用 `paging: true`。列表本身不触发分页。
+
 ### templates
 
 - `overrideDirs` 在构造配置时解析成绝对路径，模板解析器不依赖进程工作目录。
