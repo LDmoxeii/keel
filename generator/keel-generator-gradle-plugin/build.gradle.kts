@@ -88,6 +88,9 @@ tasks.named<Test>("test") {
     inputs.property("testPostgresUser", providers.environmentVariable("KEEL_TEST_POSTGRES_USER").orElse(""))
     inputs.property("testPostgresPassword", providers.environmentVariable("KEEL_TEST_POSTGRES_PASSWORD").orElse(""))
     systemProperty("keel.parity.fixture", rootProject.file("generator/examples/parity").absolutePath)
+    val pluginJar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    inputs.file(pluginJar)
+    systemProperty("keel.plugin.jar", pluginJar.get().asFile.absolutePath)
 }
 
 tasks.named<Jar>("jar") {

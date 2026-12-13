@@ -84,7 +84,10 @@ fun verifyProject(
         .associateBy { it.outputPath }
     val drift = mutableListOf<VerificationDrift>()
     val currentModelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
-    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(projectDir, runningVersion, currentModelDigest, plugins, model)
+    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(
+        projectDir, runningVersion, currentModelDigest, plugins, model,
+        loaded.config.templates.overrideDirs, plan.planItems.map { it.templateId },
+    )
     if (identity.fingerprint != lock.fingerprint) {
         drift += VerificationDrift("generation", 1, "signature-mismatch", lock.fingerprint, identity.fingerprint)
     }

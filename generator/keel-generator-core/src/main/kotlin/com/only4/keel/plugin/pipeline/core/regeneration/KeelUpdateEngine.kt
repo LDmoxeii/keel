@@ -44,7 +44,10 @@ class KeelUpdateEngine(
         theirs.entries.firstOrNull { ConflictMarkerScanner.hasMarkers(it.value.content) }?.let {
             throw KeelConflictException("conflict markers in rendered source: ${it.key}")
         }
-        val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars, model)
+        val identity = generationIdentity(
+            projectDir, currentVersion, modelDigest, pluginJars, model,
+            config.templates.overrideDirs, plan.planItems.map { it.templateId },
+        )
         val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
         val committed by lazy { replay.committed() }
         val lock = working ?: committed
