@@ -29,6 +29,7 @@ data class KeelLock(
     val outputs: List<LockOutput>,
     val suppressed: List<String>,
     val modelAddons: List<ArtifactAddonId> = emptyList(),
+    val templateIds: List<String> = emptyList(),
 ) {
     // Keep the v2 five-field signature. Only model consumers add ownership to extension identity.
     private val effectiveExtensionsDigest: String
@@ -99,7 +100,13 @@ object KeelLockCodec {
             throw KeelLockException("$path: suppressed: 期望 字符串数组；实际 $suppressedNode")
         }
         val extensions = requireObject(root, "extensions", path)
-        rejectUnknownKeys(extensions, setOf("digest", "modelAddons"), path, "extensions")
+        rejectUnknownKeys(extensions, setOf("digest", "modelAddons", "templateIds"), path, "extensions")
+        val templateIds = extensions.get("templateIds")?.let { ids ->
+            if (!ids.isArray || ids.isEmpty || ids.any { !it.isTextual }) {
+                throw KeelLockException("$path: invalid extensions.templateIds")
+            }
+            ids.map { it.asText() }
+        }.orEmpty()
         val modelAddons = extensions.get("modelAddons")?.let { owners ->
             if (!owners.isArray || owners.isEmpty) throw KeelLockException("$path: invalid extensions.modelAddons")
             owners.mapIndexed { index, node ->
@@ -119,6 +126,7 @@ object KeelLockCodec {
             modelDigest = requireText(model, "digest", path, "model"),
             outputs = outputs,
             modelAddons = modelAddons,
+            templateIds = templateIds,
             suppressed = suppressedNode.map { node -> node.asText() },
         )
         validate(path, lock)
@@ -139,6 +147,8 @@ object KeelLockCodec {
         checkField(lock.configDigest.matches(digest), "config.digest")
         checkField(lock.modelDigest.matches(digest), "model.digest")
         checkField(lock.extensionsDigest.matches(digest), "extensions.digest")
+        checkField(lock.templateIds == lock.templateIds.distinct().sorted() &&
+            lock.templateIds.all(::safeTemplateId), "extensions.templateIds")
         checkField(lock.modelAddons == lock.modelAddons.distinct().sortedWith(addonOrder) &&
             lock.modelAddons.all { owner ->
                 listOf(owner.extensionId, owner.contributionId).all { id ->
@@ -170,6 +180,9 @@ object KeelLockCodec {
             appendLine("  digest: ${lock.modelDigest.yamlScalar()}")
             appendLine("extensions:")
             appendLine("  digest: ${lock.extensionsDigest.yamlScalar()}")
+            if (lock.templateIds.isNotEmpty()) {
+                appendLine("  templateIds: ${json.writeValueAsString(lock.templateIds)}")
+            }
             if (lock.modelAddons.isNotEmpty()) {
                 appendLine("  modelAddons:")
                 for (owner in lock.modelAddons) {

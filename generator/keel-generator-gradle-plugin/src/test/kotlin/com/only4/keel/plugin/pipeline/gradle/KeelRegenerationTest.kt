@@ -8,6 +8,8 @@ import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.plugin.pipeline.core.regeneration.Digests
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelLockCodec
 import com.only4.keel.plugin.pipeline.core.testing.TreeHash
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.SourceFile
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -1056,6 +1058,167 @@ class KeelRegenerationTest {
         assertEquals(1, merged.lines().count { it.startsWith("<<<<<<<") })
         assertTrue(merged.contains("||||||| keel:base") && merged.contains("// Ours") && merged.contains("// Theirs"))
         assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
+    }
+
+    private fun templateProject(): Path {
+        val dir = Files.createDirectory(tempDir.resolve("templates"))
+        val examples = FunctionalFixtureSupport.repositoryRoot().resolve("generator/examples")
+        Files.writeString(dir.resolve("keel.yaml"), Files.readString(examples.resolve("regeneration/keel.yaml")).replace("\r\n", "\n"))
+        Files.copy(examples.resolve("parity/build.gradle.kts"), dir.resolve("build.gradle.kts"))
+        Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"templates\"")
+        Files.writeString(dir.resolve(".gitattributes"), "* text eol=lf\n")
+        Files.writeString(dir.resolve(".gitignore"), "build/\n.gradle/\n")
+        Files.createDirectory(dir.resolve("model"))
+        Files.writeString(dir.resolve("model/order.model.yaml"), """
+            project:
+              name: template-test
+            contexts:
+              order: {}
+              billing: {}
+            aggregates:
+              Order:
+                context: order
+                table: order
+                fields:
+                  id: { type: uuid }
+              Invoice:
+                context: billing
+                table: invoice
+                fields:
+                  id: { type: uuid }
+            operations:
+              SubmitOrder:
+                kind: command
+                context: order
+                input:
+                  code: { type: string, required: true }
+                output:
+                  orderId: { type: uuid, required: true }
+            endpoints:
+              SubmitOrder:
+                transport: http
+                context: order
+                method: POST
+                path: /orders
+                operationId: order.submit
+        """.trimIndent())
+        return dir
+    }
+
+    @Test
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    fun `one project template annotates both entities without changing model`() {
+        val dir = templateProject()
+        fun entities(): List<String> {
+            val plan = KeelRenderer(dir).plan(KeelConfigLoader.load(dir).config)
+            val aggregates = plan.renderedArtifacts.filter { "/aggregates/" in it.outputPath }
+            val result = KotlinCompilation().apply {
+                sources = aggregates.map { SourceFile.kotlin(it.outputPath.substringAfterLast('/'), it.content) }
+                inheritClassPath = true
+                jvmTarget = "17"
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+            return aggregates.filter { it.outputPath.substringAfterLast('/') in setOf("Order.kt", "Invoice.kt") }.map { it.content }
+        }
+        val official = entities()
+        assertEquals(2, official.size)
+        val annotation = "@kotlin.Suppress(\"unused\")"
+        val template = dir.resolve("codegen/templates/aggregate/entity.kt.peb")
+        Files.createDirectories(template.parent)
+        val source = requireNotNull(javaClass.getResource("/presets/ddd-default/aggregate/entity.kt.peb")).readText()
+        Files.writeString(template, source.replace("class {{ typeName }}", "$annotation\nclass {{ typeName }}"))
+        enableOverrideDir(dir)
+        assertEquals(official.map { it.replace("class ", "$annotation\nclass ") }, entities())
+    }
+
+    @Test
+    fun `CLI and Gradle replay selected templates across clean checkouts and pending updates`() {
+        val dir = templateProject()
+        enableOverrideDir(dir)
+        val relative = "company templates/design/endpoint_handler.kt.peb"
+        val config = dir.resolve("keel.yaml")
+        Files.writeString(config, Files.readString(config).replace("[codegen/templates]", "[company templates, codegen/templates]"))
+        Files.createDirectories(dir.resolve(relative).parent)
+        val fallback = dir.resolve("codegen/templates/design/endpoint_handler.kt.peb")
+        val official = requireNotNull(javaClass.getResource("/presets/ddd-default/design/endpoint_handler.kt.peb")).readText()
+        val original = official.replace("\r\n", "\n").replace("@Service", "// original\n@Service")
+        Files.createDirectories(fallback.parent)
+        Files.writeString(fallback, original)
+        Files.writeString(dir.resolve(relative), original.replace("// original", "// company"))
+        initGit(dir)
+        update(dir).also { assertEquals(0, it.exit, it.err) }
+        git(dir, "add", "-A")
+        git(dir, "commit", "-m", "generated baseline")
+        val clean = tempDir.resolve("checkout")
+        git(dir, "clone", ".", clean.toString())
+        assertFalse(Files.exists(clean.resolve("build")))
+        val lock = clean.resolve("keel.lock")
+        val baseline = Files.readString(lock)
+        val handler = clean.resolve(HANDLER)
+        replaceTodoLine(handler, "// business")
+        Files.writeString(clean.resolve("company templates/Manual.kt"), "class Manual")
+        accept(clean).also { assertEquals(0, it.exit, it.err) }
+        assertEquals(KeelLockCodec.read(dir.resolve("keel.lock"))!!.fingerprint, KeelLockCodec.read(lock)!!.fingerprint)
+        // Start without a local pending snapshot.
+        val fresh = tempDir.resolve("fresh")
+        git(dir, "clone", ".", fresh.toString())
+        val target = fresh.resolve(HANDLER)
+        replaceTodoLine(target, "// business")
+        val template = fresh.resolve(relative)
+        Files.writeString(template, original.replace("// original", "// second"))
+        // TestKit's loose classes have no Implementation-Version. Exercise the actual plugin jar.
+        fun gradle(task: String) = FunctionalFixtureSupport.runner(
+            fresh, task, "--offline", "--max-workers=2", "--no-configuration-cache",
+        ).apply {
+            withPluginClasspath(listOf(java.io.File(System.getProperty("keel.plugin.jar"))) + pluginClasspath.filter { it.isFile })
+        }
+        assertTrue(gradle("keelAccept").buildAndFail().output.contains("INPUTS_CHANGED_AFTER_RENDER"))
+        assertEquals(baseline, Files.readString(fresh.resolve("keel.lock")))
+        gradle("keelUpdate").build()
+        assertTrue(Files.readString(target).contains("// second"))
+        Files.writeString(template, original.replace("// original", "// company"))
+        accept(fresh).also { assertTrue(it.err.contains("INPUTS_CHANGED_AFTER_RENDER"), it.err) }
+        Files.writeString(template, original.replace("// original", "// third"))
+        accept(fresh).also { assertTrue(it.err.contains("INPUTS_CHANGED_AFTER_RENDER"), it.err) }
+        update(fresh).also { assertEquals(0, it.exit, it.err) }
+        assertTrue(Files.readString(target).contains("// third"))
+        Files.delete(template)
+        update(fresh).also { assertEquals(0, it.exit, it.err) }
+        assertTrue(Files.readString(target).contains("// original"))
+        Files.writeString(fresh.resolve(dir.relativize(fallback)), original.replace("// original", "// fourth"))
+        gradle("keelUpdate").build()
+        assertTrue(Files.readString(target).contains("// fourth"))
+        assertTrue(Files.readString(target).contains("// business"))
+        Files.writeString(template, original.replace("// original", "// added"))
+        update(fresh).also { assertEquals(0, it.exit, it.err) }
+        assertTrue(Files.readString(target).contains("// added"))
+        val yaml = fresh.resolve("keel.yaml")
+        Files.writeString(yaml, Files.readString(yaml).replace("company templates, codegen/templates", "codegen/templates, company templates"))
+        update(fresh).also { assertEquals(0, it.exit, it.err) }
+        assertTrue(Files.readString(target).contains("// fourth"))
+        Files.delete(template)
+        Files.delete(fresh.resolve("codegen/templates/design/endpoint_handler.kt.peb"))
+        update(fresh).also { assertEquals(0, it.exit, it.err) }
+        assertFalse(Files.readString(target).contains("// fourth"))
+        assertTrue(Files.readString(target).contains("// business"))
+    }
+
+    @Test
+    fun `missing committed override cannot substitute a different pure baseline`() {
+        val dir = templateProject()
+        installHandlerOverride(dir, "// old", TODO_TEXT)
+        val config = dir.resolve("keel.yaml")
+        Files.writeString(config, Files.readString(config).replace("[codegen/templates]", "[.]"))
+        Files.move(dir.resolve("codegen/templates/design"), dir.resolve("design"))
+        initGit(dir)
+        update(dir).also { assertEquals(0, it.exit, it.err) }
+        Files.delete(dir.resolve("design/endpoint_handler.kt.peb"))
+        git(dir, "add", "-A")
+        git(dir, "commit", "-m", "lock without its template")
+        Files.move(dir.resolve("build"), tempDir.resolve("discarded"))
+        val before = listOf("keel.lock", HANDLER).associateWith { Files.readString(dir.resolve(it)) }
+        update(dir).also { assertTrue(it.err.contains("BASELINE_UNAVAILABLE"), it.err) }
+        before.forEach { (file, text) -> assertEquals(text, Files.readString(dir.resolve(file))) }
     }
 
     private fun commitStoredBaseline(project: Path) {

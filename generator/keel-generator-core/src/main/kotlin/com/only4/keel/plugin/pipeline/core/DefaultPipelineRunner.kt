@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.core.regeneration.safeTemplateId
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.api.ArtifactModelInput
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
@@ -181,6 +182,7 @@ class DefaultPipelineRunner(
         }
 
     private fun validateAddonTemplateNamespace(item: ArtifactPlanItem, providerId: String) {
+        require(safeTemplateId(item.templateId)) { "Invalid template ID: ${item.templateId}" }
         require(item.templateId.startsWith("addons/$providerId/")) {
             "Addon $providerId produced template id outside addons/$providerId/: ${item.templateId}"
         }

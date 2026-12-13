@@ -38,7 +38,10 @@ class KeelAcceptEngine(
             .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
             .sorted()
             .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        val identity = generationIdentity(projectDir, currentVersion, Digests.canonicalModelDigest(model.canonicalYaml()), pluginJars, model)
+        val identity = generationIdentity(
+            projectDir, currentVersion, Digests.canonicalModelDigest(model.canonicalYaml()), pluginJars, model,
+            loaded.config.templates.overrideDirs, plan.planItems.map { it.templateId },
+        )
         val pending = try {
             Pending(projectDir).read(lock)
         } catch (failure: KeelPreconditionException) {
@@ -52,7 +55,11 @@ class KeelAcceptEngine(
             }
             val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
             val committed = replay.committed()
-            if (committed?.fingerprint != identity.fingerprint) {
+            // Reverting a template to HEAD is also a template change if the working lock
+            // still describes a newer rendering. Shared files have no OWNED drift check.
+            if (committed?.fingerprint != identity.fingerprint ||
+                lock.extensionsDigest != identity.extensionsDigest || lock.configDigest != identity.configDigest
+            ) {
                 throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first")
             }
             replay.replay(committed, java.nio.file.Path.of("."))
