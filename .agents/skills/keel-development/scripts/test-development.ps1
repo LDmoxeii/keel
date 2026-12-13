@@ -43,8 +43,17 @@ foreach ($path in $production) {
 # 历史页面不是当前用法，但移出公开目录时旧路径仍要触发公开文档审查。
 $previous = 'docs/public/concepts/index.md'
 $archived = 'docs/history/public/concepts/index.md'
-$internal = Get-KeelImpact -ChangedPaths @($archived, 'docs/keel/keel-product-family-positioning.md') -Facts $facts
-if ($internal.Direct.Count -or $internal.Matched.Count -ne 2) { throw 'Internal documents must have governance rules without product seeds' }
+$governance = @(
+    $archived, 'docs/keel/keel-product-family-positioning.md', 'docs/reviews/previous.md',
+    'skill/scripts/checks/structure-and-routing.ps1', '.codex/rules/comet-workflow-guard.md'
+)
+$internal = Get-KeelImpact -ChangedPaths ($governance + '.gitattributes') -Facts $facts
+foreach ($path in $governance) {
+    if ($internal.Matched[$path].Classification -ne 'governance') { throw "未识别的治理文件：$path" }
+}
+if ($internal.Direct.Count -or $internal.Matched['.gitattributes'].Classification -ne 'support') {
+    throw '治理文件与检出设置不应直接修改产品能力'
+}
 $moved = Get-KeelImpact -ChangedPaths @(Get-ChangedPaths -Lines @("R096`t$previous`t$archived")) -Facts $facts
 if (($moved.Direct -join ',') -ne 'projection.public-docs') { throw "Missing public documentation review: $previous" }
 $unknown = 'new/keel-unassigned/src/main/kotlin/Example.kt'
