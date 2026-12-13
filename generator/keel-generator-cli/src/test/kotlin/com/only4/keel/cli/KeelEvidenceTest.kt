@@ -3,7 +3,8 @@ package com.only4.keel.cli
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
-import com.only4.keel.plugin.pipeline.core.regeneration.KeelLock
+import com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity
+import com.only4.keel.plugin.pipeline.core.regeneration.Digests
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelLockCodec
 import com.only4.keel.plugin.pipeline.core.regeneration.LockOutput
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -39,10 +40,9 @@ class KeelEvidenceTest {
         val stalePath = submitPath.replace("/SubmitOrderCmd.kt", "/OldSubmitOrderCmd.kt")
         KeelLockCodec.write(
             project.resolve(config.regeneration.lockFile),
-            KeelLock(
-                KeelLockCodec.DEFAULT_GENERATOR_COORDINATE, "test", "keel.yaml", "config", "commit", "model",
-                (paths - unlockedPath + stalePath).map { LockOutput(it, "digest") },
-                emptyList(),
+            generationIdentity(project, "test", Digests.sha256("model"), emptyList()).copy(
+                outputs = (paths - unlockedPath + stalePath).filterNot { "build" in it.split('/') }
+                    .map { LockOutput(it, Digests.sha256(it)) },
             ),
         )
 
@@ -55,7 +55,9 @@ class KeelEvidenceTest {
                 ))
             }
             assertTrue(output.size() <= 8192)
-            return ObjectMapper().readTree(output.toByteArray()).get("generatedPaths").map { it.asText() }
+            val evidence = ObjectMapper().readTree(output.toByteArray())
+            assertEquals(KeelLockCodec.read(project.resolve(config.regeneration.lockFile))!!.fingerprint, evidence["generationFingerprint"].asText())
+            return evidence.get("generatedPaths").map { it.asText() }
         }
 
         assertEquals(listOf(submitPath), l2("operations.SubmitOrder"))

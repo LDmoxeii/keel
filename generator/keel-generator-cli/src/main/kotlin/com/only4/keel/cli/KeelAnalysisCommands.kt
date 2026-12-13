@@ -29,7 +29,7 @@ private val analysisJson = ObjectMapper().enable(SerializationFeature.ORDER_MAP_
 internal fun verifyCommand(arguments: List<String>, runningVersion: String, out: PrintStream, err: PrintStream): Int {
     val parsed = analysisArguments("verify", arguments, requireOut = false)
     val report = verifyProject(parsed.projectDir, parsed.pluginJars, runningVersion, parsed.verbose, err)
-    val payload = linkedMapOf<String, Any>("drift" to report.drift)
+    val payload = linkedMapOf<String, Any>("drift" to report.drift, "generationFingerprint" to report.generationFingerprint)
     if (report.conflicts.isNotEmpty()) payload["conflicts"] = report.conflicts
     out.println(json(payload))
     return report.exitCode
@@ -39,6 +39,7 @@ internal fun verifyCommand(arguments: List<String>, runningVersion: String, out:
 data class VerificationReport(
     val drift: List<VerificationDrift>,
     val conflicts: List<String> = emptyList(),
+    val generationFingerprint: String = "",
 ) {
     val exitCode: Int
         get() = when {
@@ -68,7 +69,7 @@ fun verifyProject(
         Files.isRegularFile(source) && conflictMarker(Files.readString(source))
     }
     if (conflicts.isNotEmpty()) {
-        return VerificationReport(emptyList(), conflicts.sorted())
+        return VerificationReport(emptyList(), conflicts.sorted(), lock.fingerprint)
     }
 
     if (lock.generatorVersion != runningVersion) {
@@ -82,6 +83,10 @@ fun verifyProject(
         .associateBy { it.outputPath }
     val drift = mutableListOf<VerificationDrift>()
     val currentModelDigest = Digests.canonicalModelDigest(model.canonicalYaml())
+    val identity = com.only4.keel.plugin.pipeline.core.regeneration.generationIdentity(projectDir, runningVersion, currentModelDigest, plugins)
+    if (identity.fingerprint != lock.fingerprint) {
+        drift += VerificationDrift("generation", 1, "signature-mismatch", lock.fingerprint, identity.fingerprint)
+    }
     if (currentModelDigest != lock.modelDigest) {
         drift += VerificationDrift(
             "model",
@@ -108,7 +113,7 @@ fun verifyProject(
     }
     return VerificationReport(drift.distinct().sortedWith(
         compareBy(VerificationDrift::path, VerificationDrift::line, VerificationDrift::kind, VerificationDrift::expected),
-    ))
+    ), generationFingerprint = lock.fingerprint)
 }
 
 internal fun observeCommand(arguments: List<String>, out: PrintStream): Int {
@@ -157,7 +162,7 @@ internal fun evidenceCommand(arguments: List<String>, out: PrintStream): Int {
             boundedEvidence(8192, contexts.size) { retained ->
                 linkedMapOf(
                     "modelDigest" to lock.modelDigest,
-                    "lockCommit" to lock.modelCommit,
+                    "generationFingerprint" to lock.fingerprint,
                     "project" to model.project.name,
                     "contexts" to contexts.take(retained),
                     "counts" to linkedMapOf(
@@ -174,7 +179,7 @@ internal fun evidenceCommand(arguments: List<String>, out: PrintStream): Int {
             boundedEvidence(65536, items.size) { retained ->
                 linkedMapOf(
                     "modelDigest" to lock.modelDigest,
-                    "lockCommit" to lock.modelCommit,
+                    "generationFingerprint" to lock.fingerprint,
                     "items" to items.take(retained),
                 )
             }
@@ -195,7 +200,7 @@ internal fun evidenceCommand(arguments: List<String>, out: PrintStream): Int {
             boundedEvidence(8192, fields.size + references.size + paths.size) { retained ->
                 linkedMapOf(
                     "modelDigest" to lock.modelDigest,
-                    "lockCommit" to lock.modelCommit,
+                    "generationFingerprint" to lock.fingerprint,
                     "element" to item.index(),
                     "fields" to fields.take(retained),
                     "references" to references.take((retained - fields.size).coerceAtLeast(0)),
