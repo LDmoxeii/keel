@@ -20,29 +20,34 @@ internal fun preflightRegeneration(
     lockFile: String,
     generated: List<String> = emptyList(),
 ) {
-    val directories = mutableSetOf<Path>()
+    // Validate the plan even when the project contains none of its outputs yet.
     val outputs = sources.toList() + generated + lockFile + "build/keel/regeneration/pending/current"
-    val targets = mutableSetOf<Path>()
+    val files = linkedMapOf<Path, String>()
+    val directories = linkedMapOf<Path, String>()
     for (path in outputs) {
-        val relative = Path.of(path)
-        if (relative.isAbsolute || relative.normalize().startsWith("..") || !targets.add(relative.normalize())) {
+        val relative = Path.of(path).normalize()
+        if (relative.isAbsolute || relative.startsWith("..") || files.put(relative, path) != null) {
             throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
         }
-        val target = root.resolve(relative)
-        var current = root
-        for (part in relative) {
-            current = current.resolve(part)
-            if (current != target && !directories.add(current)) continue
-            val entry = try {
-                Files.readAttributes(current, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-            } catch (_: NoSuchFileException) {
-                break
-            }
-            // Windows junctions are reparse points (isOther), not symbolic links.
-            val validType = if (current == target) entry.isRegularFile else entry.isDirectory
-            if (!validType || entry.isSymbolicLink || entry.isOther) {
-                throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path (blocked by ${root.relativize(current)})")
-            }
+        for (depth in 1 until relative.nameCount) {
+            directories.putIfAbsent(relative.subpath(0, depth), path)
+        }
+    }
+    files.keys.firstOrNull { it in directories }?.let {
+        throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: ${files[it]} is a directory for ${directories[it]}")
+    }
+
+    // Parents precede descendants so a link is rejected before accessing its target.
+    for ((relative, path) in directories + files) {
+        val entry = try {
+            Files.readAttributes(root.resolve(relative), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            continue
+        }
+        // Windows junctions are reparse points (isOther), not symbolic links.
+        val validType = if (relative in files) entry.isRegularFile else entry.isDirectory
+        if (!validType || entry.isSymbolicLink || entry.isOther) {
+            throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path (blocked by $relative)")
         }
     }
     val unresolved = sources.filter { ConflictMarkerScanner.hasMarkers(root.resolve(it)) }

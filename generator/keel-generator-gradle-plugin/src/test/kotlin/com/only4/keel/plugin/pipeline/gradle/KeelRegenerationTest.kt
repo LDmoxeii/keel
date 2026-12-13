@@ -951,6 +951,26 @@ class KeelRegenerationTest {
     }
 
     @Test
+    fun `preflight rejects planned file and directory collisions before the first write`() {
+        val dir = copyFixture()
+        initGit(dir)
+        val config = dir.resolve("keel.yaml")
+        val original = Files.readString(config)
+        for (lockFile in listOf("$HANDLER/keel.lock", HANDLER.substringBeforeLast('/'))) {
+            Files.writeString(config, original + "\nregeneration:\n  lockFile: $lockFile\n")
+            for (attempt in listOf({ update(dir, "--dry-run") }, { update(dir) })) {
+                val result = attempt()
+                assertEquals(3, result.exit, result.err)
+                assertTrue(result.err.contains("UNMANAGED_PATH_OCCUPIED"), result.err)
+                assertFalse(Files.exists(dir.resolve(lockFile)))
+                assertFalse(Files.exists(dir.resolve(HANDLER)))
+                assertFalse(Files.exists(dir.resolve(SUBMIT_ENDPOINT_DTO)))
+                assertFalse(Files.exists(dir.resolve("build/keel/regeneration/pending/current")))
+            }
+        }
+    }
+
+    @Test
     fun `preflight never follows redirected sources when adopting updating or accepting`() {
         val dir = copyFixture()
         initGit(dir)
