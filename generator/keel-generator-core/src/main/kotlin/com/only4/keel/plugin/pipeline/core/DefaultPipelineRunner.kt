@@ -13,10 +13,6 @@ import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.api.PipelineContributionBinding
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityActivation
 import com.only4.keel.plugin.pipeline.api.PipelineRunner
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyContributionContext
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyProvider
-import com.only4.keel.plugin.pipeline.api.ManagedPolicyDefinitionOwner
-import com.only4.keel.plugin.pipeline.api.OwnedManagedFieldPolicyDefinition
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.renderer.api.ArtifactRenderer
@@ -31,7 +27,6 @@ class DefaultPipelineRunner(
     private val transformPlanItem: (ArtifactPlanItem) -> ArtifactPlanItem = { it },
     private val includePlanItem: (ArtifactPlanItem) -> Boolean = { true },
     private val artifactAddons: List<PipelineContributionBinding<ArtifactAddonProvider>> = emptyList(),
-    private val managedFieldPolicies: List<PipelineContributionBinding<ManagedFieldPolicyProvider>> = emptyList(),
 ) : PipelineRunner {
     override fun run(config: ProjectConfig): PipelineResult {
         validateAddonProviders(config)
@@ -49,7 +44,7 @@ class DefaultPipelineRunner(
 
         val modelSchema = sources.filterIsInstance<ModelSchemaSourceProvider>().firstOrNull()
         val assemblyConfig = KeelPipeline.modelConfig(config, modelSchema?.hasAggregates == true)
-        val assembly = assembler.assemble(assemblyConfig, snapshots, managedFieldPolicyDefinitions(config))
+        val assembly = assembler.assemble(assemblyConfig, snapshots)
         val model = assembly.model
 
         val builtInPlanItems = generators
@@ -115,7 +110,6 @@ class DefaultPipelineRunner(
             writtenPaths = writtenPaths,
             warnings = warnings,
             installedAddons = installed,
-            managedFieldPolicies = model.managedFieldPolicies,
             diagnostics = assembly.diagnostics,
         )
     }
@@ -150,36 +144,6 @@ class DefaultPipelineRunner(
                 }
         }
     }
-
-    private fun managedFieldPolicyDefinitions(config: ProjectConfig): List<OwnedManagedFieldPolicyDefinition> =
-        managedFieldPolicies.flatMap { binding ->
-            val provider = binding.contribution
-            val options = config.pipelineExtensions[binding.extensionId]
-                ?.contributions
-                ?.get(provider.id)
-                ?.options
-                .orEmpty()
-            val definitions = try {
-                provider.definitions(
-                    ManagedFieldPolicyContributionContext(
-                        config = config,
-                        options = options,
-                    )
-                )
-            } catch (failure: Exception) {
-                throw IllegalStateException(
-                    "Managed Field Policy contribution ${binding.extensionId}/${provider.id} " +
-                        "failed while defining policies",
-                    failure,
-                )
-            }
-            definitions.map { definition ->
-                OwnedManagedFieldPolicyDefinition(
-                    definition = definition,
-                    owner = ManagedPolicyDefinitionOwner.Extension(binding.extensionId, provider.id),
-                )
-            }
-        }
 
     private fun validateAddonTemplateNamespace(item: ArtifactPlanItem, providerId: String) {
         require(safeTemplateId(item.templateId)) { "Invalid template ID: ${item.templateId}" }

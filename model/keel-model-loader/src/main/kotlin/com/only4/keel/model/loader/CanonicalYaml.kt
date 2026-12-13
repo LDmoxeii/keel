@@ -87,7 +87,7 @@ internal object CanonicalYaml {
         "column" to text(field.column),
         "default" to text(field.defaultValue),
         "description" to text(field.description),
-        "managed" to text(field.managed),
+        "allocation" to text(field.allocation),
         "max" to integer(field.max),
         "onDelete" to if (field.onDelete == OnDelete.RESTRICT) null else text(field.onDelete.wire),
         "precision" to integer(field.precision),

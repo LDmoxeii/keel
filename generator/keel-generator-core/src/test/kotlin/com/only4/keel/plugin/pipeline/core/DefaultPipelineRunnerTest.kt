@@ -17,12 +17,6 @@ import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityKind
 import com.only4.keel.plugin.pipeline.api.PipelineContributionConfig
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionConfig
-import com.only4.keel.plugin.pipeline.api.OwnedManagedFieldPolicyDefinition
-import com.only4.keel.plugin.pipeline.api.BuiltInManagedFieldPolicies
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyContributionContext
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyDefinition
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyProvider
-import com.only4.keel.plugin.pipeline.api.ManagedPolicyDefinitionOwner
 import com.only4.keel.plugin.pipeline.api.DbColumnSnapshot
 import com.only4.keel.plugin.pipeline.api.DbSchemaSnapshot
 import com.only4.keel.plugin.pipeline.api.DbTableSnapshot
@@ -31,8 +25,6 @@ import com.only4.keel.plugin.pipeline.api.GeneratorProvider
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.RenderedArtifact
-import com.only4.keel.plugin.pipeline.api.ManagedCreationInputPolicy
-import com.only4.keel.plugin.pipeline.api.ManagedFieldDefaultsConfig
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.api.SourceSnapshot
 import com.only4.keel.plugin.pipeline.api.TemplateConfig
@@ -64,7 +56,6 @@ class DefaultPipelineRunnerTest {
                 override fun assemble(
                     config: ProjectConfig,
                     snapshots: List<SourceSnapshot>,
-                    managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
                 ): CanonicalAssemblyResult {
                     receivedSnapshots = snapshots
                     return CanonicalAssemblyResult(CanonicalModel())
@@ -108,7 +99,6 @@ class DefaultPipelineRunnerTest {
                 override fun assemble(
                     config: ProjectConfig,
                     snapshots: List<SourceSnapshot>,
-                    managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
                 ): CanonicalAssemblyResult =
                     CanonicalAssemblyResult(CanonicalModel())
             },
@@ -168,7 +158,6 @@ class DefaultPipelineRunnerTest {
                 override fun assemble(
                     config: ProjectConfig,
                     snapshots: List<SourceSnapshot>,
-                    managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
                 ): CanonicalAssemblyResult = assembly
             },
             renderer = object : ArtifactRenderer {
@@ -406,47 +395,6 @@ class DefaultPipelineRunnerTest {
         )
 
         assertEquals(mapOf("enumPackage" to "domain.enums"), receivedOptions)
-    }
-
-    @Test
-    fun `managed policy contribution receives scoped options and definition ownership`() {
-        var receivedOptions: Map<String, String>? = null
-        var receivedDefinitions: List<OwnedManagedFieldPolicyDefinition> = emptyList()
-        val provider = object : ManagedFieldPolicyProvider {
-            override val id: String = "sample-policy"
-
-            override fun definitions(
-                context: ManagedFieldPolicyContributionContext,
-            ): List<ManagedFieldPolicyDefinition> {
-                receivedOptions = context.options
-                return listOf(BuiltInManagedFieldPolicies.definitions.first())
-            }
-        }
-
-        runWithCapturedPlanItems(
-            plannedItems = emptyList(),
-            managedFieldPolicies = listOf(provider),
-            onManagedFieldPolicyDefinitions = { receivedDefinitions = it },
-            config = configuredConfig(
-                pipelineExtensions = mapOf(
-                    "sample-extension" to PipelineExtensionConfig(
-                        id = "sample-extension",
-                        contributions = mapOf(
-                            "sample-policy" to PipelineContributionConfig(
-                                id = "sample-policy",
-                                options = mapOf("mode" to "strict"),
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-        )
-
-        assertEquals(mapOf("mode" to "strict"), receivedOptions)
-        assertEquals(
-            ManagedPolicyDefinitionOwner.Extension("sample-extension", "sample-policy"),
-            receivedDefinitions.single().owner,
-        )
     }
 
     @Test
@@ -838,7 +786,6 @@ class DefaultPipelineRunnerTest {
             override fun assemble(
                 config: ProjectConfig,
                 snapshots: List<SourceSnapshot>,
-                managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
             ): CanonicalAssemblyResult {
                 callOrder += "normalize"
                 return CanonicalAssemblyResult(CanonicalModel())
@@ -918,7 +865,6 @@ class DefaultPipelineRunnerTest {
             override fun assemble(
                 config: ProjectConfig,
                 snapshots: List<SourceSnapshot>,
-                managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
             ): CanonicalAssemblyResult {
                 callOrder += "normalize"
                 return CanonicalAssemblyResult(CanonicalModel())
@@ -998,7 +944,7 @@ class DefaultPipelineRunnerTest {
     }
 
     @Test
-    fun `pipeline result carries aggregate diagnostics and resolved managed field policies`() {
+    fun `pipeline result carries aggregate diagnostics and identifier allocations`() {
         var capturedModel: CanonicalModel? = null
         val result = DefaultPipelineRunner(
             sources = listOf(
@@ -1029,7 +975,7 @@ class DefaultPipelineRunnerTest {
                                             nullable = false,
                                             comment = "",
                                             isPrimaryKey = true,
-                                            managed = "identifier.uuid7",
+                                            allocation = "uuid7",
                                             jdbcType = Types.VARCHAR,
                                             columnSize = 40,
                                         ),
@@ -1050,7 +996,7 @@ class DefaultPipelineRunnerTest {
                                             nullable = false,
                                             comment = "",
                                             isPrimaryKey = true,
-                                            managed = "identifier.uuid7",
+                                            allocation = "uuid7",
                                             jdbcType = Types.OTHER,
                                             columnSize = 16,
                                         ),
@@ -1090,16 +1036,9 @@ class DefaultPipelineRunnerTest {
                     )
                 ),
                 templates = TemplateConfig("ddd-default", emptyList(), ConflictPolicy.SKIP),
-                managedFields = ManagedFieldDefaultsConfig(
-                    identifierDefaultPolicy = "identifier.uuid7",
-                    columnPolicyDefaults = mapOf(
-                        "created_by" to "initialization.request-context",
-                    ),
-                ),
             )
         )
 
-        val policy = result.managedFieldPolicies.single { it.tableName == "video_post" }
         val aggregateEntityJpa = requireNotNull(capturedModel).aggregateEntityJpa
         val textId = aggregateEntityJpa
             .single { it.entityName == "VideoPost" }
@@ -1110,12 +1049,7 @@ class DefaultPipelineRunnerTest {
 
         assertEquals(listOf("audit_record", "video_post"), result.diagnostics!!.aggregate!!.supportedTables)
         assertEquals("composite_primary_key", result.diagnostics!!.aggregate!!.unsupportedTables.single().reason)
-        assertEquals(2, result.managedFieldPolicies.size)
-        assertEquals("video_post", policy.tableName)
-        assertEquals(ManagedCreationInputPolicy.OMIT, policy.requireIdentifier().creationInput)
-        assertEquals(listOf("id", "created_by"), policy.fields.map { it.columnName })
-        assertEquals(listOf("title"), policy.writeSurface.createAllowedFields)
-        assertEquals(listOf("title"), policy.writeSurface.updateAllowedFields)
+        assertEquals(2, requireNotNull(capturedModel).aggregateIdPolicyControls.size)
         assertEquals(40, textId.columnLength)
         assertEquals(null, nativeId.columnLength)
     }
@@ -1150,7 +1084,6 @@ class DefaultPipelineRunnerTest {
             override fun assemble(
                 config: ProjectConfig,
                 snapshots: List<SourceSnapshot>,
-                managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
             ): CanonicalAssemblyResult =
                 CanonicalAssemblyResult(CanonicalModel())
         }
@@ -1173,8 +1106,6 @@ class DefaultPipelineRunnerTest {
         config: ProjectConfig,
         addonProviders: List<ArtifactAddonProvider> = emptyList(),
         modelSource: ModelSchemaSourceProvider? = null,
-        managedFieldPolicies: List<ManagedFieldPolicyProvider> = emptyList(),
-        onManagedFieldPolicyDefinitions: (List<OwnedManagedFieldPolicyDefinition>) -> Unit = {},
         assembledModel: CanonicalModel = CanonicalModel(),
         transformPlanItem: (ArtifactPlanItem) -> ArtifactPlanItem = { it },
         includePlanItem: (ArtifactPlanItem) -> Boolean = { true },
@@ -1201,9 +1132,7 @@ class DefaultPipelineRunnerTest {
                 override fun assemble(
                     config: ProjectConfig,
                     snapshots: List<SourceSnapshot>,
-                    managedFieldPolicyDefinitions: List<OwnedManagedFieldPolicyDefinition>,
                 ): CanonicalAssemblyResult {
-                    onManagedFieldPolicyDefinitions(managedFieldPolicyDefinitions)
                     return CanonicalAssemblyResult(assembledModel)
                 }
             },
@@ -1217,9 +1146,6 @@ class DefaultPipelineRunnerTest {
             transformPlanItem = transformPlanItem,
             includePlanItem = includePlanItem,
             artifactAddons = addonProviders.map { provider ->
-                PipelineContributionBinding("sample-extension", provider)
-            },
-            managedFieldPolicies = managedFieldPolicies.map { provider ->
                 PipelineContributionBinding("sample-extension", provider)
             },
         )

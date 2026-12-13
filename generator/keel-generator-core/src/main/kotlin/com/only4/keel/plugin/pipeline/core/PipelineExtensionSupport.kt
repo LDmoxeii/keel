@@ -1,7 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
-import com.only4.keel.plugin.pipeline.api.ManagedFieldPolicyProvider
 import com.only4.keel.plugin.pipeline.api.PipelineContribution
 import com.only4.keel.plugin.pipeline.api.PipelineContributionBinding
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionProvider
@@ -15,7 +14,6 @@ class PipelineExtensionRuntime(
     val providers: List<PipelineExtensionProvider>,
     val contributions: List<PipelineContributionBinding<PipelineContribution>>,
     val artifactAddons: List<PipelineContributionBinding<ArtifactAddonProvider>>,
-    val managedFieldPolicies: List<PipelineContributionBinding<ManagedFieldPolicyProvider>>,
     val addonTemplateClassLoaders: Map<String, ClassLoader>,
     val closeables: List<AutoCloseable>,
 )
@@ -34,7 +32,6 @@ fun emptyPipelineExtensionRuntime(): PipelineExtensionRuntime =
         providers = emptyList(),
         contributions = emptyList(),
         artifactAddons = emptyList(),
-        managedFieldPolicies = emptyList(),
         addonTemplateClassLoaders = emptyMap(),
         closeables = emptyList(),
     )
@@ -94,7 +91,6 @@ fun loadPipelineExtensionRuntime(
         providers = loaded.providers,
         contributions = loaded.contributions,
         artifactAddons = loaded.artifactAddons,
-        managedFieldPolicies = loaded.managedFieldPolicies,
         addonTemplateClassLoaders = templateClassLoaders,
         closeables = closeables,
     )

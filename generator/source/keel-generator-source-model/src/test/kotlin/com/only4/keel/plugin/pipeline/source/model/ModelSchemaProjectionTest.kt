@@ -29,7 +29,7 @@ class ModelSchemaProjectionTest {
     )
 
     @Test
-    fun `aggregates become tables with primary key managed policy and reference`() {
+    fun `aggregates become tables with primary key allocation and reference`() {
         val snapshot = ModelSchemaProjection.project(load())
 
         assertEquals(
@@ -38,15 +38,9 @@ class ModelSchemaProjectionTest {
         )
         val customer = snapshot.tables.single { it.tableName == "website_customer" }
         assertEquals(listOf("id"), customer.primaryKey)
-        assertEquals(
-            "scope.tenant",
-            customer.columns.single { it.name == "tenant_id" }.managed,
-        )
-        assertEquals(
-            listOf("tenant_id", "company_name"),
-            customer.uniqueConstraints.single().columns,
-        )
-        assertTrue(customer.columns.single { it.name == "updated_user_id" }.nullable)
+        assertNull(customer.columns.single { it.name == "id" }.allocation)
+        assertTrue(customer.uniqueConstraints.isEmpty())
+        assertTrue(customer.columns.none { it.name == "tenant_id" })
 
         val demand = snapshot.tables.single { it.tableName == "website_demand" }
         val customerId = demand.columns.single { it.name == "customer_id" }
@@ -69,9 +63,14 @@ class ModelSchemaProjectionTest {
             aggregates = source.aggregates + mapOf(
                 customer.name to customer.copy(
                     fields = customer.fields + mapOf(
-                        "tenantId" to customer.fields.getValue("tenantId").copy(description = tenantDescription),
+                        "tenantId" to com.only4.keel.model.loader.FieldSpec(
+                            name = "tenantId",
+                            type = com.only4.keel.model.loader.FieldType.Named("long"),
+                            description = tenantDescription,
+                        ),
                         "companyName" to customer.fields.getValue("companyName").copy(description = plainDescription),
                     ),
+                    unique = listOf(com.only4.keel.model.loader.UniqueSpec(listOf("tenantId", "companyName"))),
                 ),
                 demand.name to demand.copy(
                     fields = demand.fields + mapOf(
@@ -93,10 +92,15 @@ class ModelSchemaProjectionTest {
         val customerId = snapshot.tables.single { it.tableName == "website_demand" }
             .columns.single { it.name == "customer_id" }
 
+        assertTrue(tenant.nullable)
+        assertEquals(
+            listOf("tenant_id", "company_name"),
+            snapshot.tables.single { it.tableName == "website_customer" }.uniqueConstraints.single().columns,
+        )
         assertEquals(tenantDescription, tenant.comment)
-        assertEquals("scope.tenant", tenant.managed)
+        assertNull(tenant.allocation)
         assertEquals(plainDescription, plain.comment)
-        assertNull(plain.managed)
+        assertNull(plain.allocation)
         assertNull(plain.references)
         assertEquals(referenceDescription, customerId.comment)
         assertEquals("WebsiteCustomer", customerId.references)

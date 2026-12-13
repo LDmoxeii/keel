@@ -15,5 +15,5 @@ aggregates:
     context: order
     table: order
     fields:
-      id: { type: uuid, managed: identifier.uuid7 }
+      id: { type: uuid }
       status: { type: Status, required: true }

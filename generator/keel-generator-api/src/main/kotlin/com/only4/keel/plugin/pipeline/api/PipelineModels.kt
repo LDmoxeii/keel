@@ -46,7 +46,7 @@ data class DbColumnSnapshot(
     val enumItems: List<EnumItemModel> = emptyList(),
     val parentRef: Boolean = false,
     val references: String? = null,
-    val managed: String? = null,
+    val allocation: String? = null,
     val jdbcType: Int? = null,
     val columnSize: Int? = null,
 )
@@ -73,6 +73,7 @@ data class DbTableSnapshot(
     val uniqueConstraints: List<UniqueConstraintModel>,
     val parentTable: String? = null,
     val aggregateRoot: Boolean = true,
+    val aggregateName: String? = null,
 )
 
 data class EndpointHttpRoute(val method: String, val path: String, val noResponseBody: Boolean)
@@ -451,50 +452,6 @@ data class AggregateEntityJpaModel(
     val columns: List<AggregateColumnJpaModel>,
 )
 
-data class AggregatePersistenceFieldControl(
-    val entityName: String,
-    val entityPackageName: String,
-    val fieldName: String,
-    val columnName: String,
-    val generatedValueStrategy: String? = null,
-    val generatedEvents: List<String> = emptyList(),
-    val version: Boolean? = null,
-    val insertable: Boolean? = null,
-    val updatable: Boolean? = null,
-)
-
-enum class SoftDeleteTombstoneStrategy {
-    SELF_ID,
-}
-
-enum class AggregateIdStorageKind {
-    INTEGRAL,
-    CHARACTER,
-    NATIVE_UUID,
-}
-
-enum class SoftDeleteActiveSentinel {
-    ZERO,
-    NIL_UUID,
-}
-
-data class AggregateSoftDeletePolicy(
-    val fieldName: String,
-    val columnName: String,
-    val storageKind: AggregateIdStorageKind,
-    val activeSentinel: SoftDeleteActiveSentinel,
-    val tombstoneStrategy: SoftDeleteTombstoneStrategy,
-)
-
-data class AggregatePersistenceProviderControl(
-    val entityName: String,
-    val entityPackageName: String,
-    val tableName: String,
-    val softDelete: AggregateSoftDeletePolicy? = null,
-    val idFieldName: String,
-    val versionFieldName: String? = null,
-)
-
 enum class AggregateIdPolicyKind {
     APPLICATION_SIDE,
     DATABASE_SIDE,
@@ -618,10 +575,7 @@ data class CanonicalModel(
     val sharedEnums: List<SharedEnumDefinition> = emptyList(),
     val aggregateRelations: List<AggregateRelationModel> = emptyList(),
     val aggregateEntityJpa: List<AggregateEntityJpaModel> = emptyList(),
-    val aggregatePersistenceFieldControls: List<AggregatePersistenceFieldControl> = emptyList(),
-    val aggregatePersistenceProviderControls: List<AggregatePersistenceProviderControl> = emptyList(),
     val aggregateIdPolicyControls: List<AggregateIdPolicyControl> = emptyList(),
-    val managedFieldPolicies: List<ResolvedManagedEntityPolicy> = emptyList(),
     val strongIds: List<StrongIdModel> = emptyList(),
     val valueObjects: List<ValueObjectModel> = emptyList(),
     val aggregateCreationGraphs: List<AggregateCreationGraphModel> = emptyList(),
@@ -713,8 +667,6 @@ data class PlanReport(
     val items: List<ArtifactPlanItem>,
     val outcome: PlanOutcome = PlanOutcome.SUCCEEDED,
     val diagnostics: PipelineDiagnostics? = null,
-    val managedFieldDefaults: ManagedFieldDefaultsConfig? = null,
-    val managedFieldPolicies: List<ResolvedManagedEntityPolicy> = emptyList(),
     val evidence: PlanEvidence? = null,
 )
 
@@ -730,7 +682,6 @@ data class PipelineResult(
     val renderedArtifacts: List<RenderedArtifact> = emptyList(),
     val writtenPaths: List<String> = emptyList(),
     val warnings: List<String> = emptyList(),
-    val managedFieldPolicies: List<ResolvedManagedEntityPolicy> = emptyList(),
     val diagnostics: PipelineDiagnostics? = null,
     val installedAddons: Set<ArtifactAddonId> = emptySet(),
 )

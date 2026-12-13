@@ -1,0 +1,33 @@
+package {{ packageName }}
+
+{{ use("com.only4.keel.ddd.core.domain.identity.EntityIdentity") -}}
+{{ use("org.springframework.context.annotation.Bean") -}}
+{{ use("org.springframework.context.annotation.Configuration") -}}
+{% for import in imports(imports) -%}
+import {{ import }}
+{% endfor %}
+
+@Configuration(value = "{{ beanName }}", proxyBeanMethods = false)
+class {{ typeName }} {
+{% for binding in bindings %}
+    @Bean("{{ binding.entity }}.identity")
+    fun identity{{ loop.index }}(): EntityIdentity<{{ binding.entity }}, {{ binding.idType }}> =
+        EntityIdentity(
+            type = {{ binding.entity }}::class,
+{% if binding.allocate is not null %}
+            read = { entity ->
+                try {
+                    entity.{{ binding.field }}
+                } catch (_: UninitializedPropertyAccessException) {
+                    null
+                }
+            },
+            allocate = { entity -> entity.{{ binding.field }} = {{ binding.allocate | raw }} },
+            validate = { id -> {{ binding.idType }}.of(id.value) },
+{% else %}
+            read = { it.{{ binding.field }} },
+            databaseIdentity = {{ binding.database }},
+{% endif %}
+        )
+{% endfor %}
+}

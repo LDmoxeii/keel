@@ -12,7 +12,6 @@ import com.only4.keel.plugin.pipeline.api.AnalysisConfig
 import com.only4.keel.plugin.pipeline.api.DatabaseConfig
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.GeneratorConfig
-import com.only4.keel.plugin.pipeline.api.ManagedFieldDefaultsConfig
 import com.only4.keel.plugin.pipeline.api.PackageLayout
 import com.only4.keel.plugin.pipeline.api.PipelineContributionConfig
 import com.only4.keel.plugin.pipeline.api.PipelineExtensionConfig
@@ -63,7 +62,6 @@ object KeelConfigLoader {
         "generators",
         "templates",
         "artifactLayout",
-        "managedFields",
         "pipelineExtensions",
         "model",
     )
@@ -74,7 +72,6 @@ object KeelConfigLoader {
     private val sourceKeys = setOf("options")
     private val generatorKeys = setOf("options")
     private val templateKeys = setOf("preset", "overrideDirs", "conflictPolicy", "templateConflictPolicies")
-    private val managedFieldKeys = setOf("identifierDefaultPolicy", "columnPolicyDefaults")
     private val packageLayoutKeys = setOf("packageRoot", "packageSuffix", "defaultPackage")
     private val artifactRuleKeys = setOf("id")
 
@@ -324,7 +321,6 @@ object KeelConfigLoader {
         val generators = parseProviderMap(root.fieldOrNull("generators"), "generators") { GeneratorConfig(options = it) }
         val templates = parseTemplates(root.fieldOrNull("templates"), projectDir)
         val artifactLayout = parseArtifactLayout(root.fieldOrNull("artifactLayout"))
-        val managedFields = parseManagedFields(root.fieldOrNull("managedFields"))
         val pipelineExtensions = parsePipelineExtensions(root.fieldOrNull("pipelineExtensions"))
 
         try {
@@ -348,7 +344,6 @@ object KeelConfigLoader {
             generators = generators,
             templates = templates,
             artifactLayout = artifactLayout,
-            managedFields = managedFields,
             pipelineExtensions = pipelineExtensions,
         )
     }
@@ -857,59 +852,6 @@ object KeelConfigLoader {
             id = node.fieldOrNull("id")?.requireText("$path.id")?.takeIf { it.isNotBlank() }
                 ?: default.id,
         )
-    }
-
-    private fun parseManagedFields(node: JsonNode?): ManagedFieldDefaultsConfig {
-        val defaults = ManagedFieldDefaultsConfig()
-        if (node == null) {
-            return defaults
-        }
-        node.requireObject("managedFields")
-        node.rejectUnknownKeys("managedFields", managedFieldKeys)
-
-        val identifierDefaultPolicy = node.fieldOrNull("identifierDefaultPolicy")
-            ?.requireText("managedFields.identifierDefaultPolicy")
-            ?.takeIf { it.isNotBlank() }
-            ?: defaults.identifierDefaultPolicy
-        rejectRetiredApplicationIdentifierPolicy(
-            identifierDefaultPolicy,
-            "managedFields.identifierDefaultPolicy",
-        )
-
-        val columnPolicyDefaults = linkedMapOf<String, String>()
-        node.fieldOrNull("columnPolicyDefaults")?.let { policiesNode ->
-            policiesNode.requireObject("managedFields.columnPolicyDefaults")
-            policiesNode.fields().forEach { (rawColumn, value) ->
-                val column = rawColumn.trim()
-                val path = "managedFields.columnPolicyDefaults.$rawColumn"
-                if (column.isEmpty()) {
-                    throw KeelConfigException(path, "期望 非空列名；实际 空白")
-                }
-                val policy = value.requireText(path).trim()
-                if (policy.isEmpty()) {
-                    throw KeelConfigException(path, "期望 非空策略；实际 空白")
-                }
-                rejectRetiredApplicationIdentifierPolicy(policy, path)
-                if (columnPolicyDefaults.keys.any { it.equals(column, ignoreCase = true) }) {
-                    throw KeelConfigException(path, "期望 列名唯一；实际 重复 $column")
-                }
-                columnPolicyDefaults[column] = policy
-            }
-        }
-
-        return ManagedFieldDefaultsConfig(
-            identifierDefaultPolicy = identifierDefaultPolicy,
-            columnPolicyDefaults = columnPolicyDefaults,
-        )
-    }
-
-    private fun rejectRetiredApplicationIdentifierPolicy(value: String, path: String) {
-        if (value.equals("identifier.snowflake", ignoreCase = true) || value.equals("snowflake", ignoreCase = true)) {
-            throw KeelConfigException(
-                path,
-                "期望 uuid7 应用侧策略；实际 不支持 $value",
-            )
-        }
     }
 
     private fun packageLayoutOf(layout: ArtifactLayoutConfig, name: String): PackageLayout = when (name) {

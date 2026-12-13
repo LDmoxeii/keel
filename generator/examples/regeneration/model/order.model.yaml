@@ -4,7 +4,7 @@ aggregates:
     table: order
     description: 订单聚合
     fields:
-      id: { type: uuid, managed: identifier.uuid7 }
+      id: { type: uuid }
       code: { type: string, max: 64, required: true }
       status: { type: OrderStatus, required: true }
     unique:

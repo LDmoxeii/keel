@@ -1,9 +1,8 @@
 package com.only4.keel.ddd.core.domain.aggregate
 
-import com.only4.keel.ddd.core.application.context.ExecutionContextSnapshot
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinatorSupport
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionKind
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinator
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinatorSupport
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionKind
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
@@ -17,15 +16,15 @@ class OwnedEntityListTest {
     fun `add admits an owned child before mutating the relation`() {
         val events = mutableListOf<String>()
         val child = TestChild("new")
-        ManagedEntityAdmissionCoordinatorSupport.configure(
-            object : ManagedEntityAdmissionCoordinator {
-                override fun admit(entity: Any, kind: ManagedEntityAdmissionKind) {
+        IdentityAdmissionCoordinatorSupport.configure(
+            object : IdentityAdmissionCoordinator {
+                override fun admit(entity: Any, kind: IdentityAdmissionKind) {
                     assertSame(child, entity)
-                    assertEquals(ManagedEntityAdmissionKind.OWNED_CHILD, kind)
+                    assertEquals(IdentityAdmissionKind.OWNED_CHILD, kind)
                     events += "admit"
                 }
 
-                override fun validate(entity: Any, executionContext: ExecutionContextSnapshot) = Unit
+                override fun validate(entity: Any) = Unit
             }
         )
         val delegate = object : ArrayList<TestChild>() {
@@ -38,7 +37,7 @@ class OwnedEntityListTest {
         try {
             OwnedEntityList.of(delegate, TestChild::class, "Parent.children").add(child)
         } finally {
-            ManagedEntityAdmissionCoordinatorSupport.reset()
+            IdentityAdmissionCoordinatorSupport.reset()
         }
 
         assertEquals(listOf("admit", "attach"), events)

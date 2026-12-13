@@ -51,18 +51,17 @@ class PipelineModelsTest {
     }
 
     @Test
-    fun `db column snapshot carries parent ref and raw managed policy key`() {
+    fun `db column snapshot carries parent ref`() {
         val column = DbColumnSnapshot(
             name = "parent_id",
             dbType = "BIGINT",
             kotlinType = "Long",
             nullable = false,
             parentRef = true,
-            managed = "scope.tenant",
         )
 
         assertTrue(column.parentRef)
-        assertEquals("scope.tenant", column.managed)
+        assertEquals(null, column.allocation)
     }
 
     @Test
@@ -79,22 +78,10 @@ class PipelineModelsTest {
             kotlinType = "String",
             nullable = false,
             isPrimaryKey = true,
-            managed = "identifier.uuid7",
+            allocation = "uuid7",
         )
 
-        assertEquals("identifier.uuid7", column.managed)
-    }
-
-    @Test
-    fun `built in catalog exposes UUID7 as the only framework allocated identifier`() {
-        val frameworkAllocatedIdentifiers = BuiltInManagedFieldPolicies.definitions
-            .filter { definition ->
-                definition.role == ManagedFieldRole.IDENTIFIER &&
-                    definition.persistence.insert == ManagedValueAuthority.FRAMEWORK
-            }
-            .map { it.key }
-
-        assertEquals(listOf("identifier.uuid7"), frameworkAllocatedIdentifiers)
+        assertEquals("uuid7", column.allocation)
     }
 
     @Test
@@ -180,53 +167,6 @@ class PipelineModelsTest {
         role = role,
         fields = fields,
     )
-
-    @Test
-    fun `aggregate persistence provider control carries semantic soft delete policy`() {
-        val softDelete = AggregateSoftDeletePolicy(
-            fieldName = "deleted",
-            columnName = "deleted",
-            storageKind = AggregateIdStorageKind.CHARACTER,
-            activeSentinel = SoftDeleteActiveSentinel.NIL_UUID,
-            tombstoneStrategy = SoftDeleteTombstoneStrategy.SELF_ID,
-        )
-        val control = AggregatePersistenceProviderControl(
-            entityName = "VideoPost",
-            entityPackageName = "com.acme.demo.domain.aggregates.video_post",
-            tableName = "video_post",
-            softDelete = softDelete,
-            idFieldName = "id",
-            versionFieldName = "version",
-        )
-
-        assertEquals(softDelete, control.softDelete)
-        assertEquals(AggregateIdStorageKind.CHARACTER, control.softDelete?.storageKind)
-        assertEquals(SoftDeleteActiveSentinel.NIL_UUID, control.softDelete?.activeSentinel)
-        assertEquals(SoftDeleteTombstoneStrategy.SELF_ID, control.softDelete?.tombstoneStrategy)
-
-        val domainFields = AggregateSoftDeletePolicy::class.java.declaredFields
-            .filterNot { it.isSynthetic }
-            .map { it.name }
-        assertEquals(
-            setOf("fieldName", "columnName", "storageKind", "activeSentinel", "tombstoneStrategy"),
-            domainFields.toSet(),
-        )
-        assertFalse(domainFields.contains("activeValue"))
-        assertFalse(domainFields.contains("activePredicateSql"))
-        assertFalse(domainFields.contains("deleteAssignmentSql"))
-    }
-
-    @Test
-    fun `soft delete storage semantics expose stable public enum order`() {
-        assertEquals(
-            listOf("INTEGRAL", "CHARACTER", "NATIVE_UUID"),
-            AggregateIdStorageKind.entries.map { it.name },
-        )
-        assertEquals(
-            listOf("ZERO", "NIL_UUID"),
-            SoftDeleteActiveSentinel.entries.map { it.name },
-        )
-    }
 
     @Test
     fun `aggregate relation model carries owned cardinality separately from persistence type`() {

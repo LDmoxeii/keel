@@ -79,11 +79,6 @@ class KeelConfigLoaderTest {
               valueObject:
                 id: types/value-object
 
-            managedFields:
-              identifierDefaultPolicy: identifier.uuid7
-              columnPolicyDefaults:
-                createdAt: enrichment.audit-time.created-at
-
             pipelineExtensions:
               keel:
                 contributions:
@@ -167,11 +162,6 @@ class KeelConfigLoaderTest {
         assertEquals("default", config.artifactLayout.designCommand.defaultPackage)
         assertEquals("types/value-object", config.artifactLayout.valueObject.id)
 
-        assertEquals("identifier.uuid7", config.managedFields.identifierDefaultPolicy)
-        assertEquals(
-            "enrichment.audit-time.created-at",
-            config.managedFields.columnPolicyDefaults.getValue("createdAt"),
-        )
         assertEquals(
             PipelineContributionConfig(
                 id = "example-addon",
@@ -200,6 +190,13 @@ class KeelConfigLoaderTest {
         assertEquals("", config.moduleRootOrNull("domain"))
         assertEquals("", config.moduleRootOrNull("application"))
         assertEquals("", config.moduleRootOrNull("unknown-role"))
+    }
+
+    @Test
+    fun rejectsRetiredFieldDefaults(@TempDir projectDir: Path) {
+        writeConfig(projectDir, "project: { basePackage: com.acme.demo }\nmanagedFields: {}")
+        val failure = assertThrows<KeelConfigException> { KeelConfigLoader.load(projectDir) }
+        assertTrue(failure.message.orEmpty().contains("managedFields"))
     }
 
     @Test

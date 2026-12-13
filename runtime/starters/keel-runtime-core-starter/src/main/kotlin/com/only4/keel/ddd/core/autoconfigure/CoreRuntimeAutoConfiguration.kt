@@ -32,9 +32,9 @@ import com.only4.keel.ddd.core.application.invocation.DefaultInvocationScopeMana
 import com.only4.keel.ddd.core.application.invocation.InvocationPolicy
 import com.only4.keel.ddd.core.application.invocation.InvocationScopeAccessor
 import com.only4.keel.ddd.core.application.invocation.InvocationScopeManager
-import com.only4.keel.ddd.core.domain.managed.DefaultManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedEntityAdmissionCoordinator
-import com.only4.keel.ddd.core.domain.managed.ManagedFieldRegistry
+import com.only4.keel.ddd.core.domain.identity.DefaultIdentityAdmissionCoordinator
+import com.only4.keel.ddd.core.domain.identity.EntityIdentity
+import com.only4.keel.ddd.core.domain.identity.IdentityAdmissionCoordinator
 import com.only4.keel.ddd.core.domain.event.EventTypeCatalog
 import com.only4.keel.ddd.core.domain.event.InboundIntegrationEventRegistrationView
 import com.only4.keel.ddd.core.domain.event.impl.Cap4kEventHandlerDescriptorResolver
@@ -94,12 +94,10 @@ class CoreRuntimeAutoConfiguration {
     fun invocationPolicy(scopeAccessor: InvocationScopeAccessor): InvocationPolicy = InvocationPolicy(scopeAccessor)
 
     @Bean
-    @ConditionalOnMissingBean(ManagedEntityAdmissionCoordinator::class)
-    fun managedEntityAdmissionCoordinator(
-        registry: ManagedFieldRegistry,
-        executionContextAccessor: ExecutionContextAccessor,
-    ): ManagedEntityAdmissionCoordinator =
-        DefaultManagedEntityAdmissionCoordinator(registry, executionContextAccessor)
+    @ConditionalOnMissingBean(IdentityAdmissionCoordinator::class)
+    fun identityAdmissionCoordinator(
+        identities: List<EntityIdentity<*, *>>,
+    ): IdentityAdmissionCoordinator = DefaultIdentityAdmissionCoordinator(identities)
 
     @Bean(name = [QUERY_ASYNC_EXECUTOR_BEAN])
     @ConditionalOnMissingBean(name = [QUERY_ASYNC_EXECUTOR_BEAN])

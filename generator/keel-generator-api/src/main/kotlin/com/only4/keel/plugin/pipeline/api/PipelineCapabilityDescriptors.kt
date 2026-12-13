@@ -6,7 +6,6 @@ enum class PipelineCapabilityKind {
     SOURCE,
     GENERATOR,
     ARTIFACT_ADDON,
-    MANAGED_FIELD_POLICY,
 }
 
 enum class PipelineCapabilityMetadataLevel {

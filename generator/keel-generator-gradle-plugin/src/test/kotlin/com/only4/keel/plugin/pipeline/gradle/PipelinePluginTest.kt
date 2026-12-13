@@ -410,7 +410,7 @@ class PipelinePluginTest {
                 context: sales
                 table: invoice
                 fields:
-                  id: { type: uuid, managed: identifier.uuid7 }
+                  id: { type: uuid }
                   code: { type: string, max: 64, required: true }
             """.trimIndent()
         )

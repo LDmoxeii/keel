@@ -13,6 +13,36 @@ class KeelModelLoaderTest {
     lateinit var tempDir: Path
 
     @Test
+    fun allocationIsOnlyValidForMatchingPrimaryKeyStorage() {
+        fun write(id: String, extra: String = "") = TestModels.write(tempDir, "id.model.yaml", """
+            project: { name: demo }
+            aggregates:
+              Invoice:
+                table: invoice
+                fields:
+                  id: { $id }
+                  code: { type: uuid$extra }
+        """)
+        for (declaration in listOf("type: long", "type: uuid, allocation: database-identity",
+            "type: long, allocation: uuid7", "type: uuid, allocation: other")) {
+            write(declaration)
+            TestModels.assertModelError(ErrorCode.MODEL_SHAPE, "id.model.yaml", "aggregates.Invoice.fields.id.allocation") {
+                TestModels.loadDir(tempDir)
+            }
+        }
+        write("type: uuid", ", allocation: assigned")
+        TestModels.assertModelError(ErrorCode.MODEL_SHAPE, "id.model.yaml", "aggregates.Invoice.fields.code.allocation") {
+            TestModels.loadDir(tempDir)
+        }
+        for (allocation in listOf("assigned", "database-identity")) {
+            write("type: long, allocation: $allocation")
+            val model = TestModels.loadDir(tempDir)
+            assertEquals(allocation, model.aggregates.getValue("Invoice").fields.getValue("id").allocation)
+            assertTrue(model.canonicalYaml().contains(allocation))
+        }
+    }
+
+    @Test
     fun assemblesFragmentsIntoExpectedModel() {
         val model = TestModels.loadExamples()
         val actual = TestModels.parseYaml(model.canonicalYaml())

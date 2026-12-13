@@ -1,14 +1,8 @@
 CREATE TABLE IF NOT EXISTS website_customer (
   id varchar(36) NOT NULL,
-  tenant_id bigint NOT NULL,
-  root_org_id bigint NOT NULL,
   company_name varchar(255) NOT NULL,
   domain varchar(255) NOT NULL,
-  updated_user_id bigint NULL,
-  created_at timestamp NOT NULL,
-  updated_at timestamp NOT NULL,
-  PRIMARY KEY (id),
-  CONSTRAINT uk_website_customer_tenant_id_company_name UNIQUE (tenant_id, company_name)
+  PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS website_demand (
@@ -16,7 +10,6 @@ CREATE TABLE IF NOT EXISTS website_demand (
   customer_id varchar(36) NOT NULL,
   status varchar(32) NOT NULL,
   content varchar(4000) NOT NULL,
-  created_at timestamp NOT NULL,
   PRIMARY KEY (id)
 );
 

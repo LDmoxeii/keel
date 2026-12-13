@@ -49,7 +49,7 @@ class AggregateArtifactPlanner : GeneratorProvider {
         CreationValueArtifactPlanner(),
         FactoryArtifactPlanner(),
         StrongIdArtifactPlanner(),
-        ManagedFieldCatalogArtifactPlanner(),
+        EntityIdentityArtifactPlanner(),
         LocalEnumArtifactPlanner(),
     )
 
