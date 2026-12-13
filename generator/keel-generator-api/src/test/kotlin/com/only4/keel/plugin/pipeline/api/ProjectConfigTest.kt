@@ -52,9 +52,9 @@ class ProjectConfigTest {
                 "only-engine" to PipelineExtensionConfig(
                     id = "only-engine",
                     contributions = mapOf(
-                        "only-engine-validator" to PipelineContributionConfig(
-                            id = "only-engine-validator",
-                            options = mapOf("manifestFile" to "validation/validators.json"),
+                        "example-addon" to PipelineContributionConfig(
+                            id = "example-addon",
+                            options = mapOf("format" to "compact"),
                         ),
                     ),
                 )
@@ -67,9 +67,9 @@ class ProjectConfigTest {
         val contribution = config.pipelineExtensions
             .getValue("only-engine")
             .contributions
-            .getValue("only-engine-validator")
-        assertEquals("only-engine-validator", contribution.id)
-        assertEquals("validation/validators.json", contribution.options["manifestFile"])
+            .getValue("example-addon")
+        assertEquals("example-addon", contribution.id)
+        assertEquals("compact", contribution.options["format"])
         assertEquals("design/domain_service.kt.peb", config.artifactLayout.designDomainService.id)
         assertEquals("domain.services", config.artifactLayout.designDomainServicePackage.packageRoot)
         assertEquals("application.capabilities", config.artifactLayout.designCapability.packageRoot)

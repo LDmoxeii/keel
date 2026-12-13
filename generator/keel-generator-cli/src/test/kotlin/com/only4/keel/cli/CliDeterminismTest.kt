@@ -27,7 +27,7 @@ class CliDeterminismTest {
 
         assertEquals(0, first.exit, first.stderr)
         assertEquals(0, second.exit, second.stderr)
-        assertEquals(3, CliTestSupport.fileCount(firstOut))
+        assertEquals(4, CliTestSupport.fileCount(firstOut))
         assertEquals(CliTestSupport.treeHash(firstOut), CliTestSupport.treeHash(secondOut))
 
         // writtenPaths 的集合与顺序由渲染结果给出，CLI 只打印条数，所以这一项直接看共享渲染入口。

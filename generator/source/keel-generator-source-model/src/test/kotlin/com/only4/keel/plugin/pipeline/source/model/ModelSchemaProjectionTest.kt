@@ -1,10 +1,12 @@
 package com.only4.keel.plugin.pipeline.source.model
 
 import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.model.loader.ModelPaths
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -38,15 +40,66 @@ class ModelSchemaProjectionTest {
         assertEquals(listOf("id"), customer.primaryKey)
         assertEquals(
             "scope.tenant",
-            customer.columns.single { it.name == "tenant_id" }.managedPolicyKey,
+            customer.columns.single { it.name == "tenant_id" }.managed,
+        )
+        assertEquals(
+            listOf("tenant_id", "company_name"),
+            customer.uniqueConstraints.single().columns,
         )
         assertTrue(customer.columns.single { it.name == "updated_user_id" }.nullable)
 
         val demand = snapshot.tables.single { it.tableName == "website_demand" }
         val customerId = demand.columns.single { it.name == "customer_id" }
-        assertEquals("WebsiteCustomer", customerId.refAggregate)
+        assertEquals("WebsiteCustomer", customerId.references)
         assertEquals("VARCHAR", customerId.dbType)
         assertEquals(36, customerId.columnSize)
+    }
+
+    @Test
+    fun `descriptions containing retired markers stay descriptive and structured fields remain authoritative`() {
+        val source = load()
+        val customer = source.aggregates.getValue("WebsiteCustomer")
+        val demand = source.aggregates.getValue("WebsiteDemand")
+        val tenantDescription = "Tenant scope @Managed=retired"
+        val referenceDescription = "Customer reference @RefAggregate=Other @RefId=OtherId"
+        val plainDescription = "Ordinary note @Managed=scope.tenant"
+        val model = KeelModel(
+            project = source.project,
+            contexts = source.contexts,
+            aggregates = source.aggregates + mapOf(
+                customer.name to customer.copy(
+                    fields = customer.fields + mapOf(
+                        "tenantId" to customer.fields.getValue("tenantId").copy(description = tenantDescription),
+                        "companyName" to customer.fields.getValue("companyName").copy(description = plainDescription),
+                    ),
+                ),
+                demand.name to demand.copy(
+                    fields = demand.fields + mapOf(
+                        "customerId" to demand.fields.getValue("customerId").copy(description = referenceDescription),
+                    ),
+                ),
+            ),
+            operations = source.operations,
+            events = source.events,
+            endpoints = source.endpoints,
+            types = source.types,
+            sources = source.sources,
+        )
+
+        val snapshot = ModelSchemaProjection.project(model)
+        val columns = snapshot.tables.single { it.tableName == "website_customer" }.columns
+        val tenant = columns.single { it.name == "tenant_id" }
+        val plain = columns.single { it.name == "company_name" }
+        val customerId = snapshot.tables.single { it.tableName == "website_demand" }
+            .columns.single { it.name == "customer_id" }
+
+        assertEquals(tenantDescription, tenant.comment)
+        assertEquals("scope.tenant", tenant.managed)
+        assertEquals(plainDescription, plain.comment)
+        assertNull(plain.managed)
+        assertNull(plain.references)
+        assertEquals(referenceDescription, customerId.comment)
+        assertEquals("WebsiteCustomer", customerId.references)
     }
 
     @Test

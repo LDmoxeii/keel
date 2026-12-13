@@ -1,0 +1,4 @@
+# Gradle, Kotlin and Keel build-owned outputs (including regeneration snapshots)
+.gradle/
+.kotlin/
+build/

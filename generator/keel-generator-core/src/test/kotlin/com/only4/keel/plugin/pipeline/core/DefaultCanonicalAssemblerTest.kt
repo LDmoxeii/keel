@@ -2598,7 +2598,6 @@ class DefaultCanonicalAssemblerTest {
                             "java.time.Instant",
                             false,
                             comment = "创建时间",
-                            inherited = true,
                             managedRole = "initialization.request-context",
                         ),
                     ),
@@ -2755,7 +2754,7 @@ class DefaultCanonicalAssemblerTest {
             assertEquals("lockVersion", policy.fieldName)
             assertEquals("lock_version", policy.columnName)
             assertEquals(ManagedCreationInputPolicy.OMIT, policy.creationInput)
-            assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation)
+            assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
             assertEquals("lockVersion", result.model.aggregatePersistenceFieldControls.single { it.version == true }.fieldName)
             assertEquals("lockVersion", result.model.aggregatePersistenceProviderControls.single().versionFieldName)
         }
@@ -3144,7 +3143,7 @@ class DefaultCanonicalAssemblerTest {
                             "VARCHAR",
                             "String",
                             true,
-                            refAggregate = "MediaProcessingTask",
+                            references = "MediaProcessingTask",
                         ),
                     ),
                     primaryKey = listOf("id"),
@@ -3180,7 +3179,7 @@ class DefaultCanonicalAssemblerTest {
                                 "VARCHAR",
                                 "String",
                                 true,
-                                refAggregate = "MediaProcessingTask",
+                                references = "MediaProcessingTask",
                             ),
                         ),
                         primaryKey = listOf("id"),
@@ -3190,7 +3189,7 @@ class DefaultCanonicalAssemblerTest {
             )
         }
 
-        assertTrue(error.message!!.contains("@RefAggregate=MediaProcessingTask does not match a generated aggregate root"))
+        assertTrue(error.message!!.contains("model references 'MediaProcessingTask' but it does not match a generated aggregate root"))
     }
 
     @Test
@@ -3223,7 +3222,7 @@ class DefaultCanonicalAssemblerTest {
                                 "BIGINT",
                                 "Long",
                                 true,
-                                refAggregate = "MediaProcessingTask",
+                                references = "MediaProcessingTask",
                             ),
                         ),
                         primaryKey = listOf("id"),
@@ -3233,112 +3232,7 @@ class DefaultCanonicalAssemblerTest {
             )
         }
 
-        assertTrue(error.message!!.contains("@RefAggregate=MediaProcessingTask does not match a generated aggregate root"))
-    }
-
-    @Test
-    fun `ref id creates shared reference strong id without aggregate`() {
-        val result = assembleAggregate(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-            tables = listOf(
-                table(
-                    name = "content",
-                    columns = listOf(
-                        column("id", "VARCHAR", "String", false, primaryKey = true),
-                        column("author_id", "VARCHAR", "String", false, refId = "AuthorId"),
-                    ),
-                    primaryKey = listOf("id"),
-                    aggregateRoot = true,
-                )
-            )
-        )
-
-        val content = result.model.entities.single { it.name == "Content" }
-        val authorId = result.model.strongIds.single { it.typeName == "AuthorId" }
-
-        assertEquals("AuthorId", content.fields.single { it.name == "authorId" }.type)
-        assertEquals("com.acme.demo.domain.shared.ids", authorId.packageName)
-        assertEquals("String", authorId.valueType)
-        assertEquals(StrongIdKind.REFERENCE, authorId.kind)
-        assertNull(authorId.ownerAggregateName)
-        assertNull(authorId.ownerAggregatePackageName)
-        assertTrue(result.model.entities.none { it.name == "Author" })
-    }
-
-    @Test
-    fun `ref aggregate and ref id cannot share a column in canonical metadata`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            assembleAggregate(
-                config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-                tables = listOf(
-                    table(
-                        name = "content",
-                        columns = listOf(
-                            column("id", "VARCHAR", "String", false, primaryKey = true),
-                            column(
-                                "task_id",
-                                "VARCHAR",
-                                "String",
-                                false,
-                                refAggregate = "MediaProcessingTask",
-                                refId = "MediaProcessingTaskId",
-                            ),
-                        ),
-                        primaryKey = listOf("id"),
-                        aggregateRoot = true,
-                    )
-                )
-            )
-        }
-
-        assertEquals(
-            "conflicting @RefAggregate and @RefId annotations on the same column metadata.",
-            error.message,
-        )
-    }
-
-    @Test
-    fun `design command can declare generated reference strong id type`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            config = projectConfigWithSpecialFieldDefaults(idDefaultStrategy = "uuid7"),
-            snapshots = listOf(
-                DesignSpecSnapshot(
-                    entries = listOf(
-                        DesignSpecEntry(
-                            tag = "command",
-                            packageName = "content",
-                            name = "CreateContent",
-                            description = "create content",
-                            aggregates = emptyList(),
-                            fields = listOf(SemanticFieldSnapshot("authorId", "AuthorId")),
-                        )
-                    )
-                ),
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        table(
-                            name = "content",
-                            columns = listOf(
-                                column("id", "VARCHAR", "String", false, primaryKey = true),
-                                column("author_id", "VARCHAR", "String", false, refId = "AuthorId"),
-                            ),
-                            primaryKey = listOf("id"),
-                            aggregateRoot = true,
-                        )
-                    )
-                ),
-            ),
-        )
-
-        val command = result.model.designBlocks.single { it.name == "CreateContent" }
-
-        assertEquals(
-            "AuthorId",
-            (command.fields.single { it.name == "authorId" }.type as com.only4.keel.plugin.pipeline.api.SemanticNamedTypeRef)
-                .symbol.simpleName,
-        )
-        assertEquals("AuthorId", result.model.strongIds.single { it.typeName == "AuthorId" }.typeName)
-        assertEquals(1, result.model.designBlocks.count { it.tag == "command" })
+        assertTrue(error.message!!.contains("model references 'MediaProcessingTask' but it does not match a generated aggregate root"))
     }
 
     @Test
@@ -3373,7 +3267,7 @@ class DefaultCanonicalAssemblerTest {
             assertEquals("Long", child.idField.type)
             assertEquals("identifier.database-identity", identifier.policyKey)
             assertEquals(ManagedCreationInputPolicy.OMIT, identifier.creationInput)
-            assertTrue(identifier.selection is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation)
+            assertTrue(identifier.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
             assertEquals(
                 AggregateIdPolicyKind.DATABASE_SIDE,
                 result.model.aggregateIdPolicyControls.single { it.entityName == "VideoFile" }.kind,
@@ -3407,7 +3301,7 @@ class DefaultCanonicalAssemblerTest {
         assertEquals("identifier.uuid7", resolved.policyKey)
         assertEquals(ManagedCreationInputPolicy.OMIT, resolved.creationInput)
         assertEquals(ManagedExplicitValuePolicy.PRESERVE_IF_VALID, resolved.explicitValue)
-        assertTrue(resolved.selection is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation)
+        assertTrue(resolved.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
         assertEquals("uuid7", result.model.aggregateIdPolicyControls.single().strategy)
     }
 
@@ -3530,7 +3424,7 @@ class DefaultCanonicalAssemblerTest {
         assertEquals("identity", control.strategy)
         assertEquals(AggregateIdPolicyKind.DATABASE_SIDE, control.kind)
         assertEquals("identifier.database-identity", policy.policyKey)
-        assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation)
+        assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
     }
 
     @Test
@@ -4071,7 +3965,7 @@ class DefaultCanonicalAssemblerTest {
                     name = "video_post",
                     columns = listOf(
                         column("id", "BIGINT", "Long", false, primaryKey = true),
-                        column("created_at", "TIMESTAMP", "java.time.Instant", false, managedRole = "initialization.request-context", inherited = true),
+                        column("created_at", "TIMESTAMP", "java.time.Instant", false, managedRole = "initialization.request-context"),
                     ),
                     primaryKey = listOf("id"),
                     aggregateRoot = true,
@@ -4249,7 +4143,7 @@ class DefaultCanonicalAssemblerTest {
 
         assertEquals("isDeleted", deleted.fieldName)
         assertEquals("is_deleted", deleted.columnName)
-        assertTrue(deleted.selection is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation)
+        assertTrue(deleted.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
         assertEquals("is_deleted", result.model.aggregatePersistenceProviderControls.single().softDelete?.columnName)
     }
 
@@ -4281,7 +4175,7 @@ class DefaultCanonicalAssemblerTest {
 
         assertEquals("identity", control.strategy)
         assertEquals(AggregateIdPolicyKind.DATABASE_SIDE, control.kind)
-        assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitColumnAnnotation)
+        assertTrue(policy.selection is ManagedPolicySelectionProvenance.ExplicitModelField)
     }
 
 
@@ -4646,7 +4540,7 @@ class DefaultCanonicalAssemblerTest {
                         parentTable = "video_post",
                         columns = listOf(
                             column("id", "BIGINT", "Long", false, primaryKey = true),
-                            column("video_post_id", "BIGINT", "Long", false, refAggregate = "VideoPost"),
+                            column("video_post_id", "BIGINT", "Long", false, references = "VideoPost"),
                         ),
                         primaryKey = listOf("id"),
                         aggregateRoot = false,
@@ -6385,7 +6279,7 @@ class DefaultCanonicalAssemblerTest {
         columnName = columnName,
         fieldType = "Long",
         nullable = false,
-        selection = ManagedPolicySelectionProvenance.ExplicitColumnAnnotation("test"),
+        selection = ManagedPolicySelectionProvenance.ExplicitModelField("test"),
         definitionOwner = ManagedPolicyDefinitionOwner.BuiltIn,
         policyKey = policyKey,
         role = role,
@@ -6543,15 +6437,12 @@ class DefaultCanonicalAssemblerTest {
         typeBinding: String? = null,
         enumItems: List<EnumItemModel> = emptyList(),
         parentRef: Boolean = false,
-        refAggregate: String? = null,
-        refId: String? = null,
+        references: String? = null,
         idStrategy: String? = null,
         managedRole: String? = null,
-        inherited: Boolean? = null,
         jdbcType: Int? = defaultTestJdbcType(dbType),
         columnSize: Int? = defaultTestColumnSize(dbType),
-        // TODO(Task 4 cleanup): these stale relation parameters only keep disabled legacy tests compiling.
-        // Active relation-contract tests should use parentRef/refAggregate/refId directly.
+        // Active relation-contract tests should use parentRef/references directly.
         referenceTable: String? = null,
         explicitRelationType: String? = null,
         lazy: Boolean? = null,
@@ -6566,9 +6457,8 @@ class DefaultCanonicalAssemblerTest {
         typeBinding = typeBinding,
         enumItems = enumItems,
         parentRef = parentRef || !referenceTable.isNullOrBlank(),
-        refAggregate = refAggregate,
-        refId = refId,
-        managedPolicyKey = idStrategy ?: managedRole ?: defaultTestIdStrategy(isPrimaryKey, kotlinType),
+        references = references,
+        managed = idStrategy ?: managedRole ?: defaultTestIdStrategy(isPrimaryKey, kotlinType),
         jdbcType = jdbcType,
         columnSize = columnSize,
     )
@@ -6581,8 +6471,7 @@ class DefaultCanonicalAssemblerTest {
         nullable: Boolean,
         defaultValue: String? = null,
         primaryKey: Boolean = false,
-        // TODO(Task 4 cleanup): this stale relation alias is compatibility-only for legacy tests.
-        // Active relation-contract tests should use parentRef/refAggregate/refId directly.
+        // Active relation-contract tests should use parentRef/references directly.
         referenceTable: String? = null,
         generatedValueDeclared: Boolean = false,
         generatedValueStrategy: String? = null,
@@ -6591,11 +6480,9 @@ class DefaultCanonicalAssemblerTest {
         managed: Boolean? = null,
         exposed: Boolean? = null,
         parentRef: Boolean = false,
-        refAggregate: String? = null,
-        refId: String? = null,
+        references: String? = null,
         idStrategy: String? = null,
         managedRole: String? = null,
-        inherited: Boolean? = null,
         jdbcType: Int? = defaultTestJdbcType(dbType),
         columnSize: Int? = defaultTestColumnSize(dbType),
     ): DbColumnSnapshot = DbColumnSnapshot(
@@ -6606,9 +6493,8 @@ class DefaultCanonicalAssemblerTest {
         defaultValue = defaultValue,
         isPrimaryKey = primaryKey,
         parentRef = parentRef || !referenceTable.isNullOrBlank(),
-        refAggregate = refAggregate,
-        refId = refId,
-        managedPolicyKey = idStrategy ?: managedRole ?: when {
+        references = references,
+        managed = idStrategy ?: managedRole ?: when {
             deleted == true -> "soft-delete"
             version == true -> "version"
             managed == true -> "initialization.request-context"
@@ -6691,7 +6577,7 @@ class DefaultCanonicalAssemblerTest {
         }
 
         assertTrue(error.message!!.contains("rejected value 'identifier.snowflake'"), error.message)
-        assertTrue(error.message!!.contains("order.id#comment:@Managed"), error.message)
+        assertTrue(error.message!!.contains("order.id.managed"), error.message)
         assertTrue(error.message!!.contains("supported application-side strategy: uuid7"), error.message)
     }
 
@@ -6744,7 +6630,7 @@ class DefaultCanonicalAssemblerTest {
                                 "VARCHAR(36)",
                                 "String",
                                 false,
-                                refAggregate = "Order",
+                                references = "Order",
                             ),
                         ),
                         primaryKey = listOf("id"),

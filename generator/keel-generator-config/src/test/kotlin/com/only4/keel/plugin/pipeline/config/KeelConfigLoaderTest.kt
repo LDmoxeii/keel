@@ -87,9 +87,9 @@ class KeelConfigLoaderTest {
             pipelineExtensions:
               keel:
                 contributions:
-                  only-engine-validator:
+                  example-addon:
                     options:
-                      manifestFile: codegen/validators.json
+                      format: compact
             """.trimIndent(),
         )
 
@@ -174,11 +174,11 @@ class KeelConfigLoaderTest {
         )
         assertEquals(
             PipelineContributionConfig(
-                id = "only-engine-validator",
-                options = mapOf("manifestFile" to "codegen/validators.json"),
+                id = "example-addon",
+                options = mapOf("format" to "compact"),
             ),
             config.pipelineExtensions.getValue("keel")
-                .contributions.getValue("only-engine-validator"),
+                .contributions.getValue("example-addon"),
         )
     }
 

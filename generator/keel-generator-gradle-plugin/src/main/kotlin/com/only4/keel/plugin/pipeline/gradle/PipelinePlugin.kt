@@ -20,6 +20,7 @@ import com.only4.keel.plugin.pipeline.core.loadPipelineExtensionRuntime
 import com.only4.keel.plugin.pipeline.json.PipelineJson
 import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.model.loader.Transport
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -86,7 +87,7 @@ class PipelinePlugin : Plugin<Project> {
 
         project.gradle.projectsEvaluated {
             val config = try {
-                keelProjectConfig(project)
+                keelAuthoringConfig(project)
             } catch (failure: RuntimeException) {
                 project.logger.info(
                     "Keel dependency inference was skipped because project configuration is invalid; " +
@@ -124,6 +125,16 @@ internal const val KEEL_TASK_GROUP = "keel"
 
 internal fun keelProjectConfig(project: Project): ProjectConfig =
     KeelConfigLoader.load(project.projectDir.toPath().toAbsolutePath().normalize()).config
+
+internal fun keelAuthoringConfig(project: Project): ProjectConfig {
+    val dir = project.projectDir.toPath().toAbsolutePath().normalize()
+    val loaded = KeelConfigLoader.load(dir)
+    if (!loaded.yamlTree.has("model") && !dir.resolve("model").toFile().isDirectory) return loaded.config
+    val model = KeelModelLoader.load(loaded.yamlTree, dir)
+    val config = KeelPipeline.modelConfig(loaded.config, model.aggregates.isNotEmpty())
+    if ("endpoint" in config.generators || model.endpoints.values.none { it.transport == Transport.HTTP }) return config
+    return config.copy(generators = config.generators + ("endpoint" to GeneratorConfig()))
+}
 
 internal fun shouldInferPipelineDependencies(config: ProjectConfig): Boolean =
     config.generators.isNotEmpty() ||
@@ -265,7 +276,7 @@ internal fun generatedSourceModuleRoles(config: ProjectConfig): Set<String> {
         roles += "domain"
         roles += "adapter"
     }
-    if ("aggregate-projection" in config.generators) {
+    if ("aggregate-projection" in config.generators || "endpoint" in config.generators) {
         roles += "adapter"
     }
     // 只有带 json 持久化的值对象会产出 generated 转换器，该信息来自值对象清单。

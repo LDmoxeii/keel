@@ -45,9 +45,8 @@ data class DbColumnSnapshot(
     val typeBinding: String? = null,
     val enumItems: List<EnumItemModel> = emptyList(),
     val parentRef: Boolean = false,
-    val refAggregate: String? = null,
-    val refId: String? = null,
-    val managedPolicyKey: String? = null,
+    val references: String? = null,
+    val managed: String? = null,
     val jdbcType: Int? = null,
     val columnSize: Int? = null,
 )
@@ -76,6 +75,8 @@ data class DbTableSnapshot(
     val aggregateRoot: Boolean = true,
 )
 
+data class EndpointHttpRoute(val method: String, val path: String, val noResponseBody: Boolean)
+
 data class DesignSpecEntry(
     val tag: String,
     val packageName: String,
@@ -89,6 +90,7 @@ data class DesignSpecEntry(
     val eventName: String? = null,
     val operationName: String? = null,
     val modelElementId: String? = null,
+    val httpRoute: EndpointHttpRoute? = null,
 )
 
 data class ArtifactSelectionModel(
@@ -110,6 +112,7 @@ data class DesignBlockModel(
     val request: SemanticValueDefinition? = null,
     val response: SemanticValueDefinition? = null,
     val modelElementId: String? = null,
+    val httpRoute: EndpointHttpRoute? = null,
 ) {
     val fields: List<SemanticValueField>
         get() = request?.fields.orEmpty()
@@ -687,10 +690,14 @@ data class ArtifactPlanItem(
     val origin: ArtifactOrigin? = null,
 )
 
+/** One slice of private YAML, already selected by extension and contribution identity. */
+data class ArtifactModelInput(val file: String, val path: String, val content: Any)
+
 data class ArtifactAddonContext(
     val config: ProjectConfig,
     val model: CanonicalModel,
     val options: Map<String, Any?> = emptyMap(),
+    val modelInputs: List<ArtifactModelInput> = emptyList(),
 )
 
 data class RenderedArtifact(
@@ -716,6 +723,8 @@ enum class PlanOutcome {
     FAILED,
 }
 
+data class ArtifactAddonId(val extensionId: String, val contributionId: String)
+
 data class PipelineResult(
     val planItems: List<ArtifactPlanItem> = emptyList(),
     val renderedArtifacts: List<RenderedArtifact> = emptyList(),
@@ -723,4 +732,5 @@ data class PipelineResult(
     val warnings: List<String> = emptyList(),
     val managedFieldPolicies: List<ResolvedManagedEntityPolicy> = emptyList(),
     val diagnostics: PipelineDiagnostics? = null,
+    val installedAddons: Set<ArtifactAddonId> = emptySet(),
 )

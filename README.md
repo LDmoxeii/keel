@@ -75,6 +75,8 @@ keel new -> architecture -> authoring -> generator inputs/plan/generation
 keel render --project <dir> [--out <dir>] [--plugin <jar>]... [--verbose]
 ```
 
+`keel render` 同时将完整模型的 H2 DDL 写入输出根下的 `build/keel/views/schema.sql`（默认根为项目目录，指定 `--out` 时使用该目录）。这是可重新生成的只读视图，不入库、不更新 `keel.lock`，也不会连接数据库或自动执行迁移。
+
 Gradle plugin id：
 
 ```kotlin
@@ -90,8 +92,8 @@ plugins {
 - `keelPlan`：根据当前输入生成 `build/keel/plan.json`，用于审阅生成输出和所有权。
 - `keelGenerate`：按计划生成 checked-in source 或 output artifact。
 - `keelGenerateSources`：生成参与源码集的 generated source。
-- `keelUpdate`：按 `keel.lock` 记录的模型 commit 与生成器版本重渲染，对 `SHARED` 文件做三方合并，`OWNED` 文件只校验不覆盖。
-- `keelAccept`：冲突解决后显式确认，把 lock 推进到当前模型与生成器版本。
+- `keelUpdate`：支持未提交输入，按纯生成快照或 `keel.lock/v2` 的输入指纹重放基线，对 `SHARED` 文件做三方合并，`OWNED` 文件漂移时拒绝覆盖。
+- `keelAccept`：冲突解决后显式确认，按已渲染输入指纹与最终源码字节更新锁。
 - `keelAnalysisPlan`：生成 `build/keel/analysis-plan.json`。
 - `keelAnalysisGenerate`：生成固定在 `build/keel/views/flows/` 的 Flow JSON、archify candidates 与 detail 子图。
 <!-- /CAPABILITY_CONTRACT:PUBLIC_TASKS -->

@@ -2,6 +2,7 @@ package com.only4.keel.cli
 
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.model.loader.ModelException
+import com.only4.keel.model.view.ddl.DdlRenderer
 import com.only4.keel.plugin.pipeline.config.KeelConfigException
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -22,7 +23,9 @@ const val EXIT_CONFLICT = 3
 const val EXIT_PRECONDITION = 4
 const val EXIT_DRIFT = 5
 
-private const val USAGE = """usage: keel new --project <dir> [--group <g>] [--artifact <a>] [--package <p>] [--name <n>]
+private const val NEW_USAGE = "keel new --project <dir> [--group <g>] [--artifact <a>] [--package <p>] [--name <n>]"
+private const val USAGE = """usage: $NEW_USAGE
+       keel new --help | -h
        keel render --project <dir> [--out <dir>] [--plugin <jar>]... [--verbose]
        keel update --project <dir> [--plugin <jar>]... [--dry-run] [--verbose]
        keel accept --project <dir> [--plugin <jar>]... [--verbose]
@@ -89,10 +92,15 @@ private fun execute(args: Array<String>, out: PrintStream, err: PrintStream): In
         }
 
         "new" -> {
+            if (args.size == 2 && (args[1] == "--help" || args[1] == "-h")) {
+                out.println("usage: $NEW_USAGE")
+                out.println(SCAFFOLD_HELP)
+                return 0
+            }
             KeelCliVersion.require()
             return scaffold(args.drop(1), out)
         }
-        "render" -> return render(args.drop(1), out)
+        "render" -> return render(args.drop(1), out, err)
         "update" -> return update(args.drop(1), out, err)
         "accept" -> return accept(args.drop(1), out, err)
         "verify" -> return verifyCommand(args.drop(1), KeelCliVersion.require(), out, err)
@@ -185,7 +193,7 @@ private fun accept(arguments: List<String>, out: PrintStream, err: PrintStream):
     ).run()
 }
 
-private fun render(arguments: List<String>, out: PrintStream): Int {
+private fun render(arguments: List<String>, out: PrintStream, err: PrintStream): Int {
     var projectArg: String? = null
     var outArg: String? = null
     var verbose = false
@@ -227,10 +235,15 @@ private fun render(arguments: List<String>, out: PrintStream): Int {
     }
 
     val loaded = KeelConfigLoader.load(projectDir)
-    KeelModelLoader.load(loaded.yamlTree, projectDir)
+    val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
+    val ddl = DdlRenderer.render(model)
 
     Files.createDirectories(outDir)
     val result = KeelRenderer(projectDir).render(loaded.config, pluginJars, outDir)
+    result.warnings.forEach(err::println)
+    val schema = outDir.resolve("build/keel/views/schema.sql")
+    Files.createDirectories(schema.parent)
+    Files.writeString(schema, ddl)
 
     if (verbose) {
         result.planItems
@@ -238,7 +251,7 @@ private fun render(arguments: List<String>, out: PrintStream): Int {
             .sorted()
             .forEach { path -> out.println("plan $path") }
     }
-    out.println("rendered ${result.writtenPaths.size} artifacts into $outDir")
+    out.println("rendered ${result.writtenPaths.size + 1} artifacts into $outDir")
     return EXIT_SUCCESS
 }
 

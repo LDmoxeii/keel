@@ -34,3 +34,16 @@
 ## 失败语义
 
 - 扩展 jar 缺失或无法加载：沿用 `PipelineExtensionLoadException`，退出 2。
+
+## Requirement: addon-model-extension-input 类型化装配、保留字段和来源
+
+模型 `extensions.<extension-id>.<contribution-id>` 承载制品输入。核心验证扩展入口类型和明确归属、保留私有字段结构与源位置，私有语义由 add-on 校验；核心区继续严格。模型声明经现有安装和贡献身份送给对应 add-on，不创建通用回调。只读装配在缺少 add-on 时保留数据并能诊断。
+
+## Requirement: validator-model-move 官网 Validator 的唯一制品来源
+
+本条替代既有“本期变更”中要求保留该 Validator `manifestFile` 选项的旧产品约定。官网改用模型声明，删除旧路径、项目相应外置声明与两套输入的合并语义；仍生成同名同包 Validator/注解，手写 isValid、命令引用和运行时 schema JSON 不动。用另一外部贡献验证通用机制，不修改核心 DSL。
+
+## Requirement: addon-regeneration-safety 重规划指纹与缺失写入保护
+
+只有模型扩展变化也参与完整输入身份并触发重规划。G1 的 update/accept 不得把漏装/未识别贡献当成用户删除：有受管风险时写入前失败，保留文件与锁。真正已加载 add-on 的明确删除按当前受管流程处理。
+

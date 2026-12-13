@@ -8,28 +8,13 @@ import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import java.math.BigInteger
-import java.nio.file.Files
-import java.nio.file.Path
 
 class OnlyEngineValidatorAddonProvider : ArtifactAddonProvider {
     override val id: String = ID
 
     override fun plan(context: ArtifactAddonContext): List<ArtifactPlanItem> {
-        val manifestFile = context.options["manifestFile"]?.toString()?.trim().orEmpty()
-        require(manifestFile.isNotBlank()) {
-            "only-engine-validator requires option manifestFile"
-        }
-        val configuredPath = Path.of(manifestFile)
-        val manifestPath = if (configuredPath.isAbsolute) {
-            configuredPath.normalize()
-        } else {
-            val projectDir = context.config.analysis.projectDir
-            require(!projectDir.isNullOrBlank()) {
-                "only-engine-validator requires analysis.projectDir to resolve relative option manifestFile"
-            }
-            Path.of(projectDir).resolve(configuredPath).normalize()
-        }
-
+        require(context.options.isEmpty()) { "$id accepts model declarations only" }
+        if (context.modelInputs.isEmpty()) return emptyList()
         val config = context.config
         val moduleRoot = config.modules["application"]
             ?: throw IllegalArgumentException(
@@ -39,18 +24,24 @@ class OnlyEngineValidatorAddonProvider : ArtifactAddonProvider {
         val typeResolver = config.validatorTypeResolver(context.model)
         val templateId = "addons/only-engine-validator/validator.kt.peb"
 
-        return ValidatorManifestParser.parse(manifestPath).map { entry ->
-            val renderModel = entry.toRenderModel(config, typeResolver)
-            ArtifactPlanItem(
-                generatorId = id,
-                moduleRole = "application",
-                templateId = templateId,
-                outputPath = artifactLayout.kotlinSourcePath(moduleRoot, renderModel.packageName, renderModel.annotationName),
-                context = renderModel.toContext(),
-                conflictPolicy = config.templates.templateConflictPolicies[templateId] ?: config.templates.conflictPolicy,
-                outputKind = ArtifactOutputKind.CHECKED_IN_SOURCE,
-                resolvedOutputRoot = artifactLayout.kotlinSourceRoot(moduleRoot),
-            )
+        return context.modelInputs.flatMap { input ->
+            try {
+                ValidatorInputParser.parse(input.content).map { entry ->
+                    val renderModel = entry.toRenderModel(config, typeResolver)
+                    ArtifactPlanItem(
+                        generatorId = id,
+                        moduleRole = "application",
+                        templateId = templateId,
+                        outputPath = artifactLayout.kotlinSourcePath(moduleRoot, renderModel.packageName, renderModel.annotationName),
+                        context = renderModel.toContext(),
+                        conflictPolicy = config.templates.templateConflictPolicies[templateId] ?: config.templates.conflictPolicy,
+                        outputKind = ArtifactOutputKind.CHECKED_IN_SOURCE,
+                        resolvedOutputRoot = artifactLayout.kotlinSourceRoot(moduleRoot),
+                    )
+                }
+            } catch (error: IllegalArgumentException) {
+                throw IllegalArgumentException("${input.file}:${input.path}: ${error.message}", error)
+            }
         }
     }
 
@@ -68,7 +59,7 @@ class OnlyEngineValidatorAddonProvider : ArtifactAddonProvider {
         return ValidatorTypeResolver(fqnsBySimpleName)
     }
 
-    private fun ValidatorManifestEntry.toRenderModel(
+    private fun ValidatorInputEntry.toRenderModel(
         config: ProjectConfig,
         typeResolver: ValidatorTypeResolver,
     ): ValidatorRenderModel {
@@ -104,17 +95,17 @@ class OnlyEngineValidatorAddonProvider : ArtifactAddonProvider {
     }
 }
 
-private data class ValidatorManifestEntry(
+private data class ValidatorInputEntry(
     val packageName: String,
     val name: String,
     val description: String?,
     val message: String,
     val targets: List<String>,
     val valueType: String,
-    val parameters: List<ValidatorManifestParameter>,
+    val parameters: List<ValidatorInputParameter>,
 )
 
-private data class ValidatorManifestParameter(
+private data class ValidatorInputParameter(
     val name: String,
     val type: String,
     val defaultValue: String?,
@@ -144,47 +135,50 @@ private data class ValidatorRenderModel(
         )
 }
 
-private object ValidatorManifestParser {
-    fun parse(path: Path): List<ValidatorManifestEntry> {
-        val root = SimpleJsonParser(Files.readString(path)).parse()
-        val entries = root as? List<*> ?: throw IllegalArgumentException("validator manifest must be a JSON array")
+private object ValidatorInputParser {
+    fun parse(root: Any): List<ValidatorInputEntry> {
+        val entries = root as? List<*> ?: throw IllegalArgumentException("validator must be a list")
         return entries.mapIndexed { index, value ->
             val entry = value.asObject("entry[$index]")
+            val unknown = entry.keys - setOf("package", "name", "desc", "message", "targets", "valueType", "parameters")
+            require(unknown.isEmpty()) { "validator entry[$index] unknown fields: $unknown" }
             val packageName = entry.requiredString("package", index)
-            validatePackageName(packageName, "validator manifest entry[$index].package")
+            validatePackageName(packageName, "validator entry[$index].package")
             val name = entry.requiredString("name", index)
-            validateKotlinIdentifier(name, "validator manifest entry[$index].name")
-            ValidatorManifestEntry(
+            validateKotlinIdentifier(name, "validator entry[$index].name")
+            ValidatorInputEntry(
                 packageName = packageName,
                 name = name,
                 description = entry.optionalString("desc", index),
                 message = entry.requiredString("message", index),
                 targets = entry.requiredStringList("targets", index).also { targets ->
                     require(targets.isNotEmpty()) {
-                        "validator manifest entry[$index].targets must be non-empty"
+                        "validator entry[$index].targets must be non-empty"
                     }
                     targets.forEachIndexed { targetIndex, target ->
                         require(target in supportedAnnotationTargets) {
-                            "validator manifest entry[$index].targets[$targetIndex] $target is not a supported AnnotationTarget"
+                            "validator entry[$index].targets[$targetIndex] $target is not a supported AnnotationTarget"
                         }
                     }
                 },
                 valueType = entry.requiredString("valueType", index).also { valueType ->
-                    validateValidatorValueType(valueType, "validator manifest entry[$index].valueType")
+                    validateValidatorValueType(valueType, "validator entry[$index].valueType")
                 },
                 parameters = entry.optionalObjectList("parameters", index)
                     .mapIndexed { parameterIndex, parameter ->
+                        val extra = parameter.keys - setOf("name", "type", "defaultValue")
+                        require(extra.isEmpty()) { "validator entry[$index].parameters[$parameterIndex] unknown fields: $extra" }
                         val parameterName = parameter.requiredString("name", index, parameterIndex)
                         validateKotlinIdentifier(
                             parameterName,
-                            "validator manifest entry[$index].parameters[$parameterIndex].name",
+                            "validator entry[$index].parameters[$parameterIndex].name",
                         )
                         validateAnnotationParameterName(parameterName, index, parameterIndex)
                         val parameterType = parameter.requiredString("type", index, parameterIndex)
                         validateAnnotationParameterType(parameterType, index, parameterIndex)
                         val defaultValue = parameter.optionalString("defaultValue", index, parameterIndex)
                         validateAnnotationParameterDefault(defaultValue, parameterType, index, parameterIndex)
-                        ValidatorManifestParameter(
+                        ValidatorInputParameter(
                             name = parameterName,
                             type = parameterType,
                             defaultValue = defaultValue,
@@ -199,7 +193,7 @@ private object ValidatorManifestParser {
 
     @Suppress("UNCHECKED_CAST")
     private fun Any?.asObject(label: String): Map<String, Any?> =
-        this as? Map<String, Any?> ?: throw IllegalArgumentException("validator manifest $label must be an object")
+        this as? Map<String, Any?> ?: throw IllegalArgumentException("validator $label must be an object")
 
     private fun Map<String, Any?>.requiredString(
         field: String,
@@ -231,7 +225,7 @@ private object ValidatorManifestParser {
         )
         return values.mapIndexed { valueIndex, value ->
             require(value is String && value.isNotBlank()) {
-                "validator manifest entry[$entryIndex].$field[$valueIndex] must be a non-blank string"
+                "validator entry[$entryIndex].$field[$valueIndex] must be a non-blank string"
             }
             value
         }
@@ -254,180 +248,11 @@ private object ValidatorManifestParser {
         suffix: String,
     ): String {
         val prefix = if (parameterIndex == null) {
-            "validator manifest entry[$entryIndex].$field"
+            "validator entry[$entryIndex].$field"
         } else {
-            "validator manifest entry[$entryIndex].parameters[$parameterIndex].$field"
+            "validator entry[$entryIndex].parameters[$parameterIndex].$field"
         }
         return "$prefix $suffix"
-    }
-}
-
-private class SimpleJsonParser(private val text: String) {
-    private var index = 0
-
-    fun parse(): Any? {
-        val value = parseValue()
-        skipWhitespace()
-        require(index == text.length) {
-            "unexpected JSON content at offset $index"
-        }
-        return value
-    }
-
-    private fun parseValue(): Any? {
-        skipWhitespace()
-        require(index < text.length) {
-            "unexpected end of JSON"
-        }
-        return when (val char = text[index]) {
-            '{' -> parseObject()
-            '[' -> parseArray()
-            '"' -> parseString()
-            't' -> parseLiteral("true", true)
-            'f' -> parseLiteral("false", false)
-            'n' -> parseLiteral("null", null)
-            '-', in '0'..'9' -> parseNumber()
-            else -> throw IllegalArgumentException("unexpected JSON character '$char' at offset $index")
-        }
-    }
-
-    private fun parseObject(): Map<String, Any?> {
-        expect('{')
-        val result = linkedMapOf<String, Any?>()
-        skipWhitespace()
-        if (consume('}')) {
-            return result
-        }
-        while (true) {
-            skipWhitespace()
-            val key = parseString()
-            skipWhitespace()
-            expect(':')
-            result[key] = parseValue()
-            skipWhitespace()
-            if (consume('}')) {
-                return result
-            }
-            expect(',')
-        }
-    }
-
-    private fun parseArray(): List<Any?> {
-        expect('[')
-        val result = mutableListOf<Any?>()
-        skipWhitespace()
-        if (consume(']')) {
-            return result
-        }
-        while (true) {
-            result += parseValue()
-            skipWhitespace()
-            if (consume(']')) {
-                return result
-            }
-            expect(',')
-        }
-    }
-
-    private fun parseString(): String {
-        expect('"')
-        val result = StringBuilder()
-        while (index < text.length) {
-            val char = text[index++]
-            when (char) {
-                '"' -> return result.toString()
-                '\\' -> result.append(parseEscape())
-                else -> result.append(char)
-            }
-        }
-        throw IllegalArgumentException("unterminated JSON string")
-    }
-
-    private fun parseEscape(): Char {
-        require(index < text.length) {
-            "unterminated JSON escape"
-        }
-        return when (val char = text[index++]) {
-            '"', '\\', '/' -> char
-            'b' -> '\b'
-            'f' -> '\u000C'
-            'n' -> '\n'
-            'r' -> '\r'
-            't' -> '\t'
-            'u' -> parseUnicodeEscape()
-            else -> throw IllegalArgumentException("unsupported JSON escape \\$char at offset ${index - 1}")
-        }
-    }
-
-    private fun parseUnicodeEscape(): Char {
-        require(index + 4 <= text.length) {
-            "unterminated JSON unicode escape"
-        }
-        val hex = text.substring(index, index + 4)
-        index += 4
-        return hex.toInt(16).toChar()
-    }
-
-    private fun parseLiteral(literal: String, value: Any?): Any? {
-        require(text.startsWith(literal, index)) {
-            "expected JSON literal $literal at offset $index"
-        }
-        index += literal.length
-        return value
-    }
-
-    private fun parseNumber(): Number {
-        val start = index
-        if (text[index] == '-') {
-            index++
-        }
-        while (index < text.length && text[index].isDigit()) {
-            index++
-        }
-        if (index < text.length && text[index] == '.') {
-            index++
-            while (index < text.length && text[index].isDigit()) {
-                index++
-            }
-        }
-        if (index < text.length && text[index].lowercaseChar() == 'e') {
-            index++
-            if (index < text.length && text[index] in setOf('+', '-')) {
-                index++
-            }
-            while (index < text.length && text[index].isDigit()) {
-                index++
-            }
-        }
-        val raw = text.substring(start, index)
-        return if (raw.contains('.') || raw.contains('e', ignoreCase = true)) {
-            raw.toDouble()
-        } else {
-            raw.toLong()
-        }
-    }
-
-    private fun skipWhitespace() {
-        while (index < text.length && text[index].isWhitespace()) {
-            index++
-        }
-    }
-
-    private fun expect(expected: Char) {
-        skipWhitespace()
-        require(index < text.length && text[index] == expected) {
-            "expected '$expected' at JSON offset $index"
-        }
-        index++
-    }
-
-    private fun consume(expected: Char): Boolean {
-        skipWhitespace()
-        if (index < text.length && text[index] == expected) {
-            index++
-            return true
-        }
-        return false
     }
 }
 
@@ -606,7 +431,7 @@ private fun validateAnnotationParameterType(
     parameterIndex: Int,
 ) {
     require(type.trim() == type && type in supportedAnnotationParameterTypes) {
-        "validator manifest entry[$entryIndex].parameters[$parameterIndex].type $type is not a supported annotation parameter type"
+        "validator entry[$entryIndex].parameters[$parameterIndex].type $type is not a supported annotation parameter type"
     }
 }
 
@@ -616,18 +441,18 @@ private fun validateAnnotationParameterName(
     parameterIndex: Int,
 ) {
     require(name !in reservedAnnotationParameterNames) {
-        "validator manifest entry[$entryIndex].parameters[$parameterIndex].name $name is reserved by the validator annotation template"
+        "validator entry[$entryIndex].parameters[$parameterIndex].name $name is reserved by the validator annotation template"
     }
 }
 
 private fun validateDistinctAnnotationParameterNames(
-    parameters: List<ValidatorManifestParameter>,
+    parameters: List<ValidatorInputParameter>,
     entryIndex: Int,
 ) {
     val seen = mutableSetOf<String>()
     parameters.forEachIndexed { parameterIndex, parameter ->
         require(seen.add(parameter.name)) {
-            "validator manifest entry[$entryIndex].parameters[$parameterIndex].name ${parameter.name} duplicates an earlier annotation parameter"
+            "validator entry[$entryIndex].parameters[$parameterIndex].name ${parameter.name} duplicates an earlier annotation parameter"
         }
     }
 }
@@ -655,7 +480,7 @@ private fun validateAnnotationParameterDefault(
         else -> false
     }
     require(isValid) {
-        "validator manifest entry[$entryIndex].parameters[$parameterIndex].defaultValue $defaultValue is not a valid $type literal"
+        "validator entry[$entryIndex].parameters[$parameterIndex].defaultValue $defaultValue is not a valid $type literal"
     }
 }
 

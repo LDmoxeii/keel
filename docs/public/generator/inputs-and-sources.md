@@ -2,7 +2,35 @@
 
 generator inputs 是作者已经明确写下的架构和设计事实。它们来自 Gradle extension、DB/schema、`design/design.json`、type manifests 和 source-analysis input，而不是来自一次生成后的猜测。输入越清楚，`keelPlan`、`keelGenerate` 和 analysis evidence 越容易审查。
 
-本页解释输入类别和它们回答的问题。精确的 `keel.yaml` 字段、JSON schema、schema comment annotations 和 manifest 格式请查 [keel.yaml](../reference/keel-yaml.md)、[Design JSON](../reference/design-json.md)、[DB Schema Annotations](../reference/db-schema-annotations.md)、[Value Object Manifest](../reference/value-object-manifest.md) 和 [Enum Manifest](../reference/enum-manifest.md)。
+本页解释输入类别和它们回答的问题。精确的 `keel.yaml` 字段、JSON schema、物理 schema 说明和 manifest 格式请查 [keel.yaml](../reference/keel-yaml.md)、[Design JSON](../reference/design-json.md)、[DB Schema](../reference/db-schema.md)、[Value Object Manifest](../reference/value-object-manifest.md) 和 [Enum Manifest](../reference/enum-manifest.md)。
+
+## 模型中的 add-on 制品
+
+在 `keel.yaml` 中启用内置贡献：
+
+```yaml
+pipelineExtensions:
+  keel:
+    contributions:
+      only-engine-validator: {}
+```
+
+制品声明放在 `*.model.yaml`，例如：
+
+```yaml
+extensions:
+  keel:
+    only-engine-validator:
+      - package: account
+        name: ValidAccount
+        message: 账号无效
+        targets: [FIELD]
+        valueType: String
+```
+
+`extensions.<扩展 ID>.<贡献 ID>` 的值是对象或列表。一个贡献跨切片追加声明时，各切片都使用列表，顶层列表按制品集合计算生成身份，私有字段中的嵌套列表则保留顺序。来源文件和切片顺序只用于定位与诊断，不决定制品内容。扩展和贡献 ID 必须同时匹配已安装的 `ArtifactAddonProvider`；声明本身不安装插件。外部插件通过 `keelPipeline` 或 CLI 的 `--plugin` 加载，在 `ArtifactAddonContext.modelInputs` 中逐切片读取 `file`、`path` 和 `content`，自行校验私有字段。核心模型字段仍严格校验。
+
+Validator 生成注解及嵌套校验器骨架；手写校验逻辑和运行时 JSON Schema 不属于模型输入。
 
 ## Gradle Extension
 
@@ -24,13 +52,12 @@ DB/schema 是 persistence surface 输入。它可以表达：
 
 - 哪些 table 对应 Aggregate Root 或 Entity。
 - primary key、foreign key、unique constraint 和 column type。
-- `@RefAggregate=<AggregateName>` 这类同上下文聚合引用事实。
-- `@RefId=<TypeName>` 这类所在上下文外部概念引用身份。
-- `@Type=<TypeName>` 这类 enum 或 Value Object type marker。
+- 物理字段如何映射到 model field，以及主键和约束如何约束该映射。
+- model field 的 `type`、`references` 和 `managed`：例如引用目标、Strong ID/Value Object 类型，以及由策略管理的字段。
 
-schema 能帮助 generator 生成 aggregate family、repository、factory、Strong ID、mapping 和 persistence adapter 相关结构。它不能替代 Aggregate 行为，也不能把外键关系变成跨聚合直接修改权限。
+引用关系和托管策略写在 model field 上；数据库注释只作为描述文本，不是机器输入。普通 `description` 即使含有旧标记样式的文字，也不会改变字段语义。schema 能帮助 generator 生成 aggregate family、repository、factory、Strong ID、mapping 和 persistence adapter 相关结构。它不能替代 Aggregate 行为，也不能把外键关系变成跨聚合直接修改权限。
 
-DB/schema comments 的 supported annotation closed set、relation metadata 依赖规则和 annotation 边界见 [DB Schema Annotations](../reference/db-schema-annotations.md)。
+物理 schema 的列、键、外键和约束边界见 [DB Schema](../reference/db-schema.md)。
 
 ## design/design.json
 

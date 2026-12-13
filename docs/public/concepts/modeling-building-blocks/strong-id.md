@@ -4,7 +4,7 @@ Strong ID 是 typed identifier，用值对象形式表达业务身份。它的�
 
 当多个标识底层类型相同，但业务含义完全不同，或 command、event、repository 之间频繁传递身份值时，应优先使用 Strong ID。它让方法签名、事件字段和持久化映射更接近领域语言，也让读者能直接看出某个 ID 属于哪个聚合或外部对象。
 
-Strong ID 与 Value Object 同属值语义家族，通常位于 domain layer，并被 Aggregate、Entity、Domain Event、Integration Event 和 Repository 接口引用。cap4k 通过物理主键事实和精确的 `@Managed=identifier.*` policy 表达生成、显式赋值或数据库 identity 语义；generator 负责稳定的类型、映射和 managed-field catalog，业务命名、边界归属、跨上下文转换和是否暴露给 published language 仍由人工决定。
+Strong ID 与 Value Object 同属值语义家族，通常位于 domain layer，并被 Aggregate、Entity、Domain Event、Integration Event 和 Repository 接口引用。model field 的 `managed` policy（例如 `identifier.uuid7`、`identifier.assigned` 或 `identifier.database-identity`）表达 ID 的分配语义；物理 schema 声明主键列及其约束。generator 负责稳定的类型、映射和 managed-field catalog，业务命名、边界归属、跨上下文转换和是否暴露给 published language 仍由人工决定。
 
 `identifier.uuid7` 是唯一内置的 application-side Strong ID 分配策略。Aggregate Root 或 owned child 正式进入聚合时，已有且有效的显式 UUID7 值会被保留，缺失值由策略生成，Root 的 `onCreate` 可以看到最终 ID。`identifier.assigned` 要求调用方在 admission 前提供值；`identifier.database-identity` 则保持缺失，直到 Hibernate/数据库执行持久化。数据库自增或数据库分配的 identity 只是 persistence policy，不是 application-side 分配策略。UoW 会在写入前重新验证，但不会在 flush 阶段第一次分配应用侧 ID。
 

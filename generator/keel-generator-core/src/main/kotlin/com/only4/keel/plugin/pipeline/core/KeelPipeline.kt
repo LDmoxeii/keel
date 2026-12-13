@@ -1,6 +1,8 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
+import com.only4.keel.plugin.pipeline.api.GeneratorConfig
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineResult
@@ -42,6 +44,11 @@ import java.nio.file.Path
  * 内置能力目录。CLI 与 Gradle 插件共用这一份清单，不各自维护 Provider 列表。
  */
 object KeelPipeline {
+    /** Only authoring model aggregates imply generation. Preserve explicit provider options. */
+    fun modelConfig(config: ProjectConfig, hasAggregates: Boolean): ProjectConfig =
+        if (!hasAggregates || "aggregate" in config.generators) config
+        else config.copy(generators = config.generators + ("aggregate" to GeneratorConfig()))
+
     fun authoringSourceProviders(model: KeelModel): List<SourceProvider> = listOf(
         ModelSchemaSourceProvider(model),
         ModelDesignSourceProvider(model),
@@ -152,7 +159,9 @@ object KeelRunnerAssembly {
             includePlanItem = if (generatedSourcesOnly) {
                 { item -> item.outputKind in GeneratedSourcePaths.generatedOutputKinds }
             } else {
-                { true }
+                // Only the generated-source lane owns route cleanup, including the last removed route.
+                // Authoring render/update must not write a second, unmanaged copy of the registration.
+                { item -> item.generatorId != "endpoint" || item.outputKind != ArtifactOutputKind.GENERATED_SOURCE }
             },
             artifactAddons = runtime.artifactAddons,
             managedFieldPolicies = runtime.managedFieldPolicies,

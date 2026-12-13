@@ -55,6 +55,63 @@ class CliPluginLoadingTest {
     }
 
     @Test
+    fun externalAddonOwnsPrivateShapeAndReceivesOnlyItsSlice(@TempDir tempDir: Path) {
+        val project = CliTestSupport.copyParityFixture(tempDir.resolve("project"))
+        CliTestSupport.enableTemplateOverride(project)
+        val template = project.resolve("codegen/templates/addons/${BasePluginProvider.ADDON_ID}/plugin-marker.peb")
+        Files.createDirectories(template.parent)
+        Files.writeString(template, "{{ marker }}")
+        val jar = tempDir.resolve("custom.jar")
+        CliTestSupport.createPluginJar(jar, SinglePluginProvider::class.java.name)
+        val slice = project.resolve("model/custom.model.yaml")
+        val out = tempDir.resolve("out")
+        fun render(label: String): CliRun {
+            Files.writeString(slice, """
+                extensions:
+                  cli-test-plugin:
+                    SinglePluginProvider-addon: { label: "$label" }
+            """.trimIndent())
+            return CliTestSupport.run("render", "--project", project.toString(), "--out", out.toString(), "--plugin", jar.toString())
+        }
+        val invalid = render("")
+        assertTrue(invalid.exit != 0)
+        assertTrue(invalid.stderr.contains("custom.model.yaml:extensions.cli-test-plugin.SinglePluginProvider-addon: label required"), invalid.stderr)
+        val valid = render("green")
+        assertEquals(0, valid.exit, valid.stderr)
+        assertEquals("green", Files.readString(out.resolve("plugin-marker.txt")).trim())
+    }
+
+    @Test
+    fun validatorRendersFromModelWithoutExternalFiles(@TempDir project: Path) {
+        Files.writeString(project.resolve("keel.yaml"), """
+            project: {basePackage: com.example, layout: multi-module}
+            modules: {contract: contract, domain: domain, application: application, adapter: adapter, start: start}
+            pipelineExtensions:
+              keel:
+                contributions:
+                  only-engine-validator: {}
+        """.trimIndent())
+        Files.writeString(Files.createDirectories(project.resolve("model")).resolve("sample.model.yaml"), """
+            project: {name: demo}
+            extensions:
+              keel:
+                only-engine-validator:
+                  - package: com.example.application.commands
+                    name: ValidConfig
+                    message: invalid
+                    targets: [FIELD, VALUE_PARAMETER]
+                    valueType: com.fasterxml.jackson.databind.JsonNode
+        """.trimIndent())
+        val out = project.resolve("out")
+        val cli = CliTestSupport.run("render", "--project", project.toString(), "--out", out.toString())
+        assertEquals(0, cli.exit, cli.stderr)
+        val source = Files.readString(out.resolve("application/src/main/kotlin/com/example/application/commands/ValidConfig.kt"))
+        assertTrue(source.contains("package com.example.application.commands"))
+        assertTrue(source.contains("annotation class ValidConfig("))
+        assertTrue(source.contains("class Validator : ConstraintValidator<ValidConfig, JsonNode>"))
+    }
+
+    @Test
     fun duplicatePluginIdFails(@TempDir tempDir: Path) {
         val jar = tempDir.resolve("duplicate-plugin.jar")
         CliTestSupport.createPluginJar(
@@ -97,6 +154,11 @@ class CliPluginLoadingTest {
                         moduleRole = "project",
                         templateId = "addons/${ADDON_ID}/plugin-marker.peb",
                         outputPath = "plugin-marker.txt",
+                        context = context.modelInputs.singleOrNull()?.let { input ->
+                            val label = (input.content as Map<*, *>)["label"] as? String
+                            require(!label.isNullOrBlank()) { "${input.file}:${input.path}: label required" }
+                            mapOf("marker" to label)
+                        }.orEmpty(),
                         conflictPolicy = ConflictPolicy.SKIP,
                     ),
                 )

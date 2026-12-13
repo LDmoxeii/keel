@@ -20,7 +20,7 @@ plugins {
 | `keelGenerate` | `managed_outputs` | `true` | source-generation plan | 写出 source-generation plan 中的文件 |
 | `keelGenerateSources` | `managed_outputs` | `true` | generated source/resource task config | `<module>/build/generated/keel/main/kotlin` 与 `<module>/build/generated/keel/main/resources` |
 | `keelUpdate` | `managed_outputs` | `true` | `keel.lock`、模型切片、当前与历史生成器 | 重写 `SHARED` 产物（三方合并），校验 `OWNED` 产物，冲突以标记保留 |
-| `keelAccept` | `managed_outputs` | `true` | `keel.lock` 与已解决冲突的产物 | 推进 `keel.lock` 到当前模型 commit 与生成器版本 |
+| `keelAccept` | `managed_outputs` | `true` | `keel.lock` 与已解决冲突的产物 | 推进 `keel.lock` 到已渲染的生成指纹与最终源码哈希 |
 | `keelAnalysisPlan` | `build_evidence_only` | `false` | `analysis.inputDirs` | `build/keel/analysis-plan.json` |
 | `keelAnalysisGenerate` | `managed_outputs` | `false` | analysis plan | 导出固定根下的 Flow JSON、archify candidates 与 detail 子图 |
 <!-- /CAPABILITY_CONTRACT:PUBLIC_TASKS -->

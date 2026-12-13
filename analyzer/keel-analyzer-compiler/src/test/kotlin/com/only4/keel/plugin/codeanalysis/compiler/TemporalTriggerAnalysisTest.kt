@@ -63,6 +63,42 @@ class TemporalTriggerAnalysisTest {
     }
 
     @Test
+    fun `scheduled method sending singleton command emits temporal trigger evidence`() {
+        val outputDir = compileWithCap4kPlugin(
+            applicationContractSources(
+                """
+                package demo
+
+                import com.only4.keel.ddd.core.application.command.Command
+                import com.only4.keel.ddd.core.application.command.CommandSupervisor
+                import org.springframework.scheduling.annotation.Scheduled
+
+                object RefreshCatalogCmd { data object Request : Command<Unit> }
+
+                class CatalogSchedule(private val commands: CommandSupervisor) {
+                    @Scheduled
+                    fun refresh() {
+                        commands.send(RefreshCatalogCmd.Request)
+                    }
+                }
+                """.trimIndent()
+            )
+        )
+
+        val nodes = outputDir.resolve("nodes.json").toFile().readText()
+        val rels = outputDir.resolve("rels.json").toFile().readText()
+
+        assertTrue(nodes.contains("\"id\":\"demo.CatalogSchedule::refresh\""), nodes)
+        assertTrue(nodes.contains("\"type\":\"temporaltriggermethod\""), nodes)
+        assertTrue(
+            rels.contains(
+                "{\"fromId\":\"demo.CatalogSchedule::refresh\",\"toId\":\"demo.RefreshCatalogCmd.Request\",\"type\":\"TemporalTriggerMethodToCommand\"}"
+            ),
+            rels,
+        )
+    }
+
+    @Test
     fun `scheduled query and capability calls do not emit temporal command evidence`() {
         val outputDir = compileWithCap4kPlugin(
             applicationContractSources(

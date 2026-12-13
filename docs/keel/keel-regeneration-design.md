@@ -35,7 +35,7 @@
 ## 3. 三方从哪来
 
 ```text
-Base   = render(项目根@lock.model.commit, generator@lock.generator)
+Base   = 已验证的 pending 或重放的纯生成树
 Theirs = render(项目根@工作区,            generator@当前版本)
 Ours   = 工作区实际文件
 ```
@@ -71,7 +71,9 @@ render(root, generator) =
 
 不提交 Base 文件树。模型在 git 里、生成器版本可固定，Base 天然可重放（D-024）。
 
-取历史子树用 `git archive <commit> model keel.yaml codegen | tar -x -C <tmp>`，字节保真；不要用 `git show x > file`（PowerShell 重定向会改编码）。
+按顺序使用 `build/keel/regeneration/pending/` 中校验通过且属于本轮的纯候选、与工作区锁指纹一致的当前输入、当前 HEAD 树中完整指纹匹配的已提交锁和输入。没有可验证来源时报 `BASELINE_UNAVAILABLE`，恢复匹配的锁、输入与插件后重试。只有工作区和 HEAD 均无锁才收养。
+
+正式 update 在源码写入后发布纯 Theirs 快照，最后原子替换锁。dry-run 不写入。Keel 不改变 Git index 或提交；用户将输入、锁与代码一次提交。
 
 ### 3.4 render 必须是纯函数
 
@@ -88,7 +90,7 @@ render(root, generator) =
 存输入与指纹，不存内容（D-029、D-036）：
 
 ```yaml
-schema: keel.lock/v1
+schema: keel.lock/v2
 generator:
   coordinate: io.github.ldmoxeii:keel-generator
   version: 0.6.0-dev
@@ -96,8 +98,11 @@ config:
   file: keel.yaml
   digest: "sha256:..."
 model:
-  commit: "<40 位 commit>"
   digest: "sha256:..."        # 装配后的完整模型摘要，不是切片清单
+extensions:
+  digest: "sha256:..."
+generation:
+  fingerprint: "sha256:..."
 outputs:
   - path: adapter/src/main/kotlin/.../XxxEndpointHandler.kt
     merged: "sha256:..."      # 上次合并落盘的最终内容
@@ -111,7 +116,7 @@ suppressed: []                # 用户主动删除、不再重建的路径
 
 - 与磁盘比对 `merged`，判断"用户动过没有"；对得上走快速路径；
 - 本次不再出现的 path 就是过期文件清单；
-- `merged` 对得上才允许跟随模板删除。
+- 只有磁盘内容与纯 Base 一致才跟随模板删除。
 
 `config.digest` 取 `keel.yaml` **原始字节**的 sha256（D9）：规范化配置含按项目根解析出的绝对路径，跨机器必然漂移；原始字节是最小且确定的输入。
 
@@ -123,7 +128,7 @@ suppressed: []                # 用户主动删除、不再重建的路径
 2. 否则查 `<generatorHome>/<version>/bin/keel`（Windows 为 `keel.bat`），`generatorHome` 默认 `~/.keel/generators`，可由 `keel.yaml` 的 `regeneration.generatorHome` 覆盖；
 3. 查不到或该版本渲染失败 → 退出码 4，消息给出缺失版本、查找路径与安装方式（把对应版本 `installDist` 解压到该目录）。
 
-不做网络拉取。已发布版本由使用者保留；`lock.generator.version` 足以让任何一台机器重建 Base。
+不做网络拉取。已发布版本由使用者保留；还需精确匹配扩展字节和输入指纹。
 
 字段与生命周期的完整约定见 [keel-lock-design.md](./keel-lock-design.md)。
 
@@ -131,16 +136,16 @@ suppressed: []                # 用户主动删除、不再重建的路径
 
 ### 5.1 前置条件（D-030）
 
-- `keel.yaml`、`model/`、`codegen/` 无未提交改动（退出码 4，列出脏文件）；
-- `lock.model.commit` 在当前仓库存在（退出码 4）；
+- 必须能验证唯一纯 Base，首次收养除外；
+- 没有有效 pending 时，只可自重放匹配工作区输入的锁，或重放 HEAD 中指纹匹配的锁与输入；否则退出 4。
 - `lock.generator.version` 可解析（退出码 4，见 §4.1）；
 - 目标文件已存在但 lock 里没有记录 → `UNMANAGED_PATH_OCCUPIED`，不覆盖，退出码 3。
 
-只要求模型干净，不要求全工作区干净——因为用 `git merge-file` 而非 `git apply -3`，不需要 index（D-033）。
+允许未提交的配置、模型、codegen、lock 与手写改动——因为用 `git merge-file` 而非 `git apply -3`，不需要 index（D-033）。
 
 ### 5.1.1 首次运行：收养
 
-项目没有 `keel.lock` 时，`keel update` 是收养运行：正常渲染 T；磁盘不存在则写 T；已存在则**原样保留**；随后为所有 `CHECKED_IN_SOURCE` 路径写 lock，`merged = sha(磁盘当前内容)`，`model.commit = HEAD`。收养按定义零冲突，因此直接写 lock。
+项目没有 `keel.lock` 时，`keel update` 是收养运行：正常渲染 T；磁盘不存在则写 T；已存在则**原样保留**；随后为所有 `CHECKED_IN_SOURCE` 路径写 lock，`merged = sha(磁盘当前内容)`。收养按定义零冲突，因此直接写 lock。
 
 这一步是棕地能用的前提：没有它，所有已存在文件永远"无记录、不覆盖"，模板升级永远到不了项目里。
 
@@ -152,17 +157,19 @@ suppressed: []                # 用户主动删除、不再重建的路径
 |---|---|---|
 | 新增 | `∈T`，`∉B`，`∉O` | 写入 T |
 | 路径已被占用 | `∈T`，`∉B`，`∉L`，`∈O` 且内容不等 | 不覆盖，报告 `UNMANAGED_PATH_OCCUPIED`，退出码 3 |
-| 模板已移除 | `∈B`，`∉T` | `sha(O)==L[path]` → 删除；否则保留并报告 |
-| 未改动的已有文件 | `∈B∩T` 且 `sha(O)==L[path]` | 直接写 T |
+| 模板已移除 | `∈B`，`∉T` | `LF(O)==LF(B)` → 删除；否则保留并报告 |
+| 未改动的已有文件 | `∈B∩T` 且 `LF(O)==LF(B)` | 直接写 T |
 | 两边都没动 | `sha(B)==sha(T)` | 跳过 |
 | 用户主动删除 | `∈T∩L`，`∉O` | 不重建，记入 `suppressed` |
 | 需要合并 | 其余 | 走 5.3 |
 
-删除集合只由 `L − T` 计算：Base 是旧模型的全量渲染树，其中包含不进 lock 的 `GENERATED_SOURCE`，不能拿它判定"模板已移除"。
+删除候选取锁和纯 Base 路径的并集，排除仍生成和已抑制路径；不纳入 build 产物。
 
 Windows 上工作区可能是 CRLF、生成物是 LF。合并前把 Ours / Base / Theirs 统一成 LF，合并后若原文件是 CRLF 再还原，避免整文件假冲突。
 
 ### 5.3 合并
+
+沿用[再生成基线合同](../comet/specs/keel-regeneration-baseline/spec.md)选择的纯 Base。对于受管 shared Kotlin 文件，如果两侧都只增加无同名歧义的普通显式 import，就在三个临时输入中将导入块对齐为有序并集，再执行下方文本合并。其余情况不改临时输入。此步骤不回写纯快照或改变锁推进条件。
 
 ```bash
 cp <O> <staging/path>            # merge-file 原地改写第一个参数
@@ -185,19 +192,19 @@ git merge-file --diff3 \
 
 ```text
 lock.generator    = 当前版本
-lock.model.commit = HEAD
+lock.generation.fingerprint = 完整生成身份摘要
 lock.model.digest = sha256(装配后的完整模型)
 lock.outputs      = { path, merged: sha256(写盘内容) }
 ```
 
-有冲突不动 lock，重跑以同一 Base 重放，结果确定可重试。解决冲突后由 `keel accept` 推进：
+有冲突保留 lock，保存纯 Theirs 作为下一轮 Base。解决冲突后由 `keel accept` 推进：
 
 ```text
 keel update    # 生成 + 合并，有冲突就停
 keel accept    # 确认：推进 lock，outputs.merged 更新为磁盘现状
 ```
 
-`accept` 检测到冲突标记即拒绝执行（D-031）。
+`accept` 检测到冲突标记即拒绝执行。当前指纹必须匹配有效 pending 或可重放 HEAD，否则报 `INPUTS_CHANGED_AFTER_RENDER`，先重新 update。
 
 ### 5.6 退出码（D-018）
 
@@ -206,7 +213,7 @@ keel accept    # 确认：推进 lock，outputs.merged 更新为磁盘现状
 | `0` | 成功 | render / update / accept 正常完成，或 `no model change` |
 | `2` | 配置/模型/插件装载错误 | `sources`、模型装配失败、lock 损坏、模板 jar 装载失败 |
 | `3` | 冲突或路径/所有权冲突 | 合并产生标记、`UNMANAGED_PATH_OCCUPIED`、`OWNED_FILE_DRIFT` |
-| `4` | 前置条件不满足 | 脏工作区、lock commit 不存在、生成器版本不可用 |
+| `4` | 前置条件不满足 | 无可重放基线、接受前输入变化、生成器版本不可用 |
 | `1` | 内部错误 | 模板语法错误等生成器缺陷 |
 
 每次失败 stdout 不写半截摘要；错误写 stderr。
@@ -261,7 +268,7 @@ pipeline extension 现在是 `project(...)` 依赖，本地构建、无版本号
 
 共同点：**没有一家把 Base 文件树提交进仓库**，持久化的都是"能重建 Base 的输入"。Keel 的 `keel.lock` 是同一思路（D-024）。
 
-可迁移的四条：Base 用重渲染而不是存文件；更新前要求模型干净；冲突标记是提交门禁不是编译门禁；漂移检测做成命令（`cruft check` / `copier check-update` → `keel check`）。
+可迁移的四条：Base 用重渲染而不是存文件；更新前验证纯生成基线；冲突标记是提交门禁不是编译门禁；漂移检测做成命令（`cruft check` / `copier check-update` → `keel check`）。
 
 Mergiraf 一类 CST 结构化合并不解决"Base 从哪来"，它只替换合并引擎，属 D-025 的升级项。
 

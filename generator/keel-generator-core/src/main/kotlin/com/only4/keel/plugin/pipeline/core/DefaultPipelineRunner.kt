@@ -1,5 +1,7 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
+import com.only4.keel.plugin.pipeline.api.ArtifactModelInput
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
@@ -17,6 +19,7 @@ import com.only4.keel.plugin.pipeline.api.OwnedManagedFieldPolicyDefinition
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.renderer.api.ArtifactRenderer
+import com.only4.keel.plugin.pipeline.source.model.ModelSchemaSourceProvider
 
 class DefaultPipelineRunner(
     private val sources: List<SourceProvider>,
@@ -43,17 +46,28 @@ class DefaultPipelineRunner(
 
         val snapshots = sources.map { it.collect(config) }
 
-        val assembly = assembler.assemble(config, snapshots, managedFieldPolicyDefinitions(config))
+        val modelSchema = sources.filterIsInstance<ModelSchemaSourceProvider>().firstOrNull()
+        val assemblyConfig = KeelPipeline.modelConfig(config, modelSchema?.hasAggregates == true)
+        val assembly = assembler.assemble(assemblyConfig, snapshots, managedFieldPolicyDefinitions(config))
         val model = assembly.model
 
         val builtInPlanItems = generators
             .filter { generator ->
-                generator.descriptor.activation != PipelineCapabilityActivation.EXPLICIT_CONFIGURATION ||
-                    generator.id in config.generators
+                when (generator.id) {
+                    // A non-model schema still requires explicit aggregate configuration.
+                    "aggregate" -> modelSchema?.hasAggregates ?: (generator.id in config.generators)
+                    else -> generator.descriptor.activation != PipelineCapabilityActivation.EXPLICIT_CONFIGURATION ||
+                        generator.id in config.generators
+                }
             }
             .flatMap { it.plan(config, model) }
             .map { ProvenancedPlanItem(it) }
 
+        val inputs = modelSchema?.extensions.orEmpty().groupBy { ArtifactAddonId(it.extensionId, it.contributionId) }
+        val installed = artifactAddons.map { ArtifactAddonId(it.extensionId, it.contribution.id) }.toSet()
+        val warnings = inputs.filterKeys { it !in installed }.values.flatten().map {
+            "${it.file}:${it.path}: artifact add-on not installed"
+        }
         val addonPlanItems = artifactAddons.flatMap { binding ->
             val provider = binding.contribution
             val providerOptions = config.pipelineExtensions[binding.extensionId]
@@ -67,11 +81,13 @@ class DefaultPipelineRunner(
                         config = config,
                         model = model,
                         options = providerOptions,
+                        modelInputs = inputs[ArtifactAddonId(binding.extensionId, provider.id)].orEmpty()
+                            .map { ArtifactModelInput(it.file, it.path, it.content) },
                     )
                 )
             } catch (ex: Exception) {
                 throw IllegalStateException(
-                    "Addon provider ${provider.id} failed while planning artifacts",
+                    "Addon provider ${provider.id} failed while planning artifacts: ${ex.message}",
                     ex,
                 )
             }.also { items ->
@@ -96,7 +112,8 @@ class DefaultPipelineRunner(
             planItems = planItems,
             renderedArtifacts = renderedArtifacts,
             writtenPaths = writtenPaths,
-            warnings = emptyList(),
+            warnings = warnings,
+            installedAddons = installed,
             managedFieldPolicies = model.managedFieldPolicies,
             diagnostics = assembly.diagnostics,
         )

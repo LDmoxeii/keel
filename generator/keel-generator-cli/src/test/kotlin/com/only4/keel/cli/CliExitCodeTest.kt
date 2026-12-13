@@ -22,7 +22,7 @@ class CliExitCodeTest {
         assertEquals("", cli.stderr)
         val lines = cli.stdout.trim().lines()
         assertEquals(1, lines.size)
-        assertTrue(lines.single().startsWith("rendered 3 artifacts into "))
+        assertTrue(lines.single().startsWith("rendered 4 artifacts into "))
     }
 
     @Test

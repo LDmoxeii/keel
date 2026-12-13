@@ -13,6 +13,7 @@ import com.only4.keel.plugin.pipeline.api.AggregateIdReferenceSnapshot
 import com.only4.keel.plugin.pipeline.api.ArtifactSelectionModel
 import com.only4.keel.plugin.pipeline.api.DesignSpecEntry
 import com.only4.keel.plugin.pipeline.api.DesignSpecSnapshot
+import com.only4.keel.plugin.pipeline.api.EndpointHttpRoute
 import com.only4.keel.plugin.pipeline.api.SemanticFieldSnapshot
 
 /**
@@ -51,6 +52,13 @@ object ModelDesignProjection {
                     modelElementId = "endpoints.${endpoint.name}",
                     description = endpoint.description.orEmpty(),
                     operationName = endpoint.resolvedOperationId,
+                    httpRoute = if (endpoint.transport == Transport.HTTP) {
+                        EndpointHttpRoute(
+                            requireNotNull(endpoint.method).trim().uppercase(),
+                            requireNotNull(endpoint.path),
+                            endpoint.noResponseBody,
+                        )
+                    } else null,
                     aggregates = emptyList(),
                     artifacts = if (endpoint.transport == Transport.EVENT) {
                         listOf(ArtifactSelectionModel("endpoint"))
@@ -60,7 +68,13 @@ object ModelDesignProjection {
                             ArtifactSelectionModel("endpoint-handler"),
                         )
                     },
-                    fields = valueFields(model, endpoint.input),
+                    fields = valueFields(model, endpoint.input).map { field ->
+                        if (endpoint.pageElement == null) field else when (field.name) {
+                            "pageNum" -> field.copy(defaultValue = "1")
+                            "pageSize" -> field.copy(defaultValue = "10")
+                            else -> field
+                        }
+                    },
                     resultFields = valueFields(model, endpoint.output),
                 )
             } + model.events.values

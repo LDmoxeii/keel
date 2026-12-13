@@ -23,6 +23,41 @@ class KeelModelLoaderTest {
     }
 
     @Test
+    fun privateInputsRetainSliceAndStructureWithoutAnInstalledProvider() {
+        TestModels.write(tempDir, "a.model.yaml", """
+            project: { name: demo }
+            extensions:
+              acme.test:
+                badges: [{custom: [true, 3, "003", "123", "true", null]}]
+        """)
+        TestModels.write(tempDir, "b.model.yaml", """
+            extensions:
+              acme.test:
+                badges: [{custom: []}]
+        """)
+        val model = TestModels.loadDir(tempDir)
+        assertEquals(listOf("a.model.yaml", "b.model.yaml"), model.extensions.map { it.file })
+        assertEquals("extensions.acme.test.badges", model.extensions.first().path)
+        val badges = TestModels.parseYaml(model.canonicalYaml())["extensions"]["acme.test"]["badges"]
+        assertEquals(TestModels.parseYaml("""[{custom: []}, {custom: [true, 3, "003", "123", "true", null]}]"""), badges)
+    }
+
+    @Test
+    fun extensionBoundaryDoesNotRelaxCoreValidation() {
+        for (invalid in listOf("oops", "{foo: []}", "{foo: {bar: true}}", "{'': {bar: []}}")) {
+            TestModels.write(tempDir, "a.model.yaml", "project: { name: demo }\nextensions: $invalid")
+            val error = org.junit.jupiter.api.assertThrows<ModelException> { TestModels.loadDir(tempDir) }
+            assertEquals(ErrorCode.MODEL_SHAPE, error.code)
+            assertEquals("a.model.yaml", error.file)
+        }
+        TestModels.write(tempDir, "a.model.yaml", """
+            project: { name: demo, descrption: typo }
+            extensions: {foo: {bar: {descrption: private}}}
+        """)
+        TestModels.assertModelError(ErrorCode.MODEL_SHAPE, "a.model.yaml", "project.descrption") { TestModels.loadDir(tempDir) }
+    }
+
+    @Test
     fun assemblyIsOrderIndependent() {
         val forward = TestModels.loadExamples(TestModels.slices).canonicalYaml()
         val reverse = TestModels.loadExamples(TestModels.slices.reversed()).canonicalYaml()

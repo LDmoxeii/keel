@@ -39,6 +39,7 @@ enum class ManagedValueAuthority {
 data class PersistenceParticipation(
     val insert: ManagedValueAuthority,
     val update: ManagedValueAuthority,
+    val delete: ManagedValueAuthority = ManagedValueAuthority.NONE,
 )
 
 sealed interface ManagedFieldRuntimeSupport {

@@ -42,19 +42,6 @@ object Git {
         return result.output.trim()
     }
 
-    fun commitExists(projectDir: Path, commit: String): Boolean =
-        run(projectDir, "cat-file", "-e", "$commit^{commit}").exitCode == 0
-
-    fun dirtyPaths(projectDir: Path, vararg paths: String): List<String> {
-        val result = run(projectDir, "status", "--porcelain", "--", *paths)
-        if (result.exitCode != 0) {
-            throw KeelPreconditionException("$projectDir: 期望 读取 git 状态；实际 ${result.output.trim()}")
-        }
-        return result.output.lineSequence()
-            .map { line -> line.trim() }
-            .filter { line -> line.isNotEmpty() }
-            .toList()
-    }
 }
 
 data class ProcessResult(

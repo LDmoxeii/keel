@@ -43,6 +43,7 @@ object KeelModelLoader {
     private fun load(paths: ModelPaths, origin: String): KeelModel {
         val files = discover(paths, origin)
         val sites = linkedMapOf<String, MutableList<Site>>()
+        val extensions = mutableListOf<ModelExtension>()
         for (file in files) {
             val fileName = file.fileName.toString()
             val root = parseYaml(file, fileName)
@@ -53,12 +54,26 @@ object KeelModelLoader {
                 )
             }
             validateSchema(root, fileName)
+            root.get("extensions")?.fields()?.forEach { (owner, contributions) ->
+                contributions.fields().forEach { (id, value) ->
+                    extensions += ModelExtension(owner, id, fileName, yamlMapper.convertValue(value, Any::class.java))
+                }
+            }
             collect(root, fileName, sites)
         }
         rejectDuplicates(sites)
         val assembled = assemble(sites)
         validateSchema(assembled, "assembled")
-        return buildModel(assembled, sites, files)
+        // Arrays can span slices. Opaque objects have no generic merge semantics.
+        extensions.groupBy { it.extensionId to it.contributionId }.values.forEach { inputs ->
+            if (inputs.size > 1 && inputs.any { it.content !is List<*> }) {
+                throw ModelException(
+                    ErrorCode.DUPLICATE_DEFINITION, inputs.last().file, inputs.last().path,
+                    "跨切片声明同一贡献须使用列表；已在 ${inputs.first().file} 定义",
+                )
+            }
+        }
+        return buildModel(assembled, sites, files, extensions)
     }
 
     // ---------------------------------------------------------------- 配置与发现
@@ -269,6 +284,7 @@ object KeelModelLoader {
         assembled: JsonNode,
         sites: Map<String, List<Site>>,
         files: List<Path>,
+        extensions: List<ModelExtension>,
     ): KeelModel {
         fun fileOf(path: String): String = sites[path]?.first()?.file ?: "assembled"
 
@@ -369,14 +385,22 @@ object KeelModelLoader {
                     "期望 paging 仅用于 query；实际 kind=${kind.wire}",
                 )
             }
+            val input = buildValueFields(node.get("input"), "$path.input", file, typeKinds, aggregateNames)
+            val element = optionalText(node, "pageElement")
+            val output = if (element != null) {
+                standardPage(element, kind == OperationKind.QUERY, input, node, file, path, typeKinds)
+            } else {
+                buildValueFields(node.get("output"), "$path.output", file, typeKinds, aggregateNames)
+            }
             operations[name] = OperationSpec(
                 name = name,
                 kind = kind,
                 context = contextName,
                 description = optionalText(node, "description"),
-                paging = paging,
-                input = buildValueFields(node.get("input"), "$path.input", file, typeKinds, aggregateNames),
-                output = buildValueFields(node.get("output"), "$path.output", file, typeKinds, aggregateNames),
+                paging = paging || element != null,
+                input = input,
+                output = output,
+                pageElement = element,
             )
         }
 
@@ -479,7 +503,22 @@ object KeelModelLoader {
                     "期望 入口声明 context；实际 缺少",
                 )
             }
+            val input = buildValueFields(node.get("input"), "$path.input", file, typeKinds)
+            val element = optionalText(node, "pageElement")
+            val output = if (element != null) {
+                standardPage(element, transport == Transport.HTTP, input, node, file, path, typeKinds)
+            } else {
+                buildValueFields(node.get("output"), "$path.output", file, typeKinds)
+            }
+            val noResponseBody = optionalText(node, "responseBody") == "none"
+            if (noResponseBody && (transport != Transport.HTTP || output.isNotEmpty())) {
+                throw ModelException(
+                    ErrorCode.MODEL_SHAPE, file, "$path.responseBody",
+                    "responseBody: none requires an HTTP endpoint without output or pageElement",
+                )
+            }
             endpoints[name] = EndpointSpec(
+                noResponseBody = noResponseBody,
                 name = name,
                 transport = transport,
                 context = endpointContext,
@@ -488,8 +527,9 @@ object KeelModelLoader {
                 event = optionalText(node, "event"),
                 operationId = optionalText(node, "operationId"),
                 description = optionalText(node, "description"),
-                input = buildValueFields(node.get("input"), "$path.input", file, typeKinds),
-                output = buildValueFields(node.get("output"), "$path.output", file, typeKinds),
+                input = if (element == null) input else standardPageParameters + input,
+                output = output,
+                pageElement = element,
             )
         }
 
@@ -567,6 +607,7 @@ object KeelModelLoader {
             endpoints = endpoints,
             types = types,
             sources = files,
+            extensions = extensions,
         )
     }
 
@@ -607,6 +648,31 @@ object KeelModelLoader {
             references = references,
             onDelete = onDelete,
             defaultValue = optionalText(node, "default"),
+        )
+    }
+
+    private fun standardPage(
+        element: String,
+        supported: Boolean,
+        input: Map<String, ValueFieldSpec>,
+        node: JsonNode,
+        file: String,
+        path: String,
+        typeKinds: Map<String, TypeKind>,
+    ): Map<String, ValueFieldSpec> {
+        if (!supported || node.has("output") || node.get("paging")?.asBoolean() == false ||
+            standardPageParameters.keys.any { it in input }
+        ) {
+            throw ModelException(
+                ErrorCode.MODEL_SHAPE, file, "$path.pageElement",
+                "pageElement 仅用于 query 或 HTTP 入口，不与 output、paging: false 或手写分页参数并用",
+            )
+        }
+        val items = FieldType.ListOf(FieldType.Named(element))
+        resolveValueType(items, "$path.pageElement", file, typeKinds)
+        return standardPageParameters + mapOf(
+            "totalCount" to ValueFieldSpec("totalCount", FieldType.Named("long"), required = true),
+            "items" to ValueFieldSpec("items", items, required = true),
         )
     }
 

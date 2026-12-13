@@ -19,7 +19,7 @@ abstract class KeelGenerateSourcesTask : DefaultTask() {
     private var cachedConfig: ProjectConfig? = null
 
     private fun currentConfig(): ProjectConfig =
-        cachedConfig ?: generatedSourceTaskConfig(keelProjectConfig(project)).also { cachedConfig = it }
+        cachedConfig ?: generatedSourceTaskConfig(keelAuthoringConfig(project)).also { cachedConfig = it }
 
     @get:Input
     val inputSnapshot: String
