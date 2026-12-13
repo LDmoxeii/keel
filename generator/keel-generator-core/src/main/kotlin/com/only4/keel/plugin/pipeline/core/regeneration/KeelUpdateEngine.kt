@@ -39,18 +39,27 @@ class KeelUpdateEngine(
         val lockPath = projectDir.resolve(config.regeneration.lockFile)
         val working = KeelLockCodec.read(lockPath)
         val theirs = renderTheirs(config)
+        theirs.entries.firstOrNull { ConflictMarkerScanner.hasMarkers(it.value.content) }?.let {
+            throw KeelConflictException("conflict markers in rendered source: ${it.key}")
+        }
         val identity = generationIdentity(projectDir, currentVersion, modelDigest, pluginJars)
         val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
         val committed by lazy { replay.committed() }
         val lock = working ?: committed
-        checkSourceTargets(projectDir, theirs.keys + lock?.outputs.orEmpty().map { it.path })
-        if (lock == null) return adopt(identity, theirs, lockPath)
         val pending = try {
             working?.let { Pending(projectDir).read(it) }
         } catch (failure: KeelPreconditionException) {
             err.println(failure.message)
             null
         }
+        val conflict = pending?.takeIf { it.conflict }
+        preflightRegeneration(
+            projectDir,
+            theirs.keys + lock?.outputs.orEmpty().map { it.path } + conflict?.tree.orEmpty().keys,
+            config.regeneration.lockFile,
+            generatedArtifacts.map { it.outputPath },
+        )
+        if (lock == null) return adopt(identity, theirs, lockPath)
         val replayLock = if (pending == null && working?.fingerprint != identity.fingerprint) {
             committed ?: throw KeelPreconditionException(
                 "BASELINE_UNAVAILABLE: no valid pending, working inputs changed, missing HEAD lock; restore matching inputs and lock",
@@ -61,7 +70,7 @@ class KeelUpdateEngine(
             replayLock != null -> replay.replay(replayLock, generatorHome(config))
             else -> theirs.mapValues { it.value.content }
         }
-        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.takeIf { it.conflict }, replayLock?.outputsByPath)
+        return applyRegeneration(identity, lock, base, theirs, lockPath, conflict, replayLock?.outputsByPath)
     }
 
     private fun adopt(
@@ -69,21 +78,13 @@ class KeelUpdateEngine(
         theirs: Map<String, TheirsArtifact>,
         lockPath: Path,
     ): Int {
-        val writes = mutableListOf<String>()
-        val kept = mutableListOf<String>()
-        theirs.toSortedMap().forEach { (path, artifact) ->
-            val target = projectDir.resolve(path)
-            if (Files.exists(target)) {
-                kept += path
-            } else {
-                writes += path
-                if (!dryRun) {
-                    Files.createDirectories(target.parent)
-                    Files.writeString(target, artifact.content)
-                }
-            }
-        }
+        val (kept, writes) = theirs.keys.partition { Files.exists(projectDir.resolve(it)) }
         if (!dryRun) {
+            for (path in writes) {
+                val target = projectDir.resolve(path)
+                Files.createDirectories(target.parent)
+                Files.writeString(target, theirs.getValue(path).content)
+            }
             writeGeneratedArtifacts()
             val outputs = theirs.keys.sorted().filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
                 .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
@@ -131,9 +132,6 @@ class KeelUpdateEngine(
                 if (!Files.isRegularFile(target)) {
                     continue
                 }
-                if (ConflictMarkerScanner.hasMarkers(target)) {
-                    throw KeelConflictException("unresolved conflict markers: $path")
-                }
                 if (Files.readString(target).toLf() == base[path]?.toLf()) {
                     deletes += path
                 } else {
@@ -164,10 +162,6 @@ class KeelUpdateEngine(
                     unmanaged += path
                     continue
                 }
-                val disk = Files.readString(target)
-                if (ConflictMarkerScanner.hasMarkers(disk)) {
-                    throw KeelConflictException("unresolved conflict markers: $path")
-                }
                 if (artifact.ownership == ArtifactOwnership.OWNED) {
                     val diskSha = Digests.sha256File(target)
                     val expected = if (conflict != null) conflict.expectedOwned(path, recorded) else recorded
@@ -185,6 +179,7 @@ class KeelUpdateEngine(
                     continue
                 }
 
+                val disk = Files.readString(target)
                 val diskNormalizedSha = Digests.sha256(disk.toLf())
                 when {
                     // 磁盘等于 Base：没有手改，直接换成本次生成结果。

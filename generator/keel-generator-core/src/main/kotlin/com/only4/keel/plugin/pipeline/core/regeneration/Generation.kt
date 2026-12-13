@@ -4,25 +4,50 @@ import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 
 internal fun safeSourcePath(path: String): Boolean =
     path.none { it == '\\' || it == ':' || it.isISOControl() } &&
         path.split('/').none { it.isBlank() || it == "." || it == ".." || it.equals("build", true) || it.equals(".git", true) }
 
-/** A missing file may be a deliberate deletion. A directory or blocked parent never is. */
-internal fun checkSourceTargets(root: Path, paths: Collection<String>) {
-    for (path in paths) {
-        val target = root.resolve(path)
-        if (Files.isRegularFile(target)) continue
+/** Validate the complete write set before reading existing sources or applying any part of the plan. */
+internal fun preflightRegeneration(
+    root: Path,
+    sources: Set<String>,
+    lockFile: String,
+    generated: List<String> = emptyList(),
+) {
+    val directories = mutableSetOf<Path>()
+    val outputs = sources.toList() + generated + lockFile + "build/keel/regeneration/pending/current"
+    val targets = mutableSetOf<Path>()
+    for (path in outputs) {
+        val relative = Path.of(path)
+        if (relative.isAbsolute || relative.normalize().startsWith("..") || !targets.add(relative.normalize())) {
+            throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
+        }
+        val target = root.resolve(relative)
         var current = root
-        for (part in Path.of(path)) {
+        for (part in relative) {
             current = current.resolve(part)
-            if (Files.notExists(current, java.nio.file.LinkOption.NOFOLLOW_LINKS)) break
-            if (current == target || !Files.isDirectory(current)) {
+            if (current != target && !directories.add(current)) continue
+            val entry = try {
+                Files.readAttributes(current, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            } catch (_: NoSuchFileException) {
+                break
+            }
+            // Windows junctions are reparse points (isOther), not symbolic links.
+            val validType = if (current == target) entry.isRegularFile else entry.isDirectory
+            if (!validType || entry.isSymbolicLink || entry.isOther) {
                 throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path (blocked by ${root.relativize(current)})")
             }
         }
+    }
+    val unresolved = sources.filter { ConflictMarkerScanner.hasMarkers(root.resolve(it)) }
+    if (unresolved.isNotEmpty()) {
+        throw KeelConflictException("conflict markers found: ${unresolved.sorted()}; keel.lock unchanged")
     }
 }
 

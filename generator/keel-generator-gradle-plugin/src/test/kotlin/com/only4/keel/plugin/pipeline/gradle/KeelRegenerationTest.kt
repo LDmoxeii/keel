@@ -912,6 +912,81 @@ class KeelRegenerationTest {
         }
     }
 
+    @Test
+    fun `preflight rejects unresolved sources before adoption`() {
+        val dir = copyFixture()
+        initGit(dir)
+        val handler = dir.resolve(PAGE_ENDPOINT_HANDLER)
+        Files.createDirectories(handler.parent)
+        val markers = "<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs\n"
+        Files.writeString(handler, markers)
+        for (result in listOf(update(dir, "--dry-run"), update(dir))) {
+            assertEquals(3, result.exit, result.err)
+            assertTrue(result.err.contains(PAGE_ENDPOINT_HANDLER))
+        }
+        assertEquals(markers, Files.readString(handler))
+        assertFalse(Files.exists(dir.resolve(HANDLER)))
+        assertFalse(Files.exists(dir.resolve("keel.lock")))
+        assertFalse(Files.exists(dir.resolve("build/keel/regeneration/pending/current")))
+    }
+
+    @Test
+    fun `preflight does not publish template markers or replace a source with the custom lock`() {
+        val dir = copyFixture()
+        installHandlerOverride(dir, "<<<<<<< ours", TODO_TEXT)
+        initGit(dir)
+        val markers = update(dir)
+        assertEquals(3, markers.exit, markers.err)
+        assertTrue(markers.err.contains("conflict markers"))
+        assertFalse(Files.exists(dir.resolve(HANDLER)))
+        assertFalse(Files.exists(dir.resolve("keel.lock")))
+        installHandlerOverride(dir, "// corrected", TODO_TEXT)
+        val config = dir.resolve("keel.yaml")
+        Files.writeString(config, Files.readString(config) + "\nregeneration:\n  lockFile: $HANDLER\n")
+        val overlap = update(dir)
+        assertEquals(3, overlap.exit, overlap.err)
+        assertTrue(overlap.err.contains("UNMANAGED_PATH_OCCUPIED"))
+        assertFalse(Files.exists(dir.resolve(HANDLER)))
+        assertFalse(Files.exists(dir.resolve(SUBMIT_ENDPOINT_DTO)))
+    }
+
+    @Test
+    fun `preflight never follows redirected sources when adopting updating or accepting`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val handler = dir.resolve(HANDLER)
+        val before = Files.readString(handler)
+        val lock = Files.readString(dir.resolve("keel.lock"))
+        val outside = Files.move(handler.parent, tempDir.resolve("outside"))
+        val externalFile = outside.resolve(handler.fileName)
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            // A directory junction requires no elevated symbolic-link privilege.
+            val link = ProcessBuilder(
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                "New-Item -ItemType Junction -Path \$env:TEST_LINK -Target \$env:TEST_DEST -ErrorAction Stop",
+            )
+            link.environment()["TEST_LINK"] = handler.parent.toString()
+            link.environment()["TEST_DEST"] = outside.toString()
+            assertEquals(0, link.start().waitFor())
+        } else {
+            Files.createDirectories(handler.parent)
+            Files.createSymbolicLink(handler, externalFile)
+        }
+        val model = dir.resolve("model/order.api.model.yaml")
+        Files.writeString(model, Files.readString(model).replace("提交订单", "提交订单变更"))
+        for (result in listOf(accept(dir), update(dir))) {
+            assertEquals(3, result.exit, result.err)
+            assertTrue(result.err.contains("UNMANAGED_PATH_OCCUPIED"), result.err)
+        }
+        assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
+        assertEquals(before, Files.readString(externalFile))
+        Files.delete(dir.resolve("keel.lock"))
+        assertEquals(3, update(dir).exit)
+        assertFalse(Files.exists(dir.resolve("keel.lock")))
+        assertEquals(before, Files.readString(externalFile))
+    }
+
     private fun commitStoredBaseline(project: Path) {
         val path = project.resolve("keel.lock")
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))

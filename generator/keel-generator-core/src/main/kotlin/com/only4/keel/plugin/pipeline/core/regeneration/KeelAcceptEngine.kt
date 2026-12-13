@@ -31,17 +31,7 @@ class KeelAcceptEngine(
         val planned = artifacts.keys
         planned.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
 
-        val scanPaths = (lock.outputs.map { output -> output.path } + planned).distinct().sorted()
-        checkSourceTargets(projectDir, scanPaths)
-        val conflicts = scanPaths.filter { path ->
-            ConflictMarkerScanner.hasMarkers(projectDir.resolve(path))
-        }
-        if (conflicts.isNotEmpty()) {
-            err.println("conflict markers found (${conflicts.size}):")
-            conflicts.forEach { path -> err.println("  $path") }
-            err.println("keel.lock unchanged")
-            return 3
-        }
+        preflightRegeneration(projectDir, planned + lock.outputs.map { it.path }, loaded.config.regeneration.lockFile)
 
         val outputs = planned
             .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
