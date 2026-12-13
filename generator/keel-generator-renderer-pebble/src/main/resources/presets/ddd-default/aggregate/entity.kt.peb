@@ -22,6 +22,9 @@ package {{ packageName }}
 {{ use("jakarta.persistence.Id") -}}
 {% endif -%}
 {{ use("jakarta.persistence.Table") -}}
+{% if entityJpa.uniqueConstraints is not empty -%}
+{{ use("jakarta.persistence.UniqueConstraint") -}}
+{% endif -%}
 {% endif -%}
 {% if hasConverterFields -%}
 {{ use("jakarta.persistence.Convert") -}}
@@ -45,7 +48,9 @@ package {{ packageName }}
 import {{ import }}
 {% endfor %}
 {% if entityJpa.entityEnabled %}@Entity
-@Table(name = {% if entityJpa.tableNameKotlinStringLiteral is not null %}{{ entityJpa.tableNameKotlinStringLiteral | raw }}{% else %}"{{ entityJpa.tableName }}"{% endif %})
+@Table(name = {% if entityJpa.tableNameKotlinStringLiteral is not null %}{{ entityJpa.tableNameKotlinStringLiteral | raw }}{% else %}"{{ entityJpa.tableName }}"{% endif %}{% if entityJpa.uniqueConstraints is not empty %}, uniqueConstraints = [
+{% for key in entityJpa.uniqueConstraints %}    UniqueConstraint(name = {{ key.nameLiteral | raw }}, columnNames = [{% for column in key.columnLiterals %}{{ column | raw }}{% if not loop.last %}, {% endif %}{% endfor %}]),
+{% endfor %}]{% endif %})
 {% endif -%}
 class {{ typeName }} internal constructor(
 {% for field in constructorFields -%}
@@ -65,8 +70,7 @@ class {{ typeName }} internal constructor(
 {% elseif field.isId %}    @Id
 {% endif %}{% if field.isId and field.generatedValueStrategy == "IDENTITY" %}    @GeneratedValue(strategy = GenerationType.IDENTITY)
 {% endif %}{% if field.embeddedId or field.strongId -%}
-{% elseif field.insertable is not null or field.updatable is not null %}    @Column(name = {% if field.columnNameKotlinStringLiteral is not null %}{{ field.columnNameKotlinStringLiteral | raw }}{% else %}"{{ field.columnName }}"{% endif %}, insertable = {{ field.insertable }}, updatable = {{ field.updatable }})
-{% else %}    @Column(name = {% if field.columnNameKotlinStringLiteral is not null %}{{ field.columnNameKotlinStringLiteral | raw }}{% else %}"{{ field.columnName }}"{% endif %})
+{% else %}    @Column(name = {% if field.columnNameKotlinStringLiteral is not null %}{{ field.columnNameKotlinStringLiteral | raw }}{% else %}"{{ field.columnName }}"{% endif %}{% if not field.isId and field.nullable is not null %}, nullable = {{ field.nullable }}{% endif %}{% if field.columnSize is not null %}, length = {{ field.columnSize }}{% endif %}{% if field.insertable is not null %}, insertable = {{ field.insertable }}{% endif %}{% if field.updatable is not null %}, updatable = {{ field.updatable }}{% endif %})
 {% endif %}{% if field.converterClassRef %}{% if field.converterTypeRef and field.converterClassRef == field.converterTypeRef ~ ".Converter" %}    @Convert(converter = {{ type(field.converterTypeRef) | raw }}.Converter::class)
 {% else %}    @Convert(converter = {{ type(field.converterClassRef) | raw }}::class)
 {% endif -%}
