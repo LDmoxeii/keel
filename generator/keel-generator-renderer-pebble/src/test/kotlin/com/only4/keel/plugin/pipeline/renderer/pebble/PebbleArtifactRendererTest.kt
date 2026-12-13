@@ -899,6 +899,7 @@ class PebbleArtifactRendererTest {
                     @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
                     annotation class Column(
                         val name: String,
+                        val nullable: Boolean = true,
                         val insertable: Boolean = true,
                         val updatable: Boolean = true,
                     )
@@ -1552,7 +1553,7 @@ class PebbleArtifactRendererTest {
         assertFalse(content.contains("data class Category("))
         assertFalse(content.contains("val name: String"))
         assertTrue(content.contains("name: String = \"\""))
-        assertTrue(content.contains("@Column(name = \"name\")\n    var name: String = name\n        internal set"))
+        assertTrue(content.contains("@Column(name = \"name\", nullable = false)\n    var name: String = name\n        internal set"))
         assertTrue(content.contains("val children: MutableList<Category> = mutableListOf()"))
         assertFalse(content.contains("managed-begin"))
     }
@@ -2394,7 +2395,7 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("@Convert(converter = ReviewStatus.Converter::class)"))
         assertTrue(
             content.contains(
-                """@Column(name = "review_status")
+                """@Column(name = "review_status", nullable = false)
     @Convert(converter = ReviewStatus.Converter::class)
     var reviewStatus: ReviewStatus = reviewStatus"""
             )
@@ -4247,7 +4248,7 @@ class PebbleArtifactRendererTest {
 
         val content = rendered.single().content
 
-        assertTrue(content.contains("@Column(name = \"video_post_id\", insertable = false, updatable = false)"))
+        assertTrue(content.contains("@Column(name = \"video_post_id\", nullable = false, insertable = false, updatable = false)"))
         assertTrue(content.contains("var videoPostId: Long = videoPostId"))
         assertTrue(content.contains("@ManyToOne(fetch = FetchType.LAZY)"))
         assertTrue(
@@ -4785,7 +4786,7 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("@Table(name = \"video_post\")"))
         assertTrue(content.contains("@Id"))
         assertTrue(content.contains("@Column(name = \"id\")"))
-        assertTrue(content.contains("@Column(name = \"status\")"))
+        assertTrue(content.contains("@Column(name = \"status\", nullable = false)"))
         assertTrue(content.contains("import jakarta.persistence.Convert"))
         assertTrue(content.contains("import com.acme.demo.domain.shared.enums.Status"))
         assertTrue(content.contains("@Convert(converter = Status.Converter::class)"))
@@ -5226,7 +5227,7 @@ class PebbleArtifactRendererTest {
                 case.name,
             )
             assertTrue(
-                content.contains("@Column(name = ${literal("DeletedMarker")})"),
+                content.contains("@Column(name = ${literal("DeletedMarker")}, nullable = false)"),
                 case.name,
             )
             listOf("AuthorId", "ProfileId", "OwnerId").forEach { joinColumn ->

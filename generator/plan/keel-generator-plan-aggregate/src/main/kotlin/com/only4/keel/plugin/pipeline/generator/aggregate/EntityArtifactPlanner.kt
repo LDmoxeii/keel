@@ -115,6 +115,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                                 ?.toKDocCommentText()
                                 .orEmpty(),
                             "columnName" to jpa.columnName,
+                            "columnSize" to jpa.columnLength,
                             "columnNameKotlinStringLiteral" to
                                 jpaIdentifierKotlinStringLiteral(jpa.columnName),
                             "isId" to jpa.isId,
@@ -151,6 +152,14 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                     "tableName" to entity.tableName,
                     "entityJpa" to mapOf(
                         "entityEnabled" to (entityJpa?.entityEnabled ?: true),
+                        "uniqueConstraints" to entity.uniqueConstraints
+                            .filter { it.complete && it.filterCondition.isNullOrBlank() }
+                            .map { key ->
+                                mapOf(
+                                    "nameLiteral" to key.physicalName.toKotlinStringLiteral(),
+                                    "columnLiterals" to key.columns.map { it.toKotlinStringLiteral() },
+                                )
+                            },
                         "tableName" to (entityJpa?.tableName ?: entity.tableName),
                         "tableNameKotlinStringLiteral" to jpaIdentifierKotlinStringLiteral(
                             entityJpa?.tableName ?: entity.tableName
