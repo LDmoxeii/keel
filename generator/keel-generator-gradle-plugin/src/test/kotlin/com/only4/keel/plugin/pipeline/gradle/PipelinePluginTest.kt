@@ -389,6 +389,36 @@ class PipelinePluginTest {
     }
 
     @Test
+    fun `model aggregates wire generated roots without generator keys`() {
+        val dir = tempProjectDir("pipeline-model-generated")
+        writeKeelYaml(dir.toPath()) {
+            project(basePackage = "com.acme.demo")
+            modules("domain" to "domain", "adapter" to "adapter")
+            model()
+        }
+        val project = ProjectBuilder.builder().withProjectDir(dir).build()
+        val model = dir.resolve("model").apply { mkdirs() }
+        model.resolve("_shared.model.yaml").writeText("project: { name: demo }\ncontexts: {}\n")
+        assertTrue(generatedSourceModuleRoles(keelAuthoringConfig(project)).isEmpty())
+        model.resolve("invoice.model.yaml").writeText(
+            """
+            contexts:
+              sales:
+                description: Sales
+            aggregates:
+              Invoice:
+                context: sales
+                table: invoice
+                fields:
+                  id: { type: uuid, managed: identifier.uuid7 }
+                  code: { type: string, max: 64, required: true }
+            """.trimIndent()
+        )
+        assertEquals(setOf("domain", "adapter"), generatedSourceModuleRoles(keelAuthoringConfig(project)))
+        assertTrue(keelProjectConfig(project).generators.isEmpty())
+    }
+
+    @Test
     fun `generated source module roles are limited to aggregate generated source families`() {
         assertEquals(
             setOf("domain", "adapter"),

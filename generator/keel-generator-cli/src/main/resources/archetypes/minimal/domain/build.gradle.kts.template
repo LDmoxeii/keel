@@ -10,4 +10,8 @@ kotlin {
 
 dependencies {
     api(project(":contract"))
+    api(platform(libs.spring.boot.dependencies))
+    api(libs.keel.jpa)
+    api(libs.spring.data.jpa)
+    api(libs.jakarta.persistence)
 }
