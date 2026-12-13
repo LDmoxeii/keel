@@ -109,7 +109,13 @@ fun verifyProject(
                 drift += VerificationDrift(path, 1, "missing-element", "file", "missing")
         }
     }
+    // Conventional callback files are project code, not missing model declarations.
+    val behaviorFiles = plan.planItems.asSequence()
+        .filter { it.templateId == "aggregate/entity.kt.peb" && it.context["aggregateRoot"] == true }
+        .map { it.outputPath.removeSuffix(".kt") + "Behavior.kt" }
+        .toSet()
     managedSources.asSequence()
+        .filterNot { it in behaviorFiles }
         .filter { it !in managedPaths && it !in expected.keys && it !in lock.suppressed }
         .forEach { extra ->
             drift += VerificationDrift(extra, 1, "extra-element", "not declared by the model", "unmanaged file")

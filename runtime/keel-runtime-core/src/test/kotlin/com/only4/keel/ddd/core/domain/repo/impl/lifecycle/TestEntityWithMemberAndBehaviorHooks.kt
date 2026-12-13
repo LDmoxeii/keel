@@ -1,8 +1,10 @@
 package com.only4.keel.ddd.core.domain.repo.impl.lifecycle
 
-class TestEntityWithMemberAndBehaviorHooks {
+open class TestEntityWithMemberAndBehaviorHooks {
     var memberCreateCallCount = 0
-    var behaviorCreateCallCount = 0
+    var behaviorCallCount = 0
+
+    fun onDeleted(): Unit = error("member failed")
 
     fun onCreate() {
         memberCreateCallCount++

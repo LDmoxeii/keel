@@ -16,6 +16,36 @@ class KeelVerificationIrTest {
     lateinit var project: Path
 
     @Test
+    fun onlyBusinessSettersCanSwitchBetweenPrivateAndInternal() {
+        write("build.gradle.kts", """
+            plugins { kotlin("jvm") version "2.2.20" }
+            dependencies { implementation("jakarta.persistence:jakarta.persistence-api:3.1.0") }
+        """)
+        val path = "src/main/kotlin/model/Item.kt"
+        val source = """
+            package model
+            import jakarta.persistence.*
+            @Entity class Item {
+                @Id @Column(name = "id") var id: Long = 0
+                    internal set
+                @Column(name = "title") var title: String = ""
+                    internal set
+                @Column(name = "code") var code: String = ""
+                    private set
+                @ManyToOne var parent: Item? = null
+                    internal set
+            }
+        """.trimIndent()
+        val expected = RenderedArtifact(path, source, ConflictPolicy.SKIP)
+        write(path, source.replace("internal set", "private set").replace("code: String = \"\"\n        private set", "code: String = \"\""))
+        val drift = compareVerificationIr(project, mapOf(path to expected), false, System.err, setOf(path))
+        assertEquals(3, drift.size, drift.toString())
+        for (name in listOf("id", "parent", "code")) {
+            assertEquals(true, drift.any { it.expected.contains("Item.$name") }, drift.toString())
+        }
+    }
+
+    @Test
     fun entityMappingUsesResolvedCompilerValues() {
         write("build.gradle.kts", """
             plugins { kotlin("jvm") version "2.2.20" }

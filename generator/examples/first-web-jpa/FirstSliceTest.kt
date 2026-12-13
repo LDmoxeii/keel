@@ -82,6 +82,7 @@ class FirstSliceTest {
         val receiptId = jdbc.queryForObject("select id from receipt", Long::class.java)!!
         check(receiptId > 0)
         val itemId = CatalogItemId.of(jdbc.queryForObject("select id from catalog_item", String::class.java)!!)
+        assertEquals("created:probe", jdbc.queryForObject("select code from catalog_item", String::class.java))
         val linked = Mediator.commands.send(LinkItemCmd.Request(receiptId, 17L, itemId))
         assertEquals(receiptId, linked.receiptId)
         assertEquals(17L, linked.voucherId)
