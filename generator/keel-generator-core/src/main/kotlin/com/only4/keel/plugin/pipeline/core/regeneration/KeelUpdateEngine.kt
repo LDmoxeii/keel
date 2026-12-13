@@ -49,17 +49,17 @@ class KeelUpdateEngine(
             err.println(failure.message)
             null
         }
+        val replayLock = if (pending == null && working?.fingerprint != identity.fingerprint) {
+            committed ?: throw KeelPreconditionException(
+                "BASELINE_UNAVAILABLE: no valid pending, working inputs changed, missing HEAD lock; restore matching inputs and lock",
+            )
+        } else null
         val base = when {
             pending != null -> pending.tree
-            working?.fingerprint == identity.fingerprint -> theirs.mapValues { it.value.content }
-            else -> replay.replay(
-                committed ?: throw KeelPreconditionException(
-                    "BASELINE_UNAVAILABLE: no valid pending, working inputs changed, missing HEAD lock; restore matching inputs and lock",
-                ),
-                generatorHome(config),
-            )
+            replayLock != null -> replay.replay(replayLock, generatorHome(config))
+            else -> theirs.mapValues { it.value.content }
         }
-        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.conflict == true)
+        return applyRegeneration(identity, lock, base, theirs, lockPath, pending?.conflict == true, replayLock?.outputsByPath)
     }
 
     private fun adopt(
@@ -106,6 +106,7 @@ class KeelUpdateEngine(
         theirs: Map<String, TheirsArtifact>,
         lockPath: Path,
         continuingConflict: Boolean,
+        replayedOutputs: Map<String, String>?,
     ): Int {
         val lockOutputs = lock.outputsByPath
         // A conflict writes additions and removals but leaves the lock behind. Conversely,
@@ -172,9 +173,10 @@ class KeelUpdateEngine(
                     val diskSha = Digests.sha256File(target)
                     when {
                         diskSha != recorded && !(continuingConflict && diskSha == baseSha) -> ownedDrift += path
-                        // 生成结果与上次一致：没有需要同步的内容，保留磁盘现状，
-                        // 否则收养后的第一次 update 会把纯投影文件整体改写一遍。
-                        baseSha == theirsSha -> skipped += path
+                        diskSha == theirsSha -> skipped += path
+                        // Preserve adopted bytes only if the replayed baseline also records them.
+                        // After losing pending B, HEAD A may equal Theirs while disk still contains B.
+                        baseSha == theirsSha && (replayedOutputs == null || replayedOutputs[path] == diskSha) -> skipped += path
                         else -> writes += path to artifact.content
                     }
                     continue

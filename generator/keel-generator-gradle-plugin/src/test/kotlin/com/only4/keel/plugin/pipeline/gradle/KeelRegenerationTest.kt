@@ -795,6 +795,41 @@ class KeelRegenerationTest {
         assertEquals(parent, Files.readString(lock))
     }
 
+    @Test
+    fun `restored inputs after snapshot loss restore owned bytes before advancing the lock`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "committed input A")
+        val model = dir.resolve("model/order.api.model.yaml")
+        val dto = dir.resolve(SUBMIT_ENDPOINT_DTO)
+        val lock = dir.resolve("keel.lock")
+        val original = listOf(model, dto).associateWith(Files::readString)
+        val originalLock = KeelLockCodec.read(lock)!!
+        Files.writeString(model, original.getValue(model).replace("提交订单", "提交订单变更"))
+        assertEquals(0, update(dir).exit)
+        assertFalse(original.getValue(dto) == Files.readString(dto))
+        val candidate = Files.readString(lock)
+        val handler = dir.resolve(HANDLER)
+        val ours = Files.readString(handler) + "// handwritten after update B\n"
+        Files.writeString(handler, ours)
+        Files.move(dir.resolve("build"), tempDir.resolve("lost"))
+        Files.writeString(model, original.getValue(model))
+        val stale = accept(dir)
+        assertEquals(4, stale.exit, stale.err)
+        assertEquals(candidate, Files.readString(lock))
+        val result = update(dir)
+        assertEquals(0, result.exit, result.err)
+        original.forEach { (path, content) -> assertEquals(content, Files.readString(path), path.toString()) }
+        // Unlike the owned DTO, the shared handler must keep Ours when both pure sides are A.
+        assertEquals(ours, Files.readString(handler))
+        val expected = originalLock.copy(outputs = originalLock.outputs.map {
+            if (it.path == HANDLER) it.copy(merged = Digests.sha256(ours)) else it
+        })
+        assertEquals(expected, KeelLockCodec.read(lock))
+    }
+
     private fun commitStoredBaseline(project: Path) {
         val path = project.resolve("keel.lock")
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))

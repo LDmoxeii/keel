@@ -53,14 +53,15 @@ class KeelAcceptEngine(
             err.println(failure.message)
             null
         }
-        if (pending?.fingerprint != identity.fingerprint) {
+        val replayedOutputs = if (pending?.fingerprint != identity.fingerprint) {
             val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
             val committed = replay.committed()
             if (committed?.fingerprint != identity.fingerprint) {
                 throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first")
             }
             replay.replay(committed, java.nio.file.Path.of("."))
-        }
+            committed.outputsByPath
+        } else null
         val recorded = lock.outputsByPath
         val suppressed = lock.suppressed.toMutableSet()
         val conflict = pending?.takeIf { it.conflict }
@@ -73,6 +74,11 @@ class KeelAcceptEngine(
                     conflict.tree[path]?.let(Digests::sha256) == output.merged
                 if (!generatedDuringConflict && output.merged != recorded[path]) {
                     throw KeelConflictException("OWNED_FILE_DRIFT: $path")
+                }
+                if (replayedOutputs != null && lock.fingerprint != identity.fingerprint &&
+                    output.merged != replayedOutputs[path] && output.merged != Digests.sha256(artifacts.getValue(path).content)
+                ) {
+                    throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first: $path")
                 }
             }
         }
