@@ -30,14 +30,19 @@ private const val USAGE = """usage: $NEW_USAGE
        keel update --project <dir> [--plugin <jar>]... [--dry-run] [--verbose]
        keel accept --project <dir> [--plugin <jar>]... [--verbose]
        keel verify --project <dir> [--plugin <jar>]... [--verbose]
-       keel observe --project <dir> --out <file>
-       keel evidence --project <dir> --layer l0|l1|l2 [--element <id>] [--plugin <jar>] [--stdout]
+       keel observe --project <dir> --out <file> [--plugin <jar>]... [--verbose]
+       keel evidence --project <dir> --layer l0|l1|l2 [--element <id>] [--plugin <jar>] [--stdout] [--verbose]
        keel --version"""
 
 internal class KeelUsageException(message: String) : RuntimeException(message)
 private class KeelReleaseRequiredException(message: String) : RuntimeException(message)
 
-fun runCli(args: Array<String>): Int = runCli(args, System.out, System.err)
+// 发布脚本常在非 UTF-8 的 JVM 中运行，JSON 与中文诊断都要能直接交给调用端。
+fun runCli(args: Array<String>): Int = runCli(
+    args,
+    PrintStream(System.out, true, Charsets.UTF_8),
+    PrintStream(System.err, true, Charsets.UTF_8),
+)
 
 fun runCli(args: Array<String>, out: PrintStream, err: PrintStream): Int =
     try {
@@ -120,56 +125,8 @@ private fun execute(args: Array<String>, out: PrintStream, err: PrintStream): In
     }
 }
 
-private data class RegenerationArgs(
-    val projectDir: Path,
-    val pluginJars: List<Path>,
-    val dryRun: Boolean,
-    val verbose: Boolean,
-)
-
-private fun regenerationArgs(command: String, arguments: List<String>, allowDryRun: Boolean): RegenerationArgs {
-    var projectArg: String? = null
-    val pluginArgs = mutableListOf<String>()
-    var dryRun = false
-    var verbose = false
-    var index = 0
-    while (index < arguments.size) {
-        val argument = arguments[index]
-        fun value(): String {
-            val next = arguments.getOrNull(index + 1)
-            if (next == null || next.startsWith("--")) {
-                throw KeelUsageException("$argument 缺少参数值")
-            }
-            index++
-            return next
-        }
-        when (argument) {
-            "--project" -> projectArg = value()
-            "--plugin" -> pluginArgs += value()
-            "--dry-run" -> if (allowDryRun) dryRun = true else throw KeelUsageException("unknown argument: $argument")
-            "--verbose" -> verbose = true
-            else -> throw KeelUsageException("unknown argument: $argument")
-        }
-        index++
-    }
-    val projectDir = Path.of(
-        projectArg ?: throw KeelUsageException("$command 缺少 --project <dir>")
-    ).toAbsolutePath().normalize()
-    if (!Files.isDirectory(projectDir)) {
-        throw KeelUsageException("--project 目录不存在: $projectDir")
-    }
-    val pluginJars = pluginArgs.map { value ->
-        val jar = Path.of(value).toAbsolutePath().normalize()
-        if (!Files.isRegularFile(jar)) {
-            throw KeelUsageException("--plugin jar 不存在: $jar")
-        }
-        jar
-    }
-    return RegenerationArgs(projectDir, pluginJars, dryRun, verbose)
-}
-
 private fun update(arguments: List<String>, out: PrintStream, err: PrintStream): Int {
-    val parsed = regenerationArgs("update", arguments, allowDryRun = true)
+    val parsed = projectArguments("update", arguments)
     return KeelUpdateEngine(
         projectDir = parsed.projectDir,
         pluginJars = parsed.pluginJars,
@@ -182,7 +139,7 @@ private fun update(arguments: List<String>, out: PrintStream, err: PrintStream):
 }
 
 private fun accept(arguments: List<String>, out: PrintStream, err: PrintStream): Int {
-    val parsed = regenerationArgs("accept", arguments, allowDryRun = false)
+    val parsed = projectArguments("accept", arguments)
     return KeelAcceptEngine(
         projectDir = parsed.projectDir,
         pluginJars = parsed.pluginJars,
@@ -194,58 +151,22 @@ private fun accept(arguments: List<String>, out: PrintStream, err: PrintStream):
 }
 
 private fun render(arguments: List<String>, out: PrintStream, err: PrintStream): Int {
-    var projectArg: String? = null
-    var outArg: String? = null
-    var verbose = false
-    val pluginArgs = mutableListOf<String>()
-    var index = 0
-    while (index < arguments.size) {
-        val argument = arguments[index]
-        fun value(): String {
-            val next = arguments.getOrNull(index + 1)
-            if (next == null || next.startsWith("--")) {
-                throw KeelUsageException("$argument 缺少参数值")
-            }
-            index++
-            return next
-        }
-        when (argument) {
-            "--project" -> projectArg = value()
-            "--out" -> outArg = value()
-            "--plugin" -> pluginArgs += value()
-            "--verbose" -> verbose = true
-            else -> throw KeelUsageException("unknown argument: $argument")
-        }
-        index++
-    }
-
-    val projectDir = Path.of(
-        projectArg ?: throw KeelUsageException("render 缺少 --project <dir>")
-    ).toAbsolutePath().normalize()
-    if (!Files.isDirectory(projectDir)) {
-        throw KeelUsageException("--project 目录不存在: $projectDir")
-    }
-    val outDir = outArg?.let { value -> Path.of(value).toAbsolutePath().normalize() } ?: projectDir
-    val pluginJars = pluginArgs.map { value ->
-        val jar = Path.of(value).toAbsolutePath().normalize()
-        if (!Files.isRegularFile(jar)) {
-            throw KeelUsageException("--plugin jar 不存在: $jar")
-        }
-        jar
-    }
+    val parsed = projectArguments("render", arguments)
+    val projectDir = parsed.projectDir
+    val outDir = parsed.outPath ?: projectDir
 
     val loaded = KeelConfigLoader.load(projectDir)
     val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
     val ddl = DdlRenderer.render(model)
 
     Files.createDirectories(outDir)
-    val result = KeelRenderer(projectDir).render(loaded.config, pluginJars, outDir)
+    val result = KeelRenderer(projectDir).render(loaded.config, parsed.pluginJars, outDir)
     result.warnings.forEach(err::println)
     val schema = outDir.resolve("build/keel/views/schema.sql")
     Files.createDirectories(schema.parent)
     Files.writeString(schema, ddl)
 
-    if (verbose) {
+    if (parsed.verbose) {
         result.planItems
             .map { item -> item.outputPath }
             .sorted()

@@ -1,19 +1,13 @@
 package com.only4.keel.cli
 
-import com.only4.keel.analyzer.verification.VerificationDrift
-
-import com.fasterxml.jackson.core.JsonToken
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.only4.keel.analyzer.observe.KotlinObservationSource
 import com.only4.keel.analyzer.observe.KotlinStructureObserver
-import com.only4.keel.model.loader.FieldType
-import com.only4.keel.model.loader.KeelModel
+import com.only4.keel.analyzer.verification.VerificationDrift
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
-import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.regeneration.Digests
@@ -25,17 +19,16 @@ import com.only4.keel.regeneration.publicMessagePaths
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.LinkedHashMap
 import kotlin.io.path.invariantSeparatorsPathString
 
 private val analysisJson = ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
 
 internal fun verifyCommand(arguments: List<String>, runningVersion: String, out: PrintStream, err: PrintStream): Int {
-    val parsed = analysisArguments("verify", arguments, requireOut = false)
+    val parsed = projectArguments("verify", arguments)
     val report = verifyProject(parsed.projectDir, parsed.pluginJars, runningVersion, parsed.verbose, err)
     val payload = linkedMapOf<String, Any>("drift" to report.drift, "generationFingerprint" to report.generationFingerprint)
     if (report.conflicts.isNotEmpty()) payload["conflicts"] = report.conflicts
-    out.println(json(payload))
+    out.println(analysisReportJson(payload))
     return report.exitCode
 }
 
@@ -142,7 +135,8 @@ fun verifyProject(
 }
 
 internal fun observeCommand(arguments: List<String>, out: PrintStream): Int {
-    val parsed = analysisArguments("observe", arguments, requireOut = true)
+    val parsed = projectArguments("observe", arguments)
+    val target = parsed.outPath ?: throw KeelUsageException("observe 缺少 --out <file>")
     val loaded = KeelConfigLoader.load(parsed.projectDir)
     KeelModelLoader.load(loaded.yamlTree, parsed.projectDir)
     val lock = requireLock(parsed.projectDir.resolve(loaded.config.regeneration.lockFile))
@@ -166,164 +160,13 @@ internal fun observeCommand(arguments: List<String>, out: PrintStream): Int {
             )
         },
     )
-    val target = parsed.outPath!!
     Files.createDirectories(target.toAbsolutePath().normalize().parent)
-    Files.writeString(target, json(payload) + "\n")
+    Files.writeString(target, analysisReportJson(payload) + "\n")
     out.println("observed graph into $target")
     return EXIT_SUCCESS
 }
 
-internal fun evidenceCommand(arguments: List<String>, out: PrintStream): Int {
-    val parsed = analysisArguments("evidence", arguments, requireOut = false)
-    val layer = parsed.layer ?: throw KeelUsageException("evidence 缺少 --layer l0|l1|l2")
-    if (layer !in setOf("l0", "l1", "l2")) throw KeelUsageException("evidence --layer 只支持 l0、l1、l2")
-    if (layer == "l2" && parsed.element == null) throw KeelUsageException("evidence --layer l2 缺少 --element <id>")
-    val loaded = KeelConfigLoader.load(parsed.projectDir)
-    val model = KeelModelLoader.load(loaded.yamlTree, parsed.projectDir)
-    val lock = requireLock(parsed.projectDir.resolve(loaded.config.regeneration.lockFile))
-    val currentDigest = Digests.canonicalModelDigest(model.canonicalYaml())
-    fun anchors() = linkedMapOf<String, Any?>(
-        "modelDigest" to currentDigest,
-        "lockedModelDigest" to lock.modelDigest,
-        "generationFingerprint" to lock.fingerprint,
-    )
-    val payload = when (layer) {
-        "l0" -> {
-            val contexts = model.contexts.keys.sorted()
-            boundedEvidence(8192, contexts.size) { retained ->
-                anchors().apply {
-                    put("project", model.project.name)
-                    put("contexts", contexts.take(retained))
-                    put("counts", linkedMapOf(
-                        "aggregates" to model.aggregates.size,
-                        "operations" to model.operations.size,
-                        "endpoints" to model.endpoints.size,
-                        "events" to model.events.size,
-                    ))
-                }
-            }
-        }
-        "l1" -> {
-            val items = evidenceItems(model, parsed.projectDir).map(EvidenceItem::index)
-            boundedEvidence(65536, items.size) { retained ->
-                anchors().apply {
-                    put("items", items.take(retained))
-                }
-            }
-        }
-        else -> {
-            val item = evidenceItems(model, parsed.projectDir).firstOrNull { it.id == parsed.element }
-                ?: throw KeelLockException("${parsed.element}: evidence element 不存在")
-            val fields = item.fields
-            val references = item.references
-            val plan = KeelRenderer(parsed.projectDir).plan(loaded.config, parsed.pluginJars)
-            val lockedPaths = lock.outputsByPath.keys
-            val paths = plan.planItems.asSequence()
-                .filter { it.origin == item.origin && it.outputPath in lockedPaths }
-                .map { it.outputPath }
-                .distinct()
-                .sorted()
-                .toList()
-            boundedEvidence(8192, fields.size + references.size + paths.size) { retained ->
-                anchors().apply {
-                    put("element", item.index())
-                    put("fields", fields.take(retained))
-                    put("references", references.take((retained - fields.size).coerceAtLeast(0)))
-                    put("generatedPaths", paths.take((retained - fields.size - references.size).coerceAtLeast(0)))
-                    put("verification", if (currentDigest == lock.modelDigest) "lock-backed" else "model-drift")
-                }
-            }
-        }
-    }
-    emitEvidence(parsed, json(payload), out, layer)
-    return EXIT_SUCCESS
-}
-
-private fun boundedEvidence(
-    byteLimit: Int,
-    count: Int,
-    payload: (Int) -> LinkedHashMap<String, Any?>,
-): Map<String, Any?> {
-    fun candidate(retained: Int): LinkedHashMap<String, Any?> = payload(retained).apply {
-        if (retained < count) {
-            put("truncated", true)
-            put("omitted", count - retained)
-        }
-    }
-    // Allow for the line terminator on both the file and stdout surfaces.
-    fun fits(value: Map<String, Any?>) = json(value).toByteArray(Charsets.UTF_8).size + 2 <= byteLimit
-    val complete = candidate(count)
-    if (fits(complete)) return complete
-
-    var lower = 0
-    var upper = count - 1
-    val minimum = candidate(lower)
-    if (!fits(minimum)) {
-        throw KeelUsageException("evidence 元素标识与定位信息超过 $byteLimit 字节")
-    }
-    while (lower < upper) {
-        val middle = lower + (upper - lower + 1) / 2
-        if (fits(candidate(middle))) lower = middle else upper = middle - 1
-    }
-    return candidate(lower)
-}
-
-private fun emitEvidence(parsed: AnalysisArgs, content: String, out: PrintStream, layer: String) {
-    if (parsed.stdout) {
-        out.println(content)
-        return
-    }
-    val target = parsed.projectDir.resolve("build/keel/evidence/$layer.json")
-    Files.createDirectories(target.parent)
-    Files.writeString(target, content + "\n")
-    out.println("wrote $target")
-}
-
-private data class AnalysisArgs(
-    val projectDir: Path,
-    val pluginJars: List<Path>,
-    val outPath: Path?,
-    val layer: String?,
-    val element: String?,
-    val stdout: Boolean,
-    val verbose: Boolean,
-)
-
-private fun analysisArguments(command: String, arguments: List<String>, requireOut: Boolean): AnalysisArgs {
-    var project: String? = null
-    var out: String? = null
-    var layer: String? = null
-    var element: String? = null
-    var stdout = false
-    var verbose = false
-    val plugins = mutableListOf<Path>()
-    var index = 0
-    while (index < arguments.size) {
-        when (val argument = arguments[index]) {
-            "--project" -> project = arguments.getOrNull(++index) ?: throw KeelUsageException("$argument 缺少参数值")
-            "--out" -> out = arguments.getOrNull(++index) ?: throw KeelUsageException("$argument 缺少参数值")
-            "--layer" -> layer = arguments.getOrNull(++index) ?: throw KeelUsageException("$argument 缺少参数值")
-            "--element" -> element = arguments.getOrNull(++index) ?: throw KeelUsageException("$argument 缺少参数值")
-            "--plugin" -> plugins.add(
-                Path.of(arguments.getOrNull(++index) ?: throw KeelUsageException("$argument 缺少参数值"))
-                    .toAbsolutePath()
-                    .normalize(),
-            )
-            "--stdout" -> stdout = true
-            "--verbose" -> verbose = true
-            else -> throw KeelUsageException("unknown argument: $argument")
-        }
-        index++
-    }
-    val projectDir = Path.of(project ?: throw KeelUsageException("$command 缺少 --project <dir>")).toAbsolutePath().normalize()
-    if (!Files.isDirectory(projectDir)) throw KeelUsageException("--project 目录不存在: $projectDir")
-    plugins.forEach { if (!Files.isRegularFile(it)) throw KeelUsageException("--plugin jar 不存在: $it") }
-    val outPath = out?.let { Path.of(it).toAbsolutePath().normalize() }
-    if (requireOut && outPath == null) throw KeelUsageException("$command 缺少 --out <file>")
-    return AnalysisArgs(projectDir, plugins, outPath, layer, element, stdout, verbose)
-}
-
-private fun requireLock(path: Path): KeelLock =
+internal fun requireLock(path: Path): KeelLock =
     KeelLockCodec.read(path) ?: throw KeelLockException("$path: keel.lock 不存在；请先执行 keel update")
 
 private fun conflictMarker(text: String): Boolean =
@@ -342,95 +185,4 @@ private fun managedKotlinSources(project: Path, paths: Set<String>): List<String
     }.sorted()
 }
 
-private data class EvidenceItem(
-    val id: String,
-    val type: String,
-    val name: String,
-    val context: String?,
-    val path: String,
-    val line: Int,
-    val fields: List<String>,
-    val references: List<String>,
-    val origin: ArtifactOrigin,
-) {
-    fun index(): Map<String, Any?> = linkedMapOf(
-        "id" to id,
-        "type" to type,
-        "name" to name,
-        "path" to path,
-        "context" to context,
-        "line" to line,
-    )
-}
-
-private fun evidenceItems(model: KeelModel, project: Path): List<EvidenceItem> {
-    val locations = evidenceLocations(project, model.sources)
-    val result = mutableListOf<EvidenceItem>()
-    model.aggregates.forEach { (id, value) ->
-        result += modelItem(
-            id, "aggregate", value.name, value.context, value.fields.keys,
-            value.fields.values.mapNotNull { it.references }, locations,
-            ArtifactOrigin.AggregateTable(checkNotNull(value.table)),
-        )
-    }
-    model.operations.forEach { (id, value) ->
-        val referencedAggregates = (value.input.values.asSequence() + value.output.values.asSequence())
-            .mapNotNull { (it.type as? FieldType.AggregateId)?.aggregate }
-            .toList()
-        result += modelItem(
-            id, "operation", value.name, value.context,
-            value.input.keys + value.output.keys, referencedAggregates, locations,
-        )
-    }
-    model.endpoints.forEach { (id, value) -> result += modelItem(id, "endpoint", value.name, value.context, value.input.keys + value.output.keys, listOfNotNull(value.event), locations) }
-    model.events.forEach { (id, value) -> result += modelItem(id, "event", value.name, model.aggregates[value.aggregate]?.context, value.fields.keys, listOf(value.aggregate), locations) }
-    return result.sortedBy(EvidenceItem::id)
-}
-
-private fun modelItem(
-    id: String,
-    type: String,
-    name: String,
-    context: String?,
-    fields: Collection<String>,
-    references: Collection<String>,
-    locations: Map<Pair<String, String>, Pair<String, Int>>,
-    origin: ArtifactOrigin = ArtifactOrigin.ModelElement("${type}s.$id"),
-): EvidenceItem {
-    val section = "${type}s"
-    val location = locations.getValue(section to id)
-    return EvidenceItem(
-        "$section.$id", type, name, context, location.first, location.second,
-        fields.distinct().sorted(),
-        references.filter { it.isNotBlank() }.distinct().sorted(),
-        origin,
-    )
-}
-
-private fun evidenceLocations(project: Path, sources: List<Path>): Map<Pair<String, String>, Pair<String, Int>> {
-    val factory = YAMLFactory()
-    val sections = setOf("aggregates", "operations", "endpoints", "events")
-    return buildMap {
-        for (source in sources.sorted()) {
-            val path = project.relativize(source).invariantSeparatorsPathString
-            factory.createParser(source.toFile()).use { parser ->
-                if (parser.nextToken() != JsonToken.START_OBJECT) return@use
-                while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                    val section = parser.currentName()
-                    val valueToken = parser.nextToken()
-                    if (section !in sections || valueToken != JsonToken.START_OBJECT) {
-                        parser.skipChildren()
-                        continue
-                    }
-                    while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                        put(section to parser.currentName(), path to parser.currentTokenLocation().lineNr)
-                        parser.nextToken()
-                        parser.skipChildren()
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun json(value: Any): String = analysisJson.writeValueAsString(value)
+internal fun analysisReportJson(value: Any): String = analysisJson.writeValueAsString(value)

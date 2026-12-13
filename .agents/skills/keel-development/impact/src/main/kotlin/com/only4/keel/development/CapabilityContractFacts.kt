@@ -169,6 +169,8 @@ object CapabilityContractPathCatalog {
         CapabilityContractPathRule("model/**", listOf(CapabilityContractNodes.GENERATOR), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("regeneration/**", listOf(CapabilityContractNodes.GENERATOR), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("contract/**", listOf(CapabilityContractNodes.RUNTIME), CapabilityContractPathClassification.CONTRACT),
+        CapabilityContractPathRule("tooling/keel-cli/**/KeelCli.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
+        CapabilityContractPathRule("tooling/keel-cli/**/ProjectArguments.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("tooling/keel-cli/**/KeelAnalysisCommands.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("tooling/keel-cli/**/KeelVerificationIr.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("tooling/keel-gradle-plugin/**/KeelAgentSnapshotTask.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.AGENT_FACTS), CapabilityContractPathClassification.CONTRACT),

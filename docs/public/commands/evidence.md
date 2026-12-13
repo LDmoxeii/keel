@@ -1,6 +1,6 @@
 # `keel evidence`
 
-`keel evidence` 从模型与 `keel.lock` 生成可供审查和自动化读取的证据包。默认写入 `build/keel/evidence/`；使用 `--stdout` 时只打印 JSON，不会创建输出文件，也不会把证据加入 `keel.lock.outputs`。
+`keel evidence` 从模型与 `keel.lock` 生成可供审查和自动化读取的证据包。默认写入 `build/keel/evidence/`；使用 `--stdout` 时只打印 JSON，不会创建输出文件，也不会把证据加入 `keel.lock.outputs`。 不支持 `--out`；如需自选路径，用 `--stdout` 重定向并检查退出码。
 
 ## 用法
 
@@ -25,7 +25,7 @@ keel evidence --project <dir> --layer l2 --element <id> [--plugin <jar>] [--stdo
 |---:|---|
 | `0` | 证据生成成功 |
 | `1` | 内部错误 |
-| `2` | 配置、模型或锁文件错误 |
+| `2` | 参数、配置、模型或锁文件错误 |
 | `3` | 不适用 |
 | `4` | 当前启动位置不是发行版 |
 | `5` | 不适用 |

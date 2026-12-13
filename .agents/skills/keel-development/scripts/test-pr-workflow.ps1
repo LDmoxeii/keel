@@ -310,7 +310,11 @@ try {
         @{ Path='contract/keel-contract-api/src/main/kotlin/EndpointRequest.kt'; Nodes='`surface.runtime`' }
         @{ Path='tooling/keel-cli/src/main/resources/archetypes/minimal/start/src/test/kotlin/ApplicationContextTest.kt.template'; Nodes='`surface.generator`' }
         @{ Path='analyzer/keel-analyzer-verification/src/main/kotlin/com/only4/keel/analyzer/verification/EntityMappingContract.kt'; Nodes='`surface.analyzer`' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelCli.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/ProjectArguments.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelAnalysisCommands.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
         @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelVerificationIr.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelEvidence.kt'; Nodes='`surface.generator`' }
         @{ Path='tooling/keel-gradle-plugin/src/main/kotlin/com/only4/keel/plugin/pipeline/gradle/KeelAgentSnapshotTask.kt'; Nodes='`surface.generator`, `projection.agent-facts`' }
         @{ Path='regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/KeelUpdateEngine.kt'; Nodes='`surface.generator`' }
         @{ Path='generator/plan/keel-generator-plan-design/src/test/kotlin/TypeSymbolRegistryTest.kt'; Nodes='N/A - module test' }

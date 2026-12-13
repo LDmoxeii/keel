@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -51,6 +52,23 @@ class CliExitCodeTest {
         assertEquals(2, cli.exit)
         assertEquals("", cli.stdout)
         assertTrue(cli.stderr.contains("--project"))
+    }
+
+    @Test
+    fun missingAnalysisValueCannotConsumeTheNextFlag(@TempDir project: Path) {
+        val failure = assertThrows<KeelUsageException> {
+            observeCommand(listOf("--project", project.toString(), "--out", "--verbose"), System.out)
+        }
+        assertTrue(failure.message!!.contains("--out"))
+    }
+
+    @Test
+    fun evidenceCannotSilentlyWriteToTheDefaultPathForAnUnsupportedDestination(@TempDir project: Path) {
+        val failure = assertThrows<KeelUsageException> {
+            evidenceCommand(listOf("--project", project.toString(), "--layer", "l0", "--out", "custom.json"), System.out)
+        }
+        assertTrue(failure.message!!.contains("--out"))
+        assertFalse(Files.exists(project.resolve("build/keel/evidence/l0.json")))
     }
 
     @Test
