@@ -4,6 +4,7 @@ Use business meaning first, then confirm current support and inputs in `capabili
 
 - Aggregate owns identity, lifecycle, and invariants that must change consistently; Entity lives inside an Aggregate boundary.
 - Value Object and Strong ID express value equality and type-safe identity, not independent lifecycle.
+- For generated synchronous internal operations, pass the operation-specific singleton `X.Request` when there are no effective inputs. Commands without output return `Unit`; do not infer HTTP behavior or reliable delivery from this. For standard pages declare `pageElement` and business filters on each Query and HTTP Endpoint; use explicit output instead for custom shapes.
 - Command changes facts; Query observes without mutation; Capability calls an external owner through an anti-corruption boundary.
 - Command is normally a complete, nameable business use case. A use case may coordinate multiple related Aggregate roots when one local business result requires it; “single Aggregate” is a recommended starting shape, not an absolute runtime proof rule.
 - Keep Aggregate invariants, lifecycle transitions, and state decisions inside the owning Aggregate or an appropriate Domain Service. Do not split a use case merely to manufacture single-Aggregate Commands with no independent meaning, lifecycle, reuse, or retry boundary.

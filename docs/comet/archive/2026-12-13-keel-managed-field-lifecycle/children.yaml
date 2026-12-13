@@ -1,0 +1,11 @@
+schema: comet.native.children.v2
+children:
+  - name: execution-context
+    depends_on: []
+    covers: [A1, A2]
+  - name: managed-admission-and-write
+    depends_on: []
+    covers: [A3, A4, A7]
+  - name: managed-delete-and-provider
+    depends_on: [managed-admission-and-write]
+    covers: [A5]

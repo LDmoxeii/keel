@@ -36,6 +36,7 @@ data class JpaPersistenceEnrichmentContext(
 enum class JpaManagedOperation {
     CREATE,
     UPDATE,
+    DELETE,
 }
 
 data class JpaManagedEntityFields(
@@ -72,7 +73,12 @@ class JpaAuditTimePersistenceEnricher : JpaPersistenceEnricher {
                     CREATED_AT -> check(entityFields.operation == JpaManagedOperation.CREATE) {
                         "audit created-at handle must only participate in CREATE"
                     }
-                    UPDATED_AT -> Unit
+                    UPDATED_AT -> check(entityFields.operation != JpaManagedOperation.DELETE) {
+                        "audit updated-at handle must not participate in DELETE"
+                    }
+                    DELETED_AT -> check(entityFields.operation == JpaManagedOperation.DELETE) {
+                        "audit deleted-at handle must only participate in DELETE"
+                    }
                     else -> error(
                         "unsupported audit-time slot '${handle.handlerSlot}' for ${handle.policyKey}",
                     )
@@ -86,6 +92,7 @@ class JpaAuditTimePersistenceEnricher : JpaPersistenceEnricher {
         const val QUALIFIER = "enrichment.audit-time"
         const val CREATED_AT = "created-at"
         const val UPDATED_AT = "updated-at"
+        const val DELETED_AT = "deleted-at"
     }
 }
 

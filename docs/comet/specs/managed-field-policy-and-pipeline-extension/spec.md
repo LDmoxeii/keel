@@ -669,3 +669,28 @@ GeneratedOwnIdRegistry
 Historical specs and archived Comet evidence may retain those names as recorded history. Active documentation, fixtures, skills, examples, and the `only-engine` integration shall use only the new contract.
 
 This capability shall not define queryable Value Object persistence, read-model generation, automatic tenant isolation, audit history, delete audit, arbitrary pipeline callbacks, a public multi-ORM Provider SPI, or root-version advancement for child-only changes.
+
+## Requirement: managed-transitions 统一生命周期与状态转换权威
+
+沿用模型 managed、canonical 策略、唯一生成字段目录与应用 Registry。每个字段的每次转换必须有唯一 owner，明确执行时点、可信输入、缺值行为、类型/适配、可见性与 provider SQL 写列。领域性质不是属性命名惯例。支持固定的新实体接纳、INSERT/UPDATE 写前、逻辑 DELETE、provider/数据库执行及回读；数据库字段不能由应用填占位当作最终结果。此前规格中只列 INSERT/UPDATE 的权限表和 DELETE 不参与增强的规则，在显式支持的逻辑删除转换上由本条及 managed-soft-delete 取代。基线“JPA projection”中由提供方写墓碑的 UPDATE 表项指逻辑 DELETE 的物理写入，不属于普通业务 UPDATE；“Migration and exclusions”的 delete audit 排除从此只适用于未纳入的删除路径。其他 DELETE/硬删行为不扩张。
+
+## Requirement: mediator-execution-context 可信执行上下文门面
+
+通过 Mediator 读类型化快照、派生临时增删替换或从空开始；块式嵌套和异常还原外层；仅确实需要跨调用寿命时提供可关闭安装。沿用已有传播、下游必需值校验以及外层 UoW 的快照和稳定时钟；不解析身份或租户来源，不把空上下文当绕过验证。
+
+## Requirement: managed-admission-and-values 接纳、可信值源和写前补齐
+
+根在 onCreate/返回前、owned 子在成功挂接前获得应用分配 ID/类型化归属；不承诺工厂内部子接纳之前根已获得 ID。不在读取/flush 补身份；缺可信归属或不一致失败。业务可只供应租户、组织、操作者等类型化事实，一份 Actor 同时提供 ID 与名称，框架按策略分派不让项目循环写字段。按实际业务候选应用 INSERT/UPDATE，干净对象和仅子变化的根不得被审计制造写入。同一物理 UoW 用固定快照和时钟。此前可空 Actor 一律写 null 的规则由显式缺值策略取代：缺值按操作和策略允许空、拒绝或不参与写入，不回落到不可信预填或伪系统账号；已有授权仍由业务。允许扩展通过明确策略与值源增加 workspace 等用例，不改核心，不引入自定义生命周期、写入任意实体或插件顺序。
+
+## Requirement: managed-soft-delete 删除转换与 provider 边界
+
+明确支持 Keel 受控聚合根软删；仅在真实写入路径按逻辑 DELETE 写声明的删除字段，墓碑、删除时间和删除人同事务，保留原有乐观锁条件。登记、普通 UPDATE、失败、重复及持久化前新建取消不制造删除审计；不承诺级联/孤儿、硬删、批量 JPQL、直接 EntityManager 或库外写入自动托管。版本由 provider、数据库生成由数据库，回读只承诺实际验证的映射和操作时点，不假设 owned 或 UPDATE 被统一 refresh。
+
+## Requirement: model-schema-input-no-db-annotations 模型输入与数据库映射，不再使用 DB 自定义注解
+
+本条取代旧基线的 “DB source contract”，并取代 “Fixed resolution phase”、“Plan evidence”、“Source and resolution failures” 及迁移条款中对 DB 元数据输入、列注释策略选择、注解来源证据和注解解析诊断的规定。生成只从结构化模型读取，使用字段 managed 选择精确策略、references 表示聚合引用；主键、物理列、类型、可空性、默认表达式、唯一性、生成列及关系证据来自结构化模型及由它派生的物理映射，不从 DB/JDBC 反查、SQL 或列注释恢复模型。DDL 只作为模型派生输出，不增加第二个输入。
+
+所有 Keel DB 自定义机器注释语法退役，包括 @Managed、@RefAggregate、@RefId，以及已退役的 @IdStrategy 和 @Inherited；不解析、不合成、不要求、不校验这类注释，不提供兼容别名或迁移存量注释。普通描述按文字保留，不被策略或引用标记覆盖；描述中类似旧标记的文本原样作为说明，不触发策略、引用或注解诊断。生成诊断、规划证据、AgentFacts、活跃文档和示例使用模型字段来源，不引导消费者写 SQL 注释。
+
+保留策略键语法 [a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)* 和类型化策略、引用元数据；解析优先级仍为模型字段显式 managed → 现有精确列默认策略 → 现有角色默认（如 ID 默认）→ 无策略（必须确定策略时失败）。证据区分模型字段显式声明与配置默认，独立记录定义所有者。校验以模型字段、映射的表列和策略为依据：ID 策略只用于物理主键、物理主键只可选 ID 策略，物理复合主键仍不支持；不以 JDBC 自增标记或名称推断身份。旧的注解缺失、重复或格式错误诊断不再适用；未知或不合法的结构化策略键仍在对应环节按来源报错。托管生命周期、写入所有权和运行时目录不因此改变；qifu-website 不需为删除注解改既有模型。此需求由 A7 验收。
+

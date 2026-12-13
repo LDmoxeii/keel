@@ -2,6 +2,7 @@ package com.only4.keel.cli
 
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.model.loader.ModelException
+import com.only4.keel.model.view.ddl.DdlRenderer
 import com.only4.keel.plugin.pipeline.config.KeelConfigException
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -227,10 +228,14 @@ private fun render(arguments: List<String>, out: PrintStream): Int {
     }
 
     val loaded = KeelConfigLoader.load(projectDir)
-    KeelModelLoader.load(loaded.yamlTree, projectDir)
+    val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
+    val ddl = DdlRenderer.render(model)
 
     Files.createDirectories(outDir)
     val result = KeelRenderer(projectDir).render(loaded.config, pluginJars, outDir)
+    val schema = outDir.resolve("build/keel/views/schema.sql")
+    Files.createDirectories(schema.parent)
+    Files.writeString(schema, ddl)
 
     if (verbose) {
         result.planItems
@@ -238,7 +243,7 @@ private fun render(arguments: List<String>, out: PrintStream): Int {
             .sorted()
             .forEach { path -> out.println("plan $path") }
     }
-    out.println("rendered ${result.writtenPaths.size} artifacts into $outDir")
+    out.println("rendered ${result.writtenPaths.size + 1} artifacts into $outDir")
     return EXIT_SUCCESS
 }
 

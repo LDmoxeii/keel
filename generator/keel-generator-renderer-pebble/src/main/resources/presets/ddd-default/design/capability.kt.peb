@@ -38,7 +38,7 @@ object {{ typeName }} {
     ) : CapabilityCall<Response>
 {% endif %}
 {% else %}
-    class Request : CapabilityCall<Response>
+    data object Request : CapabilityCall<Response>
 {% endif %}
 
 {% if resultFields.size > 0 %}

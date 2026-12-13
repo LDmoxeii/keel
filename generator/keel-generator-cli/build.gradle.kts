@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":generator:keel-generator-renderer-api"))
     implementation(project(":generator:keel-generator-renderer-pebble"))
     implementation(project(":model:keel-model-loader"))
+    implementation(project(":model:keel-model-view"))
     implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.20")
 
     runtimeOnly(libs.slf4j.nop)

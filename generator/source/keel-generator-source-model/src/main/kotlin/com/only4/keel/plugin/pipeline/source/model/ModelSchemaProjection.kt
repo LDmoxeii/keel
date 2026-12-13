@@ -40,10 +40,13 @@ object ModelSchemaProjection {
             columns = columns,
             primaryKey = primaryKey,
             uniqueConstraints = aggregate.unique.map { unique ->
+                val physicalColumns = unique.columns.map { fieldName ->
+                    physicalName(aggregate.fields.getValue(fieldName))
+                }
                 UniqueConstraintModel(
                     physicalName = unique.name
-                        ?: "uk_${tableName}_${unique.columns.joinToString("_")}".lowercase(Locale.ROOT),
-                    columns = unique.columns,
+                        ?: "uk_${tableName}_${physicalColumns.joinToString("_")}".lowercase(Locale.ROOT),
+                    columns = physicalColumns,
                 )
             },
         )
@@ -51,22 +54,17 @@ object ModelSchemaProjection {
 
     private fun column(model: KeelModel, aggregate: AggregateSpec, field: FieldSpec): DbColumnSnapshot {
         val type = scalar(model, field, aggregate)
-        val comment = when {
-            field.managed != null -> "@Managed=${field.managed}"
-            field.references != null -> "@RefAggregate=${field.references}"
-            else -> field.description.orEmpty()
-        }
         return DbColumnSnapshot(
             name = physicalName(field),
             dbType = type.dbType,
             kotlinType = type.kotlinType,
             nullable = !field.required,
             defaultValue = field.defaultValue,
-            comment = comment,
+            comment = field.description.orEmpty(),
             isPrimaryKey = field.name == "id",
             typeBinding = type.typeBinding,
-            refAggregate = field.references,
-            managedPolicyKey = field.managed,
+            references = field.references,
+            managed = field.managed,
             jdbcType = type.jdbcType,
             columnSize = type.columnSize,
         )

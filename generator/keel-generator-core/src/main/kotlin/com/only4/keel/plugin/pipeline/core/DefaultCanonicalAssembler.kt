@@ -178,7 +178,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             )
         }
 
-        // Parent-binding failures must be reported before entity scalar projection removes @ParentRef columns.
+        // Report parent-binding failures before entity scalar projection removes owned-parent binding columns.
         OwnedParentBindingResolver.resolve(
             tables = supportedTables,
             skippedTableNames = if (aggregatePolicy == UnsupportedTablePolicy.SKIP) {
@@ -590,14 +590,10 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
         column: DbColumnSnapshot,
         aggregateRootIdsByName: Map<String, AggregateRootStrongId>,
     ): String? {
-        val refAggregate = column.refAggregate?.takeIf { it.isNotBlank() }
-        val refId = column.refId?.takeIf { it.isNotBlank() }
-        require(!(refAggregate != null && refId != null)) {
-            "conflicting @RefAggregate and @RefId annotations on the same column metadata."
-        }
-        if (refAggregate != null) {
-            val aggregateRootId = requireNotNull(aggregateRootIdsByName[refAggregate]) {
-                "@RefAggregate=$refAggregate does not match a generated aggregate root"
+        val reference = column.references?.takeIf { it.isNotBlank() }
+        if (reference != null) {
+            val aggregateRootId = requireNotNull(aggregateRootIdsByName[reference]) {
+                "model references '$reference' but it does not match a generated aggregate root"
             }
             val referenceBacking = AggregateStrongIdBackingResolver.resolve(
                 tableName = tableName,
@@ -612,7 +608,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             return aggregateRootId.qualifiedTypeName
         }
 
-        return refId
+        return null
     }
 
     private fun generatedOwnStrongId(config: ProjectConfig, table: DbTableSnapshot): GeneratedOwnStrongId? {
@@ -623,8 +619,8 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             "identifier.uuid7" -> "uuid7"
             else -> return null
         }
-        require(idColumn.refAggregate.isNullOrBlank() && idColumn.refId.isNullOrBlank()) {
-            "primary key ${table.tableName}.${idColumn.name} cannot also be @RefAggregate or @RefId"
+        require(idColumn.references.isNullOrBlank()) {
+            "primary key ${table.tableName}.${idColumn.name} cannot also reference another aggregate"
         }
 
         return GeneratedOwnStrongId(
@@ -640,7 +636,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
     ): Boolean = table.primaryKey.any { it.equals(column.name, ignoreCase = true) }
 
     private fun identifierPolicyKey(config: ProjectConfig, column: DbColumnSnapshot): String =
-        column.managedPolicyKey
+        column.managed
             ?: config.managedFields.columnPolicyDefaults.entries
                 .singleOrNull { (name, _) -> name.equals(column.name, ignoreCase = true) }
                 ?.value
@@ -684,34 +680,8 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
                 )
             }
 
-        val referenceStrongIds = buildReferenceStrongIds(config, tables)
-
-        return (ownIds + referenceStrongIds)
-            .distinctBy { it.packageName to it.typeName }
-            .toList()
+        return ownIds.distinctBy { it.packageName to it.typeName }.toList()
     }
-
-    private fun buildReferenceStrongIds(
-        config: ProjectConfig,
-        tables: List<DbTableSnapshot>,
-    ): Sequence<StrongIdModel> =
-        tables
-            .asSequence()
-            .flatMap { it.columns.asSequence() }
-            .onEach { column ->
-                require(!(column.refAggregate?.isNotBlank() == true && column.refId?.isNotBlank() == true)) {
-                    "conflicting @RefAggregate and @RefId annotations on the same column metadata."
-                }
-            }
-            .mapNotNull { it.refId?.takeIf(String::isNotBlank) }
-            .distinct()
-            .map { refId ->
-                StrongIdModel(
-                    typeName = refId,
-                    packageName = ArtifactLayoutResolver.joinPackage(config.basePackage, "domain.shared.ids"),
-                    kind = StrongIdKind.REFERENCE,
-                )
-            }
 
     private fun aggregateRootEntityOrSelf(entity: EntityModel, entities: List<EntityModel>): EntityModel {
         val entitiesByName = entities.associateBy { it.name }

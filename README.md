@@ -75,6 +75,8 @@ keel new -> architecture -> authoring -> generator inputs/plan/generation
 keel render --project <dir> [--out <dir>] [--plugin <jar>]... [--verbose]
 ```
 
+`keel render` 同时将完整模型的 H2 DDL 写入输出根下的 `build/keel/views/schema.sql`（默认根为项目目录，指定 `--out` 时使用该目录）。这是可重新生成的只读视图，不入库、不更新 `keel.lock`，也不会连接数据库或自动执行迁移。
+
 Gradle plugin id：
 
 ```kotlin

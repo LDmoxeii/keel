@@ -49,7 +49,7 @@ object {{ typeName }} {
     ) : {% if pageRequest %}PageRequest, {% endif %}Query<Response>
 {% endif %}
 {% else %}
-    class Request : Query<Response>
+    data object Request : Query<Response>
 {% endif %}
 
 {% if resultFields.size > 0 %}
