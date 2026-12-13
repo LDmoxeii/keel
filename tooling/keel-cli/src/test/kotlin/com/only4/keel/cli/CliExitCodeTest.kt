@@ -1,5 +1,11 @@
 package com.only4.keel.cli
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.regeneration.Digests
+import com.only4.keel.regeneration.KeelLockCodec
+import com.only4.keel.regeneration.LockOutput
+import com.only4.keel.regeneration.generationIdentity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -10,6 +16,34 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class CliExitCodeTest {
+    @Test
+    fun indentedConflictBlocksVerificationAndMakesObservationIncomplete(@TempDir project: Path) {
+        CliTestSupport.copyParityFixture(project)
+        val path = "domain/src/main/kotlin/Item.kt"
+        val file = project.resolve(path)
+        Files.createDirectories(file.parent)
+        val clean = "class Item\n"
+        Files.writeString(file, clean)
+        KeelLockCodec.write(
+            project.resolve(KeelConfigLoader.load(project).config.regeneration.lockFile),
+            generationIdentity(project, "test", Digests.sha256("model"), emptyList()).copy(
+                outputs = listOf(LockOutput(path, Digests.sha256(clean))),
+            ),
+        )
+        val graph = project.resolve("graph.json")
+        fun complete(): Boolean {
+            val args = listOf("--project", project.toString(), "--out", graph.toString())
+            assertEquals(0, observeCommand(args, System.out))
+            return ObjectMapper().readTree(graph.toFile()).required("complete").booleanValue()
+        }
+
+        assertTrue(complete())
+        Files.writeString(file, "    <<<<<<< ours\nclass Item\n    =======\nclass Other\n    >>>>>>> theirs\n")
+        val report = verifyProject(project, emptyList(), "test", false, System.err)
+        assertEquals(3, report.exitCode)
+        assertEquals(listOf(path), report.conflicts)
+        assertFalse(complete())
+    }
 
     @Test
     fun successWritesSummaryOnly(@TempDir tempDir: Path) {

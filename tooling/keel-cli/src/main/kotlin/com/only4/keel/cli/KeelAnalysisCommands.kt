@@ -10,6 +10,7 @@ import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
+import com.only4.keel.regeneration.ConflictMarkerScanner
 import com.only4.keel.regeneration.Digests
 import com.only4.keel.regeneration.KeelLock
 import com.only4.keel.regeneration.KeelLockCodec
@@ -62,8 +63,7 @@ fun verifyProject(
     val managedPaths = lock.outputsByPath.keys
     val managedSources = managedKotlinSources(projectDir, managedPaths)
     val conflicts = (managedPaths + managedSources).filter { path ->
-        val source = projectDir.resolve(path)
-        Files.isRegularFile(source) && conflictMarker(Files.readString(source))
+        ConflictMarkerScanner.hasMarkers(projectDir.resolve(path))
     }
     if (conflicts.isNotEmpty()) {
         return VerificationReport(emptyList(), conflicts.sorted(), lock.fingerprint)
@@ -142,7 +142,7 @@ internal fun observeCommand(arguments: List<String>, out: PrintStream): Int {
     val lock = requireLock(parsed.projectDir.resolve(loaded.config.regeneration.lockFile))
     val sources = managedKotlinSources(parsed.projectDir, lock.outputsByPath.keys).map { relative ->
         val text = Files.readString(parsed.projectDir.resolve(relative))
-        KotlinObservationSource(relative, text, conflictMarker(text))
+        KotlinObservationSource(relative, text, ConflictMarkerScanner.hasMarkers(text))
     }
     val graph = KotlinStructureObserver.observe(sources)
     val payload = linkedMapOf<String, Any?>(
@@ -168,9 +168,6 @@ internal fun observeCommand(arguments: List<String>, out: PrintStream): Int {
 
 internal fun requireLock(path: Path): KeelLock =
     KeelLockCodec.read(path) ?: throw KeelLockException("$path: keel.lock 不存在；请先执行 keel update")
-
-private fun conflictMarker(text: String): Boolean =
-    text.lineSequence().any { line -> line.startsWith("<<<<<<< ") || line == "=======" || line.startsWith(">>>>>>> ") }
 
 private fun managedKotlinSources(project: Path, paths: Set<String>): List<String> {
     val roots = paths.map { path -> project.resolve(path).normalize().parent }.distinct()
