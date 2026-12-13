@@ -121,7 +121,7 @@ manifest-authored shared 和 aggregate-owned Business Enum 都由 `keelPlan` / `
 | --- | --- |
 | Configure location | 使用 `types.enumManifests`。 |
 | Type registry | enum manifest entries 不需要 matching `types.registryFile` entries。 |
-| Schema binding | DB `@Type=<EnumName>` 可以把 schema fields 绑定到 enum manifest types。 |
+| Model binding | 在 model field 上声明 `type: <EnumName>`，将字段绑定到 enum manifest type；生成的 DDL 反映该结构化类型映射。 |
 | Business boundary | enum 让有限选项保持类型化；complex policy 仍属于 domain/application logic。 |
 
 ## 常见检查

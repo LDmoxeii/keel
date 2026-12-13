@@ -64,6 +64,7 @@ sealed interface ManagedSemanticTypeRef {
 data class PersistenceParticipation(
     val insert: ManagedValueAuthority,
     val update: ManagedValueAuthority,
+    val delete: ManagedValueAuthority = ManagedValueAuthority.NONE,
 )
 
 data class ManagedFieldPolicyDefinition(
@@ -98,7 +99,7 @@ interface ManagedFieldPolicyProvider : PipelineContribution {
 }
 
 sealed interface ManagedPolicySelectionProvenance {
-    data class ExplicitColumnAnnotation(val sourceLocation: String) : ManagedPolicySelectionProvenance
+    data class ExplicitModelField(val sourceLocation: String) : ManagedPolicySelectionProvenance
 
     data class ExactColumnDefault(val configurationPath: String) : ManagedPolicySelectionProvenance
 
@@ -194,6 +195,7 @@ object BuiltInManagedFieldPolicies {
             lifecycles = setOf(ManagedFieldLifecycle.PERSISTENCE_PROVIDER),
             insert = ManagedValueAuthority.PERSISTENCE_PROVIDER,
             update = ManagedValueAuthority.PERSISTENCE_PROVIDER,
+            delete = ManagedValueAuthority.PERSISTENCE_PROVIDER,
         ),
         definition(
             key = "soft-delete",
@@ -207,6 +209,7 @@ object BuiltInManagedFieldPolicies {
             handlerQualifier = "soft-delete",
             insert = ManagedValueAuthority.FRAMEWORK,
             update = ManagedValueAuthority.PERSISTENCE_PROVIDER,
+            delete = ManagedValueAuthority.PERSISTENCE_PROVIDER,
         ),
         definition(
             key = "database.generated-on-insert",
@@ -257,15 +260,54 @@ object BuiltInManagedFieldPolicies {
             update = true,
             valueAdapterQualifier = "enrichment.audit-time",
         ),
+        auditDefinition(
+            "enrichment.audit-time.deleted-at",
+            "enrichment.audit-time",
+            "deleted-at",
+            insert = false,
+            update = false,
+            delete = true,
+            valueAdapterQualifier = "enrichment.audit-time",
+        ),
+        auditDefinition(
+            "enrichment.audit-actor.created-by-id",
+            "enrichment.audit-actor",
+            "created-by-id",
+            update = false,
+        ),
         auditDefinition("enrichment.audit-actor.created-by", "enrichment.audit-actor", "created-by", update = false),
+        auditDefinition(
+            "enrichment.audit-actor.updated-by-id",
+            "enrichment.audit-actor",
+            "updated-by-id",
+            update = true,
+        ),
         auditDefinition("enrichment.audit-actor.updated-by", "enrichment.audit-actor", "updated-by", update = true),
+        auditDefinition(
+            "enrichment.audit-actor.deleted-by-id",
+            "enrichment.audit-actor",
+            "deleted-by-id",
+            insert = false,
+            update = false,
+            delete = true,
+        ),
+        auditDefinition(
+            "enrichment.audit-actor.deleted-by",
+            "enrichment.audit-actor",
+            "deleted-by",
+            insert = false,
+            update = false,
+            delete = true,
+        ),
     )
 
     private fun auditDefinition(
         key: String,
         qualifier: String,
         slot: String,
+        insert: Boolean = true,
         update: Boolean,
+        delete: Boolean = false,
         valueAdapterQualifier: String? = null,
     ): ManagedFieldPolicyDefinition = definition(
         key = key,
@@ -281,8 +323,9 @@ object BuiltInManagedFieldPolicies {
             ManagedSemanticTypeRef.TargetField
         },
         valueAdapterQualifier = valueAdapterQualifier,
-        insert = ManagedValueAuthority.MANAGED_HANDLER,
+        insert = if (insert) ManagedValueAuthority.MANAGED_HANDLER else ManagedValueAuthority.NONE,
         update = if (update) ManagedValueAuthority.MANAGED_HANDLER else ManagedValueAuthority.NONE,
+        delete = if (delete) ManagedValueAuthority.MANAGED_HANDLER else ManagedValueAuthority.NONE,
     )
 
     private fun definition(
@@ -297,6 +340,7 @@ object BuiltInManagedFieldPolicies {
         valueAdapterQualifier: String? = null,
         insert: ManagedValueAuthority,
         update: ManagedValueAuthority = ManagedValueAuthority.NONE,
+        delete: ManagedValueAuthority = ManagedValueAuthority.NONE,
     ): ManagedFieldPolicyDefinition = ManagedFieldPolicyDefinition(
         key = key,
         role = role,
@@ -307,6 +351,6 @@ object BuiltInManagedFieldPolicies {
         handlerSlot = handlerSlot,
         semanticValueType = semanticValueType,
         valueAdapterQualifier = valueAdapterQualifier,
-        persistence = PersistenceParticipation(insert, update),
+        persistence = PersistenceParticipation(insert, update, delete),
     )
 }

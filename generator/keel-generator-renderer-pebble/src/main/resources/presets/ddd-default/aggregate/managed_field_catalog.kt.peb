@@ -35,6 +35,7 @@ class {{ typeName }} : ManagedFieldCatalog {
             persistence = PersistenceParticipation(
                 insert = ManagedValueAuthority.{{ binding.insertAuthority }},
                 update = ManagedValueAuthority.{{ binding.updateAuthority }},
+                delete = ManagedValueAuthority.{{ binding.deleteAuthority }},
             ),
 {% if binding.runtimeSupport is null -%}
             runtimeSupport = null,
