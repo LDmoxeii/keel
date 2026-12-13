@@ -41,7 +41,7 @@ class WebJpaScaffoldTest {
             """.trimIndent()
         )
         val expected = setOf(
-            "Invoice.kt", "InvoiceId.kt", "InvoiceFactory.kt", "InvoiceBehavior.kt",
+            "Invoice.kt", "InvoiceId.kt", "InvoiceFactory.kt",
             "SInvoice.kt", "InvoiceRepository.kt", "EntityIdentityContribution.kt",
         )
         assertEquals(expected, render("implicit"))

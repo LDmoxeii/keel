@@ -3,6 +3,7 @@ package com.only4.keel.ddd.core.domain.aggregate.impl
 import com.only4.keel.ddd.core.domain.aggregate.AggregateLifecycleInvoker
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -41,7 +42,11 @@ class ReflectiveAggregateLifecycleInvoker : AggregateLifecycleInvoker {
 
     private fun resolveMember(type: Class<*>, methodName: String): Method? =
         methodCache.computeIfAbsent(MethodKey("member", type, methodName)) {
-            MethodResolution(runCatching { type.getMethod(methodName) }.getOrNull())
+            MethodResolution(try {
+                type.getMethod(methodName).takeUnless { Modifier.isStatic(it.modifiers) }
+            } catch (_: NoSuchMethodException) {
+                null
+            })
         }.method
 
     private fun resolveBehavior(type: Class<*>, methodName: String): Method? =
@@ -55,10 +60,15 @@ class ReflectiveAggregateLifecycleInvoker : AggregateLifecycleInvoker {
                         "$packageName.${targetType.simpleName}BehaviorKt"
                     }
                     MethodResolution(
-                        runCatching {
+                        try {
                             Class.forName(behaviorName, false, targetType.classLoader)
                                 .getMethod(methodName, targetType)
-                        }.getOrNull(),
+                                .takeIf { Modifier.isStatic(it.modifiers) }
+                        } catch (_: ClassNotFoundException) {
+                            null
+                        } catch (_: NoSuchMethodException) {
+                            null
+                        },
                     )
                 }.method
             }

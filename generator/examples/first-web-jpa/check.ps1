@@ -23,10 +23,44 @@ try {
     & $cli new --project $testRoot --group example.slice
     Set-Location -LiteralPath $testRoot
     Copy-Item -LiteralPath "$PSScriptRoot/catalog.model.yaml" -Destination 'model/_shared.model.yaml'
+    # The verifier also launches the project wrapper, so both builds need the candidate.
+    $candidate = ([uri](Join-Path $repo 'build/functional-repo')).AbsoluteUri
+    $settings = Get-Content -Raw settings.gradle.kts
+    $local = 'maven("' + $candidate + '") { content { includeGroup("io.github.ldmoxeii"); includeGroup("io.github.ldmoxeii.keel.pipeline") } }'
+    Set-Content settings.gradle.kts ($settings.Replace('repositories {', "repositories {`n        $local"))
     & git init -q -b feature/slice-fixture
     & git add -- .
     & git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Record model inputs'
     & $cli update --project $testRoot
+
+    $aggregate = 'domain/src/main/kotlin/example/slice/domain/aggregates/catalog_item'
+    $item = "$aggregate/CatalogItem.kt"
+    $extensions = "$aggregate/CatalogItemBehavior.kt"
+    if (Test-Path -LiteralPath $extensions) { throw 'Unexpected behavior scaffold' }
+    $source = Get-Content -Raw -LiteralPath $item
+    if ($source -notmatch 'var code: String = code\s+private set') { throw 'Expected private business state' }
+    # Keep the extension file and its unrelated functions. Migrate the known callback
+    # once: move its body into the class, drop its receiver and delete the old definition.
+    $extension = 'package example.slice.domain.aggregates.catalog_item' + "`nfun CatalogItem.label() = code"
+    $callback = 'fun CatalogItem.onCreate() { code = "created:$code" }'
+    Set-Content $extensions ($extension + "`n" + $callback) -NoNewline
+    Set-Content $item ($source.Replace('private set', 'internal set')) -NoNewline
+    & $cli update --project $testRoot
+    if ((Get-Content -Raw $extensions) -cne ($extension + "`n" + $callback)) { throw 'Lost callback' }
+    & $cli verify --project $testRoot
+    $member = @'
+    fun onCreate() {
+        code = "created:$code"
+    }
+}
+'@
+    Set-Content -LiteralPath $item -Value ($source -replace '}\s*$', $member)
+    Set-Content -LiteralPath $extensions -Value $extension -NoNewline
+    $model = 'model/_shared.model.yaml'
+    Set-Content -LiteralPath $model -Value ((Get-Content -Raw $model).Replace('max: 64', 'max: 65'))
+    & $cli update --project $testRoot
+    if ((Get-Content -Raw $extensions) -cne $extension) { throw 'Lost project extension' }
+    & $cli verify --project $testRoot
 
     # Supply only business implementations and the real HTTP test, never Gradle dependencies.
     $command = 'application/src/main/kotlin/example/slice/application/commands/catalog/AddItemCmd.kt'
@@ -44,7 +78,7 @@ try {
     Copy-Item "$PSScriptRoot/AddItemEndpointHandler.kt" 'adapter/src/main/kotlin/example/slice/adapter/endpoints/catalog/'
     Copy-Item "$PSScriptRoot/FirstSliceTest.kt" 'start/src/test/kotlin/example/slice/'
 
-    & (Join-Path $testRoot $wrapper) -I "$PSScriptRoot/candidate.gradle" "-Dcandidate.repo=$repo/build/functional-repo" clean :start:test --tests '*FirstSliceTest' --max-workers=2
+    & (Join-Path $testRoot $wrapper) clean :start:test --tests '*FirstSliceTest' --max-workers=2
 }
 finally {
     Pop-Location

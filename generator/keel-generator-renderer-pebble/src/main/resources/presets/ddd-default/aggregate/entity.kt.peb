@@ -77,7 +77,7 @@ class {{ typeName }} internal constructor(
 {% endif %}{% if field.generatedOwnId %}    lateinit var {{ field.name }}: {{ type(field) | raw }}
         internal set
 {% else %}    var {{ field.name }}: {{ type(field) | raw }}{% if field.propertyNullable %}?{% endif %} = {{ field.propertyInitializer | raw }}
-        internal set
+        {% if field.isId %}internal{% else %}private{% endif %} set
 {% endif %}
 
 {% endfor -%}

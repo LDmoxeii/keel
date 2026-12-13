@@ -50,13 +50,26 @@ class ReflectiveAggregateLifecycleInvokerTest {
     }
 
     @Test
+    fun `extension failure on a proxy propagates once without a wrapper`() {
+        val root = TestEntityWithBehaviorHooksProxy()
+        root.deletionFailure = LifecycleFailure("delete failed")
+
+        val failure = assertThrows<LifecycleFailure> { invoker.onDeleted(root) }
+
+        assertEquals(root.deletionFailure, failure)
+        assertEquals(1, root.onDeletedCallCount)
+    }
+
+    @Test
     fun `member callback takes precedence over behavior extension`() {
-        val root = TestEntityWithMemberAndBehaviorHooks()
+        val root = object : TestEntityWithMemberAndBehaviorHooks() {}
 
         invoker.onCreate(root)
 
+        val failure = assertThrows<IllegalStateException> { invoker.onDeleted(root) }
+        assertEquals("member failed", failure.message)
         assertEquals(1, root.memberCreateCallCount)
-        assertEquals(0, root.behaviorCreateCallCount)
+        assertEquals(0, root.behaviorCallCount)
     }
 
     @Test

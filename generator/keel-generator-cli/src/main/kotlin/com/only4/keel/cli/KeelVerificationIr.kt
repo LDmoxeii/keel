@@ -201,7 +201,13 @@ internal fun compareVerificationDeclarations(
             key in setOf("sourceFile", "sourceLine", "modality", "backingFieldType", "mapping", "getterMapping") ||
                 (entity && key == "supertypes")
         }
-        .associate { it.key to it.value } + mapping?.signature(declaration).orEmpty()
+        .associate { (key, value) ->
+            // Existing same-module extensions can still write business scalars. Identity and
+            // association setters must retain the access required by generated collaborators.
+            if (entity && key == "setterVisibility" && value.asText() in setOf("private", "internal") &&
+                declaration.path("mapping").has("Column") && !declaration.path("mapping").has("Id")
+            ) key to "restricted" else key to value
+        } + mapping?.signature(declaration).orEmpty()
     fun typeFace(declaration: JsonNode) = listOf(declaration.get("type"), declaration.get("supertypes"))
     val actualGroups = actual.groupBy(::anchor).mapValues { (_, group) -> group.toMutableList() }.toMutableMap()
     val expectedGroups = expected.filterNot { declaration ->

@@ -1437,7 +1437,7 @@ class PebbleArtifactRendererTest {
     fun `renderer preserves artifact output ownership metadata`() {
         val overrideDir = Files.createTempDirectory("cap4k-renderer-output-kind")
         val overrideAggregateDir = Files.createDirectories(overrideDir.resolve("aggregate"))
-        overrideAggregateDir.resolve("behavior.kt.peb").writeText(
+        overrideAggregateDir.resolve("custom.kt.peb").writeText(
             "package {{ packageName }}\n"
         )
         val renderer = PebbleArtifactRenderer(
@@ -1452,7 +1452,7 @@ class PebbleArtifactRendererTest {
                 ArtifactPlanItem(
                     generatorId = "aggregate",
                     moduleRole = "domain",
-                    templateId = "aggregate/behavior.kt.peb",
+                    templateId = "aggregate/custom.kt.peb",
                     outputPath = "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/Category.kt",
                     context = mapOf("packageName" to "com.acme.demo"),
                     conflictPolicy = ConflictPolicy.SKIP,
@@ -1553,7 +1553,7 @@ class PebbleArtifactRendererTest {
         assertFalse(content.contains("data class Category("))
         assertFalse(content.contains("val name: String"))
         assertTrue(content.contains("name: String = \"\""))
-        assertTrue(content.contains("@Column(name = \"name\", nullable = false)\n    var name: String = name\n        internal set"))
+        assertTrue(content.contains("@Column(name = \"name\", nullable = false)\n    var name: String = name\n        private set"))
         assertTrue(content.contains("val children: MutableList<Category> = mutableListOf()"))
         assertFalse(content.contains("managed-begin"))
     }
@@ -2403,27 +2403,6 @@ class PebbleArtifactRendererTest {
         assertFalse(content.contains("@Convert(converter = com.acme.demo.domain.aggregates.content.enums.ReviewStatus.Converter::class)"))
         assertFalse(content.contains("reviewStatus: com.acme.demo.domain.aggregates.content.enums.ReviewStatus"))
         assertFalse(content.contains("var reviewStatus: com.acme.demo.domain.aggregates.content.enums.ReviewStatus"))
-    }
-
-    @Test
-    fun `aggregate behavior template renders checked in scaffold without generated business body`() {
-        val content = renderTemplate(
-            templateId = "aggregate/behavior.kt.peb",
-            outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/category/CategoryBehavior.kt",
-            context = mapOf(
-                "packageName" to "com.acme.demo.domain.aggregates.category",
-                "rootName" to "Category",
-            ),
-        )
-
-        assertTrue(content.startsWith("package com.acme.demo.domain.aggregates.category"))
-        assertTrue(content.contains("Place behavior for Category"))
-        assertTrue(content.contains("fun Category.onCreate()"))
-        assertTrue(content.contains("fun Category.onDeleted()"))
-        assertFalse(content.contains("fun Category.onUpdate()"))
-        assertFalse(content.contains("fun Category.onDelete()"))
-        assertFalse(content.contains("fun Category.onRemove()"))
-        assertFalse(content.contains("managed-begin"))
     }
 
     @Test
@@ -4136,13 +4115,13 @@ class PebbleArtifactRendererTest {
         assertFalse(constructorSection.contains("items"))
         assertTrue(content.contains("@ManyToOne(fetch = FetchType.LAZY)"))
         assertTrue(content.contains("@JoinColumn(name = \"author_id\", nullable = false)"))
-        assertTrue(bodySection.contains("var author: UserProfile? = null"))
+        assertTrue(bodySection.contains("var author: UserProfile? = null\n        internal set"))
         val authorKDoc = bodySection.indexOf("作者")
         assertTrue(authorKDoc >= 0)
         assertTrue(bodySection.indexOf("var author: UserProfile? = null", authorKDoc) > authorKDoc)
         assertTrue(content.contains("@OneToOne(fetch = FetchType.LAZY)"))
         assertTrue(bodySection.contains("@JoinColumn(name = \"cover_profile_id\", nullable = true)"))
-        assertTrue(bodySection.contains("var coverProfile: CoverProfile? = null"))
+        assertTrue(bodySection.contains("var coverProfile: CoverProfile? = null\n        internal set"))
         assertTrue(content.contains("@OneToMany(fetch = FetchType.LAZY, cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE], orphanRemoval = true)"))
         assertFalse(content.contains("CascadeType.ALL"))
         assertTrue(content.contains("@JoinColumn(name = \"video_post_id\", nullable = false)"))

@@ -114,16 +114,6 @@ class AggregateCreationTemplateTest {
                     """.trimIndent(),
                 ),
                 SourceFile.kotlin(
-                    "BookingDemandBehavior.kt",
-                    """
-                    package $aggregatePackage
-
-                    class BookingDemandBehavior {
-                        fun normalize(creation: DemandCargoLineCreation): DemandCargoLineCreation = creation
-                    }
-                    """.trimIndent(),
-                ),
-                SourceFile.kotlin(
                     "AggregateEntities.kt",
                     """
                     package $aggregatePackage

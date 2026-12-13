@@ -1107,7 +1107,7 @@ class AggregateArtifactPlannerTest {
     }
 
     @Test
-    fun `aggregate planner emits checked in behavior scaffold per aggregate root only`() {
+    fun `aggregate planner leaves optional behavior to the project`() {
         val root = EntityModel(
             name = "VideoPost",
             packageName = "com.acme.demo.domain.aggregates.video_post",
@@ -1160,15 +1160,7 @@ class AggregateArtifactPlannerTest {
             )
         )
 
-        val behavior = plan.single { it.templateId == "aggregate/behavior.kt.peb" }
-
-        assertEquals("demo-domain/src/main/kotlin/com/acme/demo/domain/aggregates/video_post/VideoPostBehavior.kt", behavior.outputPath)
-        assertEquals("demo-domain/src/main/kotlin", behavior.resolvedOutputRoot)
-        assertEquals(ArtifactOutputKind.CHECKED_IN_SOURCE, behavior.outputKind)
-        assertEquals(ConflictPolicy.SKIP, behavior.conflictPolicy)
-        assertEquals("com.acme.demo.domain.aggregates.video_post", behavior.context["packageName"])
-        assertEquals("VideoPost", behavior.context["rootName"])
-        assertFalse(plan.any { it.outputPath.endsWith("VideoFileBehavior.kt") })
+        assertFalse(plan.any { it.outputPath.endsWith("Behavior.kt") })
     }
 
 
@@ -3212,7 +3204,7 @@ class AggregateArtifactPlannerTest {
 
         val planItems = planAggregate(config, model)
 
-        assertEquals(5, planItems.size)
+        assertEquals(4, planItems.size)
         assertFalse(planItems.any { it.templateId == "aggregate/schema_base.kt.peb" })
         assertEquals(
             "demo-domain/build/generated/keel/main/kotlin/com/acme/demo/domain/_share/meta/video_post/SVideoPost.kt",

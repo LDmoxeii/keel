@@ -128,10 +128,12 @@ private data class EndpointHandlerInvocation(
     val targetFq: String,
 )
 
+private val lifecycleNames = setOf("onCreate", "onDeleted")
+
 private data class ClassIndex(
     val aggregateInfoByClass: Map<String, AggregateInfo>,
     val aggregateRootsByName: Map<String, String>,
-    val entityMethodNamesByClass: Map<String, Set<String>>,
+    val callbacks: Map<Pair<String, String>, IrSimpleFunction>,
     val domainEventClasses: Set<String>,
     val integrationEventClasses: Set<String>,
 )
@@ -285,7 +287,9 @@ private class ClassIndexBuilder(
 ) : IrVisitorVoid() {
     private val aggregateInfoByClass = mutableMapOf<String, AggregateInfo>()
     private val aggregateRootsByName = mutableMapOf<String, String>()
-    private val entityMethodNamesByClass = mutableMapOf<String, MutableSet<String>>()
+    private val entities = mutableMapOf<String, IrClass>()
+    private val members = mutableMapOf<Pair<String, String>, IrSimpleFunction>()
+    private val extensions = mutableMapOf<Pair<String, String>, IrSimpleFunction>()
     private val domainEventClasses = mutableSetOf<String>()
     private val integrationEventClasses = mutableSetOf<String>()
 
@@ -314,10 +318,10 @@ private class ClassIndexBuilder(
                     if (aggInfo.root) {
                         aggregateRootsByName[aggInfo.aggregateName] = fqcn
                     }
-                    val names = entityMethodNamesByClass.getOrPut(fqcn) { mutableSetOf() }
-                    declaration.declarations.filterIsInstance<IrFunction>()
-                        .map { it.name.asString() }
-                        .forEach { names.add(it) }
+                    entities[fqcn] = declaration
+                    declaration.declarations.filterIsInstance<IrSimpleFunction>()
+                        .filter { it.isCallback(IrParameterKind.DispatchReceiver) }
+                        .forEach { members[fqcn to it.name.asString()] = it }
                 }
             }
         }
@@ -325,10 +329,48 @@ private class ClassIndexBuilder(
         super.visitClass(declaration)
     }
 
+    private fun IrSimpleFunction.isCallback(receiver: IrParameterKind): Boolean =
+        name.asString() in lifecycleNames && !isSuspend && visibility.name == "public" &&
+            parameters.singleOrNull()?.kind == receiver
+
+    override fun visitSimpleFunction(declaration: IrSimpleFunction) {
+        val file = declaration.parent as? IrFile
+        if (file != null && declaration.isCallback(IrParameterKind.ExtensionReceiver)) {
+            val receiver = declaration.parameters.single().type as? IrSimpleType
+            val entity = receiver?.classifier?.owner as? IrClass
+            val fq = entity?.fqNameWhenAvailable
+            if (fq != null && file.packageFqName == fq.parent() &&
+                Path.of(file.fileEntry.name).fileName.toString() == "${entity.name}Behavior.kt"
+            ) {
+                extensions[fq.asString() to declaration.name.asString()] = declaration
+            }
+        }
+        super.visitSimpleFunction(declaration)
+    }
+
+    // IR includes inherited public members as fake overrides. Only extension lookup
+    // needs the superclass walk; interfaces are not JVM superclass fallback targets.
+    private fun callbacks(): Map<Pair<String, String>, IrSimpleFunction> = buildMap {
+        for ((fq, entity) in entities) {
+            val hierarchy = generateSequence(entity) { current ->
+                current.superTypes.asSequence()
+                    .mapNotNull { (it as? IrSimpleType)?.classifier?.owner as? IrClass }
+                    .firstOrNull { it.kind.name == "CLASS" && it.fqNameWhenAvailable?.asString() != "kotlin.Any" }
+            }
+            for (name in lifecycleNames) {
+                val key = fq to name
+                val callback = members[key] ?: hierarchy.firstNotNullOfOrNull {
+                    it.fqNameWhenAvailable?.let { owner -> extensions[owner.asString() to name] }
+                }
+                if (callback != null) put(key, callback)
+            }
+        }
+    }
+
     fun build(): ClassIndex = ClassIndex(
         aggregateInfoByClass = aggregateInfoByClass.toMap(),
         aggregateRootsByName = aggregateRootsByName.toMap(),
-        entityMethodNamesByClass = entityMethodNamesByClass.mapValues { it.value.toSet() },
+        callbacks = callbacks(),
         domainEventClasses = domainEventClasses.toSet(),
         integrationEventClasses = integrationEventClasses.toSet(),
     )
@@ -897,6 +939,12 @@ private class GraphCollector(
 
     private fun resolveEntityMethodRef(function: IrFunction): EntityMethodRef? {
         val methodName = function.name.asString()
+        fun methodId(fq: String): String {
+            val id = "$fq::$methodName"
+            if (methodName !in lifecycleNames || index.callbacks[fq to methodName] == function) return id
+            // Do not attribute events from a shadowed extension or overload to the callback.
+            return "$id@${function.fqNameWhenAvailable}:${function.startOffset}"
+        }
         val parentClass = function.parent as? IrClass
         if (parentClass != null) {
             val parentFq = parentClass.fqNameWhenAvailable?.asString() ?: return null
@@ -910,7 +958,7 @@ private class GraphCollector(
                     ?.let { aggregateRootsByName[it] ?: inferGeneratedAggregateRootFq(parentFq, it) }
                     ?: parentFq
             }
-            val methodId = "$parentFq::$methodName"
+            val methodId = methodId(parentFq)
             return EntityMethodRef(
                 aggregateRootFq = aggregateRootFq,
                 methodId = methodId,
@@ -939,7 +987,7 @@ private class GraphCollector(
                 ?.let { aggregateRootsByName[it] ?: inferGeneratedAggregateRootFq(receiverFq, it) }
                 ?: receiverFq
         }
-        val methodId = "$receiverFq::$methodName"
+        val methodId = methodId(receiverFq)
         return EntityMethodRef(
             aggregateRootFq = aggregateRootFq,
             methodId = methodId,
@@ -979,7 +1027,7 @@ private class GraphCollector(
     }
 
     private fun addOptionalLifecycleRelationship(handlerId: String, aggregateFq: String, methodName: String) {
-        if (methodName !in index.entityMethodNamesByClass[aggregateFq].orEmpty()) return
+        if ((aggregateFq to methodName) !in index.callbacks) return
 
         val methodId = "$aggregateFq::$methodName"
         val displayName = buildMethodDisplayNameFromFqcn(aggregateFq, methodName)

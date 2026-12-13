@@ -2,6 +2,10 @@
 
 package com.only4.keel.ddd.core.domain.repo.impl.lifecycle
 
+fun TestEntityWithMemberAndBehaviorHooks.onDeleted() {
+    behaviorCallCount++
+}
+
 fun TestEntityWithMemberAndBehaviorHooks.onCreate() {
-    behaviorCreateCallCount++
+    behaviorCallCount++
 }
