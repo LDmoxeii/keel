@@ -384,6 +384,16 @@ private class GraphCollector(
     private val endpointHandlerReachableMethods: Set<IrFunction>,
 ) : IrElementTransformerVoidWithContext() {
     private val nodes = LinkedHashMap<String, Node>()
+    // A single source body may implement the effective callback of several entities.
+    private val callbackReceivers = index.callbacks.entries.groupBy(
+        { it.value.callbackBody() },
+        { it.key.first }
+    )
+
+    private fun IrSimpleFunction.callbackBody(): IrSimpleFunction? {
+        if (!isFakeOverride) return takeIf { body != null }
+        return overriddenSymbols.firstNotNullOfOrNull { it.owner.callbackBody() }
+    }
     private val rels = LinkedHashSet<Relationship>()
     private val handlerToCommand: MutableMap<String, String> = mutableMapOf()
     private val handlerContext: ArrayDeque<String> = ArrayDeque()
@@ -758,8 +768,15 @@ private class GraphCollector(
                 val evtFq = evtClass.fqNameWhenAvailable?.asString()
                 if (evtFq != null && isDomainEventClass(evtClass)) {
                     addNode(Node(id = evtFq, name = evtClass.nestedSimpleName(), fullName = evtFq, type = NodeType.domainevent))
-                    val eventSourceId = entityMethodRef?.methodId ?: methodId
-                    addRel(Relationship(fromId = eventSourceId, toId = evtFq, type = RelationshipType.EntityMethodToDomainEvent))
+                    val receivers = (declaration as? IrSimpleFunction)?.let { callbackReceivers[it] }
+                    if (receivers == null) {
+                        addRel(Relationship(fromId = entityMethodRef?.methodId ?: methodId, toId = evtFq, type = RelationshipType.EntityMethodToDomainEvent))
+                    } else {
+                        for (receiver in receivers) {
+                            val source = lifecycleNode(receiver, methodName)
+                            addRel(Relationship(fromId = source, toId = evtFq, type = RelationshipType.EntityMethodToDomainEvent))
+                        }
+                    }
                 }
                 super.visitConstructorCall(expression)
             }
@@ -1029,11 +1046,16 @@ private class GraphCollector(
     private fun addOptionalLifecycleRelationship(handlerId: String, aggregateFq: String, methodName: String) {
         if ((aggregateFq to methodName) !in index.callbacks) return
 
+        val methodId = lifecycleNode(aggregateFq, methodName)
+        addRel(Relationship(fromId = handlerId, toId = methodId, type = RelationshipType.CommandHandlerToEntityMethod))
+    }
+
+    private fun lifecycleNode(aggregateFq: String, methodName: String): String {
         val methodId = "$aggregateFq::$methodName"
         val displayName = buildMethodDisplayNameFromFqcn(aggregateFq, methodName)
         addNode(Node(id = methodId, name = displayName, fullName = methodId, type = NodeType.entitymethod))
-        addRel(Relationship(fromId = handlerId, toId = methodId, type = RelationshipType.CommandHandlerToEntityMethod))
         addRel(Relationship(fromId = aggregateFq, toId = methodId, type = RelationshipType.AggregateToEntityMethod))
+        return methodId
     }
 
     private fun isDomainEventClass(irClass: IrClass): Boolean {

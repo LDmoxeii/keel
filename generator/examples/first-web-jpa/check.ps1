@@ -23,11 +23,17 @@ try {
     & $cli new --project $testRoot --group example.slice
     Set-Location -LiteralPath $testRoot
     Copy-Item -LiteralPath "$PSScriptRoot/catalog.model.yaml" -Destination 'model/_shared.model.yaml'
-    # The verifier also launches the project wrapper, so both builds need the candidate.
-    $candidate = ([uri](Join-Path $repo 'build/functional-repo')).AbsoluteUri
-    $settings = Get-Content -Raw settings.gradle.kts
-    $local = 'maven("' + $candidate + '") { content { includeGroup("io.github.ldmoxeii"); includeGroup("io.github.ldmoxeii.keel.pipeline") } }'
-    Set-Content settings.gradle.kts ($settings.Replace('repositories {', "repositories {`n        $local"))
+    # CLI verification runs its own wrapper without -I. Isolate its composite from the scaffold.
+    function Test-SliceIr([string]$stage) {
+        # Keep the relocated checkout below Windows wrapper path limits.
+        $copy = Join-Path $repo "build/ir-$stage-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+        Copy-Item -LiteralPath $testRoot -Destination $copy -Recurse -Force
+        $settings = Join-Path $copy 'settings.gradle.kts'
+        $include = 'includeBuild("' + $repo.Replace('\', '/') + '")'
+        Set-Content $settings ((Get-Content -Raw $settings).Replace('pluginManagement {', "pluginManagement {`n    $include"))
+        Add-Content $settings $include
+        & $cli verify --project $copy
+    }
     & git init -q -b feature/slice-fixture
     & git add -- .
     & git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Record model inputs'
@@ -47,7 +53,7 @@ try {
     Set-Content $item ($source.Replace('private set', 'internal set')) -NoNewline
     & $cli update --project $testRoot
     if ((Get-Content -Raw $extensions) -cne ($extension + "`n" + $callback)) { throw 'Lost callback' }
-    & $cli verify --project $testRoot
+    Test-SliceIr 'extension'
     $member = @'
     fun onCreate() {
         code = "created:$code"
@@ -60,7 +66,7 @@ try {
     Set-Content -LiteralPath $model -Value ((Get-Content -Raw $model).Replace('max: 64', 'max: 65'))
     & $cli update --project $testRoot
     if ((Get-Content -Raw $extensions) -cne $extension) { throw 'Lost project extension' }
-    & $cli verify --project $testRoot
+    Test-SliceIr 'member'
 
     # Supply only business implementations and the real HTTP test, never Gradle dependencies.
     $command = 'application/src/main/kotlin/example/slice/application/commands/catalog/AddItemCmd.kt'
@@ -78,7 +84,7 @@ try {
     Copy-Item "$PSScriptRoot/AddItemEndpointHandler.kt" 'adapter/src/main/kotlin/example/slice/adapter/endpoints/catalog/'
     Copy-Item "$PSScriptRoot/FirstSliceTest.kt" 'start/src/test/kotlin/example/slice/'
 
-    & (Join-Path $testRoot $wrapper) clean :start:test --tests '*FirstSliceTest' --max-workers=2
+    & (Join-Path $testRoot $wrapper) -I "$PSScriptRoot/candidate.gradle" "-Dcandidate.repo=$repo/build/functional-repo" clean :start:test --tests '*FirstSliceTest' --max-workers=2
 }
 finally {
     Pop-Location
