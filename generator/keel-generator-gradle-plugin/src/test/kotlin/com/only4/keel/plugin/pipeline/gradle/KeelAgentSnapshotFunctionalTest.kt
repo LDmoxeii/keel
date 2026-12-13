@@ -108,6 +108,11 @@ class KeelAgentSnapshotFunctionalTest {
         // 模型驱动后不再有 live external 输入，证据完整。
         assertEquals("ok", ownership.get("status").asText())
         assertTrue(ownership.get("items").requireArrayNode().size() > 0)
+        assertTrue(ownership.get("items").requireArrayNode().any { it.get("generatorId").asText() == "aggregate" })
+        val capabilities = jsonMapper.readTree(output.resolve("capabilities.json").toFile().readText())
+        val aggregate = capabilities.get("effective").requireArrayNode()
+            .single { it.get("providerId").asText() == "aggregate" }
+        assertEquals("ready", aggregate.get("status").asText())
         assertTrue(!output.resolve("diagnostics.json").toFile().readText().contains("plan-evidence-invalid"))
     }
 

@@ -86,7 +86,7 @@ class PipelinePlugin : Plugin<Project> {
 
         project.gradle.projectsEvaluated {
             val config = try {
-                keelProjectConfig(project)
+                keelAuthoringConfig(project)
             } catch (failure: RuntimeException) {
                 project.logger.info(
                     "Keel dependency inference was skipped because project configuration is invalid; " +
@@ -124,6 +124,14 @@ internal const val KEEL_TASK_GROUP = "keel"
 
 internal fun keelProjectConfig(project: Project): ProjectConfig =
     KeelConfigLoader.load(project.projectDir.toPath().toAbsolutePath().normalize()).config
+
+internal fun keelAuthoringConfig(project: Project): ProjectConfig {
+    val dir = project.projectDir.toPath().toAbsolutePath().normalize()
+    val loaded = KeelConfigLoader.load(dir)
+    if (!loaded.yamlTree.has("model") && !dir.resolve("model").toFile().isDirectory) return loaded.config
+    val model = KeelModelLoader.load(loaded.yamlTree, dir)
+    return KeelPipeline.modelConfig(loaded.config, model.aggregates.isNotEmpty())
+}
 
 internal fun shouldInferPipelineDependencies(config: ProjectConfig): Boolean =
     config.generators.isNotEmpty() ||

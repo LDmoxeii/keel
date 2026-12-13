@@ -13,5 +13,5 @@ dependencies {
     implementation(platform(libs.spring.boot.dependencies))
     implementation(project(":application"))
     implementation(project(":domain"))
-    implementation(libs.spring.boot.starter.data.jpa)
+    implementation(libs.keel.http)
 }

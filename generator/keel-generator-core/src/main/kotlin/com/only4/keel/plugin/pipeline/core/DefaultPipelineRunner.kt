@@ -17,6 +17,7 @@ import com.only4.keel.plugin.pipeline.api.OwnedManagedFieldPolicyDefinition
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.renderer.api.ArtifactRenderer
+import com.only4.keel.plugin.pipeline.source.model.ModelSchemaSourceProvider
 
 class DefaultPipelineRunner(
     private val sources: List<SourceProvider>,
@@ -43,13 +44,19 @@ class DefaultPipelineRunner(
 
         val snapshots = sources.map { it.collect(config) }
 
-        val assembly = assembler.assemble(config, snapshots, managedFieldPolicyDefinitions(config))
+        val modelSchema = sources.filterIsInstance<ModelSchemaSourceProvider>().firstOrNull()
+        val assemblyConfig = KeelPipeline.modelConfig(config, modelSchema?.hasAggregates == true)
+        val assembly = assembler.assemble(assemblyConfig, snapshots, managedFieldPolicyDefinitions(config))
         val model = assembly.model
 
         val builtInPlanItems = generators
             .filter { generator ->
-                generator.descriptor.activation != PipelineCapabilityActivation.EXPLICIT_CONFIGURATION ||
-                    generator.id in config.generators
+                when (generator.id) {
+                    // A non-model schema still requires explicit aggregate configuration.
+                    "aggregate" -> modelSchema?.hasAggregates ?: (generator.id in config.generators)
+                    else -> generator.descriptor.activation != PipelineCapabilityActivation.EXPLICIT_CONFIGURATION ||
+                        generator.id in config.generators
+                }
             }
             .flatMap { it.plan(config, model) }
             .map { ProvenancedPlanItem(it) }

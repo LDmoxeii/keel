@@ -6,12 +6,12 @@ import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
 import com.only4.keel.plugin.pipeline.api.PipelineBoundaryAuthorities
 import com.only4.keel.plugin.pipeline.api.PipelineBoundaryKind
+import com.only4.keel.plugin.pipeline.api.PipelineCapabilityActivation
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityBoundary
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityKind
 import com.only4.keel.plugin.pipeline.api.PipelineExecutionLane
 import com.only4.keel.plugin.pipeline.api.PipelineInputRequirement
-import com.only4.keel.plugin.pipeline.api.PipelineInputSafety
 import com.only4.keel.plugin.pipeline.api.PipelinePublicTasks
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 
@@ -22,14 +22,15 @@ class AggregateArtifactPlanner : GeneratorProvider {
         displayName = "Aggregate Generator",
         kind = PipelineCapabilityKind.GENERATOR,
         module = "keel-generator-plan-aggregate",
+        activation = PipelineCapabilityActivation.INPUT_DRIVEN,
         tacticalCarriers = listOf("Aggregate", "Entity", "Strong ID", "Factory", "Repository"),
         executionLanes = listOf(PipelineExecutionLane.AUTHORING, PipelineExecutionLane.GENERATED_SOURCE),
         tasks = listOf(PipelinePublicTasks.PLAN, PipelinePublicTasks.GENERATE, PipelinePublicTasks.GENERATE_SOURCES),
         inputRequirements = listOf(
             PipelineInputRequirement(
                 id = "aggregate-schema",
-                capabilityIds = listOf("pipeline.source.db"),
-                safety = PipelineInputSafety.LIVE_EXTERNAL,
+                capabilityIds = listOf("pipeline.source.model-schema"),
+                configurationPaths = listOf("model.aggregates"),
             ),
         ),
         outputKinds = listOf(ArtifactOutputKind.CHECKED_IN_SOURCE, ArtifactOutputKind.GENERATED_SOURCE),

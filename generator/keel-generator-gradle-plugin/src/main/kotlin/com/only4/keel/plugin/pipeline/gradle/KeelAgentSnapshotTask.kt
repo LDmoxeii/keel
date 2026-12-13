@@ -37,7 +37,6 @@ import com.only4.keel.plugin.pipeline.api.AgentSnapshotStatus
 import com.only4.keel.plugin.pipeline.api.AgentValidationStatus
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
-import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.KEEL_PLAN_EVIDENCE_SCHEMA
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.AnalyzerSnapshot
@@ -59,6 +58,7 @@ import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.json.PipelineJson
 import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.plugin.pipeline.core.KeelPipeline
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -124,10 +124,9 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
 
         val extensionInspection = inspectExtensions(config, redactor, diagnostics)
         // 模型缺失/损坏只应让声明输入源缺席；分析通道不读模型，不能跟着一起消失。
-        val modelSourceProviders = runCatching {
-            builtInAuthoringSourceProviders(KeelModelLoader.load(project.projectDir.toPath()))
-                .associateBy { provider -> provider.id }
-        }.getOrElse { emptyMap() }
+        val model = runCatching { KeelModelLoader.load(project.projectDir.toPath()) }.getOrNull()
+        val modelSourceProviders = model?.let { builtInAuthoringSourceProviders(it) }
+            .orEmpty().associateBy { provider -> provider.id }
         val sourceProviders =
             modelSourceProviders + builtInAnalysisSourceProviders().associateBy { provider -> provider.id }
         val generatorProviders = builtInAuthoringGeneratorProviders() + builtInAnalysisGeneratorProviders()
@@ -137,6 +136,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                 extensionInspection.capabilityDescriptors,
             diagnostics,
         )
+        val hasAggregates = !model?.aggregates.isNullOrEmpty()
         val resolvedConfig = config
         val localInputs = resolvedConfig?.let { validConfig ->
             try {
@@ -163,7 +163,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             redactor,
             diagnostics,
         )
-        val ownership = ownershipSection(config, localInputs, identity, redactor, diagnostics)
+        val ownership = ownershipSection(config, localInputs, identity, redactor, diagnostics, hasAggregates)
         val analysis = analysisSection(
             config,
             resolvedConfig,
@@ -174,7 +174,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             diagnostics,
         )
         verifyLocalInputsUnchanged(resolvedConfig, sourceProviders, localInputs, redactor, diagnostics)
-        val observations = capabilityObservations(config, descriptors, diagnostics)
+        val observations = capabilityObservations(config, descriptors, diagnostics, hasAggregates)
         val runtime = runtimeSection(descriptors, extensionInspection)
         val sections = AgentSnapshotService().assemble(
             AgentSnapshotRequest(
@@ -462,6 +462,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         config: ProjectConfig?,
         descriptors: List<PipelineCapabilityDescriptor>,
         diagnostics: List<AgentDiagnostic>,
+        hasAggregates: Boolean,
     ): List<AgentCapabilityObservation> {
         if (config == null) {
             return descriptors.map { descriptor ->
@@ -504,7 +505,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                 if (descriptor.activation == PipelineCapabilityActivation.INPUT_DRIVEN &&
                     descriptor.capabilityId !in configuredCapabilityIds &&
                     descriptor.inputRequirements.all { requirement ->
-                        requirementSatisfied(requirement, configuredCapabilityIds, config)
+                        requirementSatisfied(requirement, configuredCapabilityIds, config, hasAggregates)
                     }
                 ) {
                     configuredCapabilityIds += descriptor.capabilityId
@@ -516,7 +517,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         return descriptors.map { descriptor ->
             val configured = descriptor.capabilityId in configuredCapabilityIds
             val applicable = descriptor.inputRequirements.all { requirement ->
-                requirementSatisfied(requirement, configuredCapabilityIds, config)
+                requirementSatisfied(requirement, configuredCapabilityIds, config, hasAggregates)
             }
             val relatedDiagnostics = diagnostics.filter { it.capabilityId == descriptor.capabilityId }
             val validation = when {
@@ -544,6 +545,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         identity: AgentIdentity,
         redactor: AgentCredentialRedactor,
         diagnostics: MutableList<AgentDiagnostic>,
+        hasAggregates: Boolean,
     ): AgentOwnershipSection {
         if (config == null) {
             return AgentOwnershipSection(
@@ -607,22 +609,13 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             managedRootsStatus = AgentSnapshotStatus.INVALID
             emptyMap()
         }
-        val configuredManagedRoots = generatedSourceModuleRoles(taskConfig).associateWith { role ->
+        val authoringConfig = KeelPipeline.modelConfig(taskConfig, hasAggregates)
+        val configuredManagedRoots = generatedSourceModuleRoles(authoringConfig).associateWith { role ->
             resolvedGeneratedKotlinSourceRoot(project.rootProject, taskConfig, role).orEmpty()
         }.filterValues { path -> path.isNotBlank() }
         return AgentOwnershipSection(
             status = managedRootsStatus,
-            items = report?.items.orEmpty().map { item ->
-                AgentOwnershipItem(
-                    generatorId = item.generatorId,
-                    moduleRole = item.moduleRole,
-                    templateId = item.templateId,
-                    outputPath = item.outputPath,
-                    outputKind = item.outputKind,
-                    conflictPolicy = item.conflictPolicy,
-                    resolvedOutputRoot = item.resolvedOutputRoot,
-                )
-            },
+            items = report?.items.orEmpty(),
             managedRoots = recordedManagedRoots + configuredManagedRoots,
             evidence = listOf(evidence),
             reason = when (managedRootsStatus) {
@@ -1184,9 +1177,12 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         requirement: PipelineInputRequirement,
         configuredCapabilityIds: Set<String>,
         config: ProjectConfig,
+        hasAggregates: Boolean,
     ): Boolean {
         val values = requirement.capabilityIds.map { capabilityId -> capabilityId in configuredCapabilityIds } +
-            requirement.configurationPaths.map { configurationPathPresent(it, config) }
+            requirement.configurationPaths.map { path ->
+                if (path == "model.aggregates") hasAggregates else configurationPathPresent(path, config)
+            }
         return when (requirement.match) {
             PipelineInputRequirementMatch.ALL -> values.all { it }
             PipelineInputRequirementMatch.ANY -> values.any { it }
@@ -1397,7 +1393,8 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
     private fun stableSuffix(value: String): String = AgentHashing.sha256(value).take(12)
 
     private data class AgentPlanReport(
-        val items: List<ArtifactPlanItem>,
+        // Ownership consumes the validated plan projection, not renderer contexts or sealed origins.
+        val items: List<AgentOwnershipItem>,
         val outcome: PlanOutcome = PlanOutcome.SUCCEEDED,
         val diagnostics: PipelineDiagnostics? = null,
         val evidence: PlanEvidence? = null,
