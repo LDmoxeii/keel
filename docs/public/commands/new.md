@@ -4,7 +4,31 @@
 
 ## 获取 CLI
 
-请使用包含 `keel new` 的发行包。如果已发布版本还没有该命令，可在 Keel 源码检出中用 Gradle Wrapper 执行 `:generator:keel-generator-cli:installDist`，然后运行 `generator/keel-generator-cli/build/install/keel/bin/keel`（Windows 为 `keel.bat`）。
+准备 JDK 17，设置 `JAVA_HOME`。无需把 Keel 加入 PATH，也无需先创建或构建业务工程。
+
+在 [Keel Releases](https://github.com/LDmoxeii/keel/releases) 查看目标版本。若有 CLI 发行包，完整解压并保留同级的 `bin/` 和 `lib/`，在解压根目录从下方设置 `cli` 的一行开始，将脚本路径改为 PowerShell 的 `.\bin\keel.bat` 或 Unix 的 `./bin/keel`。GitHub 自动生成的 Source code 不是可执行发行包。
+
+若没有 CLI 包，从 [Keel 源码](https://github.com/LDmoxeii/keel) 检出所需版本，在 **Keel 仓库根目录**运行以下一组命令。`installDist` 只需为目标版本构建一次 CLI；已有对应发行目录可跳过首行。示例在当前目录创建 `shop-api`，也可把它换成业务目录的绝对路径。
+
+### Windows PowerShell
+
+```powershell
+.\gradlew.bat :generator:keel-generator-cli:installDist
+$cli = '.\generator\keel-generator-cli\build\install\keel\bin\keel.bat'
+& $cli --version
+& $cli new --help
+& $cli new --project shop-api
+```
+
+### Unix
+
+```sh
+./gradlew :generator:keel-generator-cli:installDist
+cli=./generator/keel-generator-cli/build/install/keel/bin/keel
+"$cli" --version
+"$cli" new -h
+"$cli" new --project shop-api
+```
 
 ## 用法
 
@@ -12,20 +36,29 @@
 keel new --project <dir> [--group <group>] [--artifact <artifact>] [--package <package>] [--name <name>]
 ```
 
-默认值：
+| 参数 | 用途与默认值 | 示例的结果 |
+|---|---|---|
+| `--project` | 必填，指定不存在或已存在但为空的目录。 | `shop-api` |
+| `--artifact` | Gradle 根工程名和启动类名的派生依据。默认把目录名转小写，连续非英文字母数字替换为一个连字符，去掉首尾连字符。须为字母开头的小写 kebab-case。 | `shop-api` |
+| `--group` | Maven 组，使用小写点分形式。默认在 artifact 前加 `com.`，将连字符换成下划线，遇 Kotlin 关键字追加 `_app`。 | `com.shop_api` |
+| `--package` | Kotlin 基包。默认从最终 group 逐段转换连字符和关键字，不再追加 artifact。显式值各段须以小写字母开头，只含小写字母、数字、下划线，不能是 Kotlin 关键字。 | `com.shop_api` |
+| `--name` | 写入共享模型的项目名，默认等于最终 artifact，不改变 Gradle 工程名。 | `shop-api` |
 
-- `group`：`com.acme`
-- `artifact`：目标目录名
-- `package`：由 group 与 artifact 推导
-- `name`：artifact 的人类可读名称
+例如 `keel new --project shop-api --group org.example --name "Shop API"` 的基包是 `org.example`。参数不可重复。单独执行 `keel new --help` 或 `keel new -h` 只向标准输出打印帮助，不需要目标目录，也不写文件。
+
+## 布局与业务版本
 
 生成内容包括 `settings.gradle.kts`、根 `build.gradle.kts`、Gradle wrapper、`contract`、`domain`、`application`、`adapter`、`start` 五个模块、`keel.yaml` 与 `model/_shared.model.yaml`。生成的配置使用 `model.dir: model` 和 `regeneration.lockFile: keel.lock`，不再声明 `sources`。
+
+五模块布局固定。`keel.yaml` 的 `project.layout` 和 `modules` 描述工程结构，修改它们不会移动源码、改写 Gradle 模块或生成单模块工程。
+
+业务工程版本统一在根 `build.gradle.kts` 的 `allprojects { version = "0.1.0-SNAPSHOT" }` 中设置。它不是 `--version` 打印的 CLI 版本，也不是 `new` 参数。
 
 ## 退出码
 
 | 码 | 含义 |
 |---:|---|
-| `0` | 工程创建成功 |
+| `0` | 工程创建成功或输出帮助 |
 | `1` | 内部错误 |
 | `2` | 参数错误或目标目录非空 |
 | `3` | 不适用 |
