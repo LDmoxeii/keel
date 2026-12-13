@@ -1,5 +1,7 @@
 # The DDL fixture is compared byte-for-byte by DdlRendererTest; keep LF on every checkout.
 .gitattributes text eol=lf
 model/examples/*.sql text eol=lf
-# Comet doctor 逐字节比对内置路由脚本，Windows 检出时也要保持 LF。
-.agents/skills/comet/scripts/comet-hook-router*.mjs text eol=lf
+# Comet 按 LF 写入项目资产，doctor 逐字节比对路由脚本。
+# Windows 检出保持一致，避免重新安装后产生仅换行符不同的工作区改动。
+.agents/skills/comet*/** text=auto eol=lf
+.codex/rules/comet-workflow-guard.md text eol=lf
