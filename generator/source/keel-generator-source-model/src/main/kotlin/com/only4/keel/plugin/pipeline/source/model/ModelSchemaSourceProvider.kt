@@ -11,6 +11,7 @@ import com.only4.keel.plugin.pipeline.api.SourceSnapshot
 class ModelSchemaSourceProvider(
     private val model: KeelModel,
 ) : SourceProvider {
+    val extensions get() = model.extensions
     val hasAggregates: Boolean get() = model.aggregates.isNotEmpty()
 
     override val id: String = "model-schema"

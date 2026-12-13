@@ -43,6 +43,7 @@ object KeelModelLoader {
     private fun load(paths: ModelPaths, origin: String): KeelModel {
         val files = discover(paths, origin)
         val sites = linkedMapOf<String, MutableList<Site>>()
+        val extensions = mutableListOf<ModelExtension>()
         for (file in files) {
             val fileName = file.fileName.toString()
             val root = parseYaml(file, fileName)
@@ -53,12 +54,26 @@ object KeelModelLoader {
                 )
             }
             validateSchema(root, fileName)
+            root.get("extensions")?.fields()?.forEach { (owner, contributions) ->
+                contributions.fields().forEach { (id, value) ->
+                    extensions += ModelExtension(owner, id, fileName, yamlMapper.convertValue(value, Any::class.java))
+                }
+            }
             collect(root, fileName, sites)
         }
         rejectDuplicates(sites)
         val assembled = assemble(sites)
         validateSchema(assembled, "assembled")
-        return buildModel(assembled, sites, files)
+        // Arrays can span slices. Opaque objects have no generic merge semantics.
+        extensions.groupBy { it.extensionId to it.contributionId }.values.forEach { inputs ->
+            if (inputs.size > 1 && inputs.any { it.content !is List<*> }) {
+                throw ModelException(
+                    ErrorCode.DUPLICATE_DEFINITION, inputs.last().file, inputs.last().path,
+                    "跨切片声明同一贡献须使用列表；已在 ${inputs.first().file} 定义",
+                )
+            }
+        }
+        return buildModel(assembled, sites, files, extensions)
     }
 
     // ---------------------------------------------------------------- 配置与发现
@@ -269,6 +284,7 @@ object KeelModelLoader {
         assembled: JsonNode,
         sites: Map<String, List<Site>>,
         files: List<Path>,
+        extensions: List<ModelExtension>,
     ): KeelModel {
         fun fileOf(path: String): String = sites[path]?.first()?.file ?: "assembled"
 
@@ -583,6 +599,7 @@ object KeelModelLoader {
             endpoints = endpoints,
             types = types,
             sources = files,
+            extensions = extensions,
         )
     }
 

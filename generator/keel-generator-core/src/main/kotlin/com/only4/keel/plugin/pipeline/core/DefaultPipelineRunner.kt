@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.ArtifactModelInput
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
@@ -61,6 +62,11 @@ class DefaultPipelineRunner(
             .flatMap { it.plan(config, model) }
             .map { ProvenancedPlanItem(it) }
 
+        val inputs = modelSchema?.extensions.orEmpty().groupBy { it.extensionId to it.contributionId }
+        val installed = artifactAddons.map { it.extensionId to it.contribution.id }.toSet()
+        val warnings = inputs.filterKeys { it !in installed }.values.flatten().map {
+            "${it.file}:${it.path}: artifact add-on not installed"
+        }
         val addonPlanItems = artifactAddons.flatMap { binding ->
             val provider = binding.contribution
             val providerOptions = config.pipelineExtensions[binding.extensionId]
@@ -74,11 +80,13 @@ class DefaultPipelineRunner(
                         config = config,
                         model = model,
                         options = providerOptions,
+                        modelInputs = inputs[binding.extensionId to provider.id].orEmpty()
+                            .map { ArtifactModelInput(it.file, it.path, it.content) },
                     )
                 )
             } catch (ex: Exception) {
                 throw IllegalStateException(
-                    "Addon provider ${provider.id} failed while planning artifacts",
+                    "Addon provider ${provider.id} failed while planning artifacts: ${ex.message}",
                     ex,
                 )
             }.also { items ->
@@ -103,7 +111,7 @@ class DefaultPipelineRunner(
             planItems = planItems,
             renderedArtifacts = renderedArtifacts,
             writtenPaths = writtenPaths,
-            warnings = emptyList(),
+            warnings = warnings,
             managedFieldPolicies = model.managedFieldPolicies,
             diagnostics = assembly.diagnostics,
         )

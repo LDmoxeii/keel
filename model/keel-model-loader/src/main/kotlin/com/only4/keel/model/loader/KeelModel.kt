@@ -14,6 +14,17 @@ class KeelModel(
     val endpoints: Map<String, EndpointSpec>,
     val types: Map<String, TypeSpec>,
     val sources: List<Path>,
+    val extensions: List<ModelExtension> = emptyList(),
 ) {
     fun canonicalYaml(): String = CanonicalYaml.render(this)
+}
+
+/** The contribution owns the entire object or list below its key. */
+data class ModelExtension(
+    val extensionId: String,
+    val contributionId: String,
+    val file: String,
+    val content: Any,
+) {
+    val path: String get() = "extensions.$extensionId.$contributionId"
 }

@@ -8,6 +8,9 @@ import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.CanonicalAssemblyResult
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.DesignSpecSnapshot
+import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.model.loader.ModelPaths
+import com.only4.keel.plugin.pipeline.source.model.ModelSchemaSourceProvider
 import com.only4.keel.plugin.pipeline.api.PipelineContributionBinding
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityActivation
 import com.only4.keel.plugin.pipeline.api.PipelineCapabilityDescriptor
@@ -334,6 +337,42 @@ class DefaultPipelineRunnerTest {
         assertEquals(config, receivedContext?.config)
         assertEquals(assembledModel, receivedContext?.model)
         assertEquals(emptyMap<String, Any?>(), receivedContext?.options)
+    }
+
+    @Test
+    fun `addon identity requires both keys and absent bindings remain visible`(
+        @org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path,
+    ) {
+        java.nio.file.Files.writeString(dir.resolve("extra.model.yaml"), """
+            project: { name: demo }
+            extensions:
+              sample-extension:
+                sample-addon: { label: mine }
+                other: { label: wrongContribution }
+              other:
+                sample-addon: { label: wrongOwner }
+        """.trimIndent())
+        val model = KeelModelLoader.load(ModelPaths(dir, listOf("*.model.yaml")))
+        val addon = object : ArtifactAddonProvider {
+            override val id = "sample-addon"
+            override fun plan(context: ArtifactAddonContext): List<ArtifactPlanItem> {
+                val input = context.modelInputs.single()
+                assertEquals("extra.model.yaml", input.file)
+                assertEquals(mapOf("label" to "mine"), input.content)
+                return emptyList()
+            }
+        }
+        val result = runWithCapturedPlanItems(
+            plannedItems = emptyList(),
+            config = configuredConfig(),
+            addonProviders = listOf(addon),
+            modelSource = ModelSchemaSourceProvider(model),
+        )
+        assertEquals(3, model.extensions.size)
+        assertEquals(listOf(
+            "extra.model.yaml:extensions.sample-extension.other: artifact add-on not installed",
+            "extra.model.yaml:extensions.other.sample-addon: artifact add-on not installed",
+        ), result.pipelineResult.warnings)
     }
 
     @Test
@@ -1133,6 +1172,7 @@ class DefaultPipelineRunnerTest {
         plannedItems: List<ArtifactPlanItem>,
         config: ProjectConfig,
         addonProviders: List<ArtifactAddonProvider> = emptyList(),
+        modelSource: ModelSchemaSourceProvider? = null,
         managedFieldPolicies: List<ManagedFieldPolicyProvider> = emptyList(),
         onManagedFieldPolicyDefinitions: (List<OwnedManagedFieldPolicyDefinition>) -> Unit = {},
         assembledModel: CanonicalModel = CanonicalModel(),
@@ -1141,7 +1181,8 @@ class DefaultPipelineRunnerTest {
     ): CapturedPlanItemsResult {
         val capturedPlanItems = mutableListOf<ArtifactPlanItem>()
         val runner = DefaultPipelineRunner(
-            sources = listOf(
+            sources = listOfNotNull(
+                modelSource,
                 object : SourceProvider {
                     override val id: String = "design-json"
 

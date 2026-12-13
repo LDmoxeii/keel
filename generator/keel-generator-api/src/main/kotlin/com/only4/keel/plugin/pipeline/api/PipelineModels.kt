@@ -686,10 +686,14 @@ data class ArtifactPlanItem(
     val origin: ArtifactOrigin? = null,
 )
 
+/** One slice of private YAML, already selected by extension and contribution identity. */
+data class ArtifactModelInput(val file: String, val path: String, val content: Any)
+
 data class ArtifactAddonContext(
     val config: ProjectConfig,
     val model: CanonicalModel,
     val options: Map<String, Any?> = emptyMap(),
+    val modelInputs: List<ArtifactModelInput> = emptyList(),
 )
 
 data class RenderedArtifact(

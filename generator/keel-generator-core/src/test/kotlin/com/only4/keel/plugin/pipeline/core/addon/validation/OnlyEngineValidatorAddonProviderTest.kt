@@ -3,7 +3,8 @@ package com.only4.keel.plugin.pipeline.core.addon.validation
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutConfig
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
-import com.only4.keel.plugin.pipeline.api.AnalysisConfig
+import com.only4.keel.plugin.pipeline.api.ArtifactModelInput
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.PipelineContributionConfig
@@ -22,20 +23,13 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.io.path.writeText
 
 class OnlyEngineValidatorAddonProviderTest {
 
-    @TempDir
-    lateinit var tempDir: Path
-
     @Test
-    fun `reads manifest from provider options and produces checked in application artifact`() {
+    fun `reads model input and produces checked in application artifact`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -55,7 +49,7 @@ class OnlyEngineValidatorAddonProviderTest {
 
         val items = provider.plan(
             context(
-                options = mapOf("manifestFile" to manifestFile.toString()),
+                content = declaration,
                 model = CanonicalModel(
                     strongIds = listOf(
                         StrongIdModel(
@@ -91,25 +85,27 @@ class OnlyEngineValidatorAddonProviderTest {
     }
 
     @Test
-    fun `missing manifest option fails with required message`() {
-        val provider = OnlyEngineValidatorAddonProvider()
+    fun `installed validator with no declarations plans nothing`() {
+        assertTrue(OnlyEngineValidatorAddonProvider().plan(ArtifactAddonContext(ProjectConfig(), CanonicalModel())).isEmpty())
+    }
 
+    @Test
+    fun `rejects private field typos with slice and entry`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = emptyMap()))
+            OnlyEngineValidatorAddonProvider().plan(context(listOf(mapOf("targtes" to listOf("FIELD")))))
         }
-
-        assertEquals("only-engine-validator requires option manifestFile", error.message)
+        assertEquals("test.model.yaml:extensions.keel.only-engine-validator: validator entry[0] unknown fields: [targtes]", error.message)
     }
 
     @Test
     fun `missing application module fails with required message`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(validManifest())
+        val declaration = input(validInput())
 
         val error = assertThrows(IllegalArgumentException::class.java) {
             provider.plan(
                 context(
-                    options = mapOf("manifestFile" to manifestFile.toString()),
+                    content = declaration,
                     modules = emptyMap(),
                 )
             )
@@ -133,7 +129,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `resolves type registry entry in value type while parameters use annotation scalar types`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -152,7 +148,7 @@ class OnlyEngineValidatorAddonProviderTest {
 
         val item = provider.plan(
             context(
-                options = mapOf("manifestFile" to manifestFile.toString()),
+                content = declaration,
                 model = CanonicalModel(
                     typeRegistry = TypeRegistryModel(
                         entries = mapOf("Money" to TypeRegistryEntry("com.acme.shared.Money"))
@@ -177,7 +173,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `unsupported annotation parameter custom type fails fast with parameter location`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -195,11 +191,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to manifestFile.toString())))
+            provider.plan(context(content = declaration))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].type AuthorId is not a supported annotation parameter type",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].type AuthorId is not a supported annotation parameter type",
             error.message,
         )
     }
@@ -207,12 +203,12 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `ambiguous strong id simple name fails fast for value type`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(validManifest(valueType = "AuthorId"))
+        val declaration = input(validInput(valueType = "AuthorId"))
 
         val error = assertThrows(IllegalArgumentException::class.java) {
             provider.plan(
                 context(
-                    options = mapOf("manifestFile" to manifestFile.toString()),
+                    content = declaration,
                     model = CanonicalModel(
                         strongIds = listOf(
                             StrongIdModel(
@@ -231,13 +227,13 @@ class OnlyEngineValidatorAddonProviderTest {
             )
         }
 
-        assertEquals("Ambiguous validator type reference: AuthorId", error.message)
+        assertEquals("test.model.yaml:extensions.keel.only-engine-validator: Ambiguous validator type reference: AuthorId", error.message)
     }
 
     @Test
     fun `invalid targets and identifiers fail before rendering`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val invalidTarget = writeManifest(
+        val invalidTarget = input(
             """
             [
               {
@@ -252,12 +248,12 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val targetError = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to invalidTarget.toString())))
+            provider.plan(context(content = invalidTarget))
         }
 
-        assertEquals("validator manifest entry[0].targets[0] BOGUS is not a supported AnnotationTarget", targetError.message)
+        assertEquals("test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].targets[0] BOGUS is not a supported AnnotationTarget", targetError.message)
 
-        val invalidAnnotationName = writeManifest(
+        val invalidAnnotationName = input(
             """
             [
               {
@@ -272,12 +268,12 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val annotationNameError = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to invalidAnnotationName.toString())))
+            provider.plan(context(content = invalidAnnotationName))
         }
 
-        assertEquals("validator manifest entry[0].name is not a valid Kotlin identifier", annotationNameError.message)
+        assertEquals("test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].name is not a valid Kotlin identifier", annotationNameError.message)
 
-        val invalidIdentifier = writeManifest(
+        val invalidIdentifier = input(
             """
             [
               {
@@ -295,12 +291,12 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val identifierError = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to invalidIdentifier.toString())))
+            provider.plan(context(content = invalidIdentifier))
         }
 
-        assertEquals("validator manifest entry[0].package segment bad-name is not a valid Kotlin identifier", identifierError.message)
+        assertEquals("test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].package segment bad-name is not a valid Kotlin identifier", identifierError.message)
 
-        val invalidParameterName = writeManifest(
+        val invalidParameterName = input(
             """
             [
               {
@@ -318,11 +314,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val parameterNameError = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to invalidParameterName.toString())))
+            provider.plan(context(content = invalidParameterName))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].name is not a valid Kotlin identifier",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].name is not a valid Kotlin identifier",
             parameterNameError.message,
         )
     }
@@ -330,7 +326,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `package under base package is absolute and other package is relative`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val underBasePackage = writeManifest(
+        val underBasePackage = input(
             """
             [
               {
@@ -344,11 +340,11 @@ class OnlyEngineValidatorAddonProviderTest {
             """.trimIndent()
         )
 
-        val absoluteItem = provider.plan(context(options = mapOf("manifestFile" to underBasePackage.toString()))).single()
+        val absoluteItem = provider.plan(context(content = underBasePackage)).single()
 
         assertEquals("com.acme.demo.application.custom", absoluteItem.context["packageName"])
 
-        val outsideBasePackage = writeManifest(
+        val outsideBasePackage = input(
             """
             [
               {
@@ -362,7 +358,7 @@ class OnlyEngineValidatorAddonProviderTest {
             """.trimIndent()
         )
 
-        val relativeItem = provider.plan(context(options = mapOf("manifestFile" to outsideBasePackage.toString()))).single()
+        val relativeItem = provider.plan(context(content = outsideBasePackage)).single()
 
         assertEquals(
             "com.acme.demo.application.validators.com.external.validators",
@@ -371,21 +367,17 @@ class OnlyEngineValidatorAddonProviderTest {
     }
 
     @Test
-    fun `relative manifest file path resolves against project root`() {
-        val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = tempDir.resolve("validation/validators.json")
-        Files.createDirectories(manifestFile.parent)
-        manifestFile.writeText(validManifest())
-
-        val item = provider.plan(context(options = mapOf("manifestFile" to "validation/validators.json"))).single()
-
-        assertEquals("ValidAuthor", item.context["annotationName"])
+    fun `non list declaration reports its source`() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            OnlyEngineValidatorAddonProvider().plan(context(emptyMap<String, Any>()))
+        }
+        assertEquals("test.model.yaml:extensions.keel.only-engine-validator: validator must be a list", error.message)
     }
 
     @Test
     fun `default values are minimally validated for annotation scalar types`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -403,11 +395,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to manifestFile.toString())))
+            provider.plan(context(content = declaration))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].defaultValue yes is not a valid Boolean literal",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].defaultValue yes is not a valid Boolean literal",
             error.message,
         )
     }
@@ -415,7 +407,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `duplicate annotation parameter names fail fast before rendering`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -434,11 +426,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to manifestFile.toString())))
+            provider.plan(context(content = declaration))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[1].name minimumLength duplicates an earlier annotation parameter",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[1].name minimumLength duplicates an earlier annotation parameter",
             error.message,
         )
     }
@@ -446,7 +438,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `reserved annotation parameter names fail fast before rendering`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -464,11 +456,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to manifestFile.toString())))
+            provider.plan(context(content = declaration))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].name message is reserved by the validator annotation template",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].name message is reserved by the validator annotation template",
             error.message,
         )
     }
@@ -476,14 +468,14 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `nullable value type fails fast because template adds nullability`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(validManifest(valueType = "AuthorId?"))
+        val declaration = input(validInput(valueType = "AuthorId?"))
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to manifestFile.toString())))
+            provider.plan(context(content = declaration))
         }
 
         assertEquals(
-            "validator manifest entry[0].valueType AuthorId? must be non-null because the validator template adds nullability",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].valueType AuthorId? must be non-null because the validator template adds nullability",
             error.message,
         )
     }
@@ -491,7 +483,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `numeric default values reject misplaced underscores`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -509,11 +501,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to manifestFile.toString())))
+            provider.plan(context(content = declaration))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].defaultValue 1_ is not a valid Int literal",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].defaultValue 1_ is not a valid Int literal",
             error.message,
         )
     }
@@ -521,7 +513,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `integer default values reject values outside declared scalar range`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val intManifest = writeManifest(
+        val intManifest = input(
             """
             [
               {
@@ -539,15 +531,15 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val intError = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to intManifest.toString())))
+            provider.plan(context(content = intManifest))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].defaultValue 2147483648 is not a valid Int literal",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].defaultValue 2147483648 is not a valid Int literal",
             intError.message,
         )
 
-        val byteManifest = writeManifest(
+        val byteManifest = input(
             """
             [
               {
@@ -565,11 +557,11 @@ class OnlyEngineValidatorAddonProviderTest {
         )
 
         val byteError = assertThrows(IllegalArgumentException::class.java) {
-            provider.plan(context(options = mapOf("manifestFile" to byteManifest.toString())))
+            provider.plan(context(content = byteManifest))
         }
 
         assertEquals(
-            "validator manifest entry[0].parameters[0].defaultValue 128 is not a valid Byte literal",
+            "test.model.yaml:extensions.keel.only-engine-validator: validator entry[0].parameters[0].defaultValue 128 is not a valid Byte literal",
             byteError.message,
         )
     }
@@ -577,7 +569,7 @@ class OnlyEngineValidatorAddonProviderTest {
     @Test
     fun `template and provider context keep annotation parameters separate from validator value type`() {
         val provider = OnlyEngineValidatorAddonProvider()
-        val manifestFile = writeManifest(
+        val declaration = input(
             """
             [
               {
@@ -596,7 +588,7 @@ class OnlyEngineValidatorAddonProviderTest {
 
         val item = provider.plan(
             context(
-                options = mapOf("manifestFile" to manifestFile.toString()),
+                content = declaration,
                 model = CanonicalModel(
                     strongIds = listOf(
                         StrongIdModel(
@@ -635,7 +627,6 @@ class OnlyEngineValidatorAddonProviderTest {
                         contributions = mapOf(
                             OnlyEngineValidatorAddonProvider.ID to PipelineContributionConfig(
                                 id = OnlyEngineValidatorAddonProvider.ID,
-                                options = mapOf("manifestFile" to "codegen/validators.json"),
                             ),
                         ),
                     ),
@@ -658,13 +649,9 @@ class OnlyEngineValidatorAddonProviderTest {
         }
     }
 
-    private fun writeManifest(content: String): Path {
-        val path = tempDir.resolve("validators.json")
-        path.writeText(content)
-        return path
-    }
+    private fun input(content: String): Any = ObjectMapper().readValue(content, Any::class.java)
 
-    private fun validManifest(valueType: String = "String"): String =
+    private fun validInput(valueType: String = "String"): String =
         """
         [
           {
@@ -678,7 +665,7 @@ class OnlyEngineValidatorAddonProviderTest {
         """.trimIndent()
 
     private fun context(
-        options: Map<String, Any?>,
+        content: Any,
         modules: Map<String, String> = mapOf("application" to "demo-application"),
         model: CanonicalModel = CanonicalModel(),
         typeRegistry: Map<String, TypeRegistryEntry> = emptyMap(),
@@ -689,12 +676,11 @@ class OnlyEngineValidatorAddonProviderTest {
                 layout = ProjectLayout.MULTI_MODULE,
                 modules = modules,
                 typeRegistry = TypeRegistryConfig(entries = typeRegistry),
-                analysis = AnalysisConfig(projectDir = tempDir.toString()),
                 generators = emptyMap(),
                 templates = TemplateConfig("ddd-default", emptyList(), ConflictPolicy.OVERWRITE),
                 artifactLayout = ArtifactLayoutConfig(),
             ),
             model = model,
-            options = options,
+            modelInputs = listOf(ArtifactModelInput("test.model.yaml", "extensions.keel.only-engine-validator", content)),
         )
 }

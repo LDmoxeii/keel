@@ -24,7 +24,10 @@ internal object CanonicalYaml {
     )
 
     fun render(model: KeelModel): String {
-        val text = mapper.writeValueAsString(toNode(model))
+        // Arbitrary private strings (e.g. "123") must not round-trip as numbers.
+        val writer = if (model.extensions.isEmpty()) mapper.writer()
+            else mapper.writer().without(YAMLGenerator.Feature.MINIMIZE_QUOTES)
+        val text = writer.writeValueAsString(toNode(model))
         return text.trimEnd('\n') + "\n"
     }
 
@@ -33,6 +36,12 @@ internal object CanonicalYaml {
         "contexts" to mapNode(model.contexts) { contextNode(it) },
         "endpoints" to mapNode(model.endpoints) { endpointNode(it) },
         "events" to mapNode(model.events) { eventNode(it) },
+        "extensions" to mapNode(model.extensions.groupBy { it.extensionId }) { contributions ->
+            mapNode(contributions.groupBy { it.contributionId }) { inputs ->
+                val value = if (inputs.size == 1) inputs.single().content else inputs.flatMap { it.content as List<*> }
+                mapper.valueToTree<JsonNode>(value)
+            }!!
+        },
         "operations" to mapNode(model.operations) { operationNode(it) },
         "project" to projectNode(model.project),
         "types" to mapNode(model.types) { typeNode(it) },
