@@ -6,6 +6,7 @@ import com.only4.keel.plugin.codeanalysis.compiler.StructuralVerificationCompile
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.RenderedArtifact
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelPreconditionException
+import com.only4.keel.plugin.pipeline.core.regeneration.contractDifference
 import org.jetbrains.kotlin.cli.common.ExitCode
 import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
 import java.io.ByteArrayOutputStream
@@ -34,6 +35,7 @@ internal fun compareVerificationIr(
     verbose: Boolean,
     err: PrintStream,
     entities: Set<String> = emptySet(),
+    endpoints: Set<String> = emptySet(),
 ): List<VerificationDrift> {
     if (expected.isEmpty()) return emptyList()
     val scratch = Files.createTempDirectory("keel-verify-")
@@ -80,6 +82,11 @@ internal fun compareVerificationIr(
                 check(result == ExitCode.OK) { "Kotlin compilation of model declarations failed:\n$message" }
                 val wanted = readVerificationIr(baselineOutput, baselineSources)
                 sourcePaths.forEach { path ->
+                    val artifact = expected.getValue(path)
+                    if (artifact.ownership == ArtifactOwnership.ANNOTATED) {
+                        contractDifference(artifact.content, Files.readString(checkout.resolve(path)), path in endpoints, verify = true)
+                            ?.let { drift += VerificationDrift(path, it.line, "signature-mismatch", it.expected, it.actual) }
+                    }
                     drift += compareVerificationDeclarations(
                         path, expected.getValue(path).ownership,
                         wanted[path].orEmpty(), actual[path].orEmpty(), path in entities,
@@ -244,7 +251,7 @@ internal fun compareVerificationDeclarations(
             }
         }
     }
-    if (ownership == ArtifactOwnership.OWNED) {
+    if (ownership != ArtifactOwnership.SHARED) {
         for ((key, declarations) in actualGroups) {
             for (found in declarations) {
                 add(VerificationDrift(path, line(found), "extra-element", "not declared by the model", key.second))

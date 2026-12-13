@@ -10,6 +10,7 @@ import com.only4.keel.model.loader.FieldType
 import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
+import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -18,6 +19,7 @@ import com.only4.keel.plugin.pipeline.core.regeneration.KeelLock
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelLockCodec
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelLockException
 import com.only4.keel.plugin.pipeline.core.regeneration.KeelPreconditionException
+import com.only4.keel.plugin.pipeline.core.regeneration.publicMessagePaths
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -115,15 +117,16 @@ fun verifyProject(
     if (drift.isEmpty()) {
         val entities = plan.planItems.filter { it.templateId == "aggregate/entity.kt.peb" }
             .mapTo(mutableSetOf()) { it.outputPath }
-        // Never let a project template serve as evidence of its own mappings.
-        val official = if (entities.isEmpty() || loaded.config.templates.overrideDirs.isEmpty()) expected else {
+        val contracts = expected.filterValues { it.ownership == ArtifactOwnership.ANNOTATED }.keys
+        // Never let a project template serve as evidence of its own mappings or message structure.
+        val official = if ((entities.isEmpty() && contracts.isEmpty()) || loaded.config.templates.overrideDirs.isEmpty()) expected else {
             val defaults = loaded.config.copy(templates = loaded.config.templates.copy(overrideDirs = emptyList()))
             KeelRenderer(projectDir).plan(defaults, plugins).renderedArtifacts.associateBy { it.outputPath }
         }
         val baseline = expected.filterKeys { it.endsWith(".kt") }.mapValues { (path, artifact) ->
-            if (path in entities) official.getValue(path) else artifact
+            if (path in entities || path in contracts) official.getValue(path) else artifact
         }
-        drift += compareVerificationIr(projectDir, baseline, verbose, err, entities)
+        drift += compareVerificationIr(projectDir, baseline, verbose, err, entities, plan.publicMessagePaths())
     }
     return VerificationReport(drift.distinct().sortedWith(
         compareBy(VerificationDrift::path, VerificationDrift::line, VerificationDrift::kind, VerificationDrift::expected),

@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.psi.*
 
-private class Competition(val location: String) : Exception()
+internal class Competition(val location: String) : Exception()
 private data class Edit(val start: Int, val end: Int, val text: String)
 
 private fun String.applyEdits(edits: List<Edit>): String =
@@ -16,7 +16,7 @@ private fun String.applyEdits(edits: List<Edit>): String =
 
 // Only direct members and constructor properties have stable identities. Never inspect
 // function bodies or treat an inherited/local declaration as a replacement.
-private class Declarations(file: KtFile) {
+internal class Declarations(file: KtFile) {
     val declarations = mutableMapOf<String, KtNamedDeclaration>()
     val imports = file.importDirectives.map { it.text }
     val bindings = file.importDirectives.groupBy(
@@ -45,7 +45,7 @@ private class Declarations(file: KtFile) {
 
 // In @field:[A B], each KtAnnotationEntry is only a name and arguments.
 // Move the enclosing KtAnnotation once, or refuse a partially competing group.
-private fun KtAnnotationEntry.unitNode(): KtElement = parent as? KtAnnotation ?: this
+internal fun KtAnnotationEntry.unitNode(): KtElement = parent as? KtAnnotation ?: this
 
 private data class AnnotationKey(val name: String, val site: String?)
 
@@ -120,14 +120,29 @@ private fun mergeHeader(
     return if (entries.isEmpty()) "" else entries.joinToString(", ", " : ")
 }
 
-internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> MergeResult): MergeResult {
-    if (!path.endsWith(".kt") || base.isBlank()) return merge(this)
+internal inline fun <T> withKotlinPsi(block: (KtPsiFactory) -> T): T {
     val disposable = Disposer.newDisposable()
     try {
         val environment = KotlinCoreEnvironment.createForProduction(
             disposable, CompilerConfiguration(), EnvironmentConfigFiles.JVM_CONFIG_FILES,
         )
-        val psi = KtPsiFactory(environment.project, false)
+        return block(KtPsiFactory(environment.project, false))
+    } finally {
+        Disposer.dispose(disposable)
+    }
+}
+
+internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> MergeResult): MergeResult {
+    if (!path.endsWith(".kt") || base.isBlank()) return merge(this)
+    return withKotlinPsi { psi -> mergeDeclarations(path, merge, psi) }
+}
+
+private fun MergeSources.mergeDeclarations(
+    path: String,
+    merge: (MergeSources) -> MergeResult,
+    psi: KtPsiFactory,
+): MergeResult {
+    try {
         fun parse(source: String) = Declarations(psi.createFile("Source.kt", source))
         val old = parse(base)
         val local = parse(ours)
@@ -200,7 +215,13 @@ internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> Mer
         val restore = mutableListOf<Edit>()
         for ((key, text) in additions) {
             val target = merged.declarations[key] ?: throw Competition(key)
-            val offset = (target.modifierList ?: target).textRange.startOffset
+            val anchor = target.modifierList ?: when (target) {
+                is KtClassOrObject -> target.getDeclarationKeyword()
+                is KtParameter -> target.valOrVarKeyword
+                is KtProperty -> target.valOrVarKeyword
+                else -> null
+            } ?: throw Competition(key)
+            val offset = anchor.textRange.startOffset
             restore += Edit(offset, offset, text)
         }
         for ((key, text) in headers) {
@@ -218,7 +239,5 @@ internal fun MergeSources.mergeKotlin(path: String, merge: (MergeSources) -> Mer
             appendLine(theirs)
             appendLine(">>>>>>> keel:theirs")
         }, 1)
-    } finally {
-        Disposer.dispose(disposable)
     }
 }

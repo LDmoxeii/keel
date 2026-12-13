@@ -69,13 +69,19 @@ class KeelAcceptEngine(
         val suppressed = lock.suppressed.toMutableSet()
         val conflict = pending?.takeIf { it.conflict }
         val managed = conflict?.tree?.keys ?: recorded.keys
+        val endpoints = plan.publicMessagePaths()
         for (output in outputs) {
             val path = output.path
             if (path in suppressed || path !in managed) throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
-            if (artifacts.getValue(path).ownership == ArtifactOwnership.OWNED) {
+            val artifact = artifacts.getValue(path)
+            if (artifact.ownership != ArtifactOwnership.SHARED) {
                 val expected = if (conflict != null) conflict.expectedOwned(path, recorded[path]) else recorded[path]
                 if (output.merged != expected) {
-                    throw KeelConflictException("OWNED_FILE_DRIFT: $path")
+                    if (artifact.ownership == ArtifactOwnership.OWNED) throw KeelConflictException("OWNED_FILE_DRIFT: $path")
+                    val disk = Files.readString(projectDir.resolve(path))
+                    contractDifference(artifact.content, disk, path in endpoints)?.let {
+                        throw KeelConflictException("OWNED_FILE_DRIFT: $path:${it.line} expected ${it.expected}, found ${it.actual}")
+                    }
                 }
                 if (replayedOutputs != null && lock.fingerprint != identity.fingerprint &&
                     output.merged != replayedOutputs[path] && output.merged != Digests.sha256(artifacts.getValue(path).content)
