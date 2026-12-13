@@ -1,50 +1,38 @@
-# Application Execution And Hibernate UoW Stabilization
+# 应用执行、上下文与 Hibernate 工作单元
 
-## Target outcome
+## Requirement: invocation 调用类别与作用域
 
-The application runtime shall implement the approved application-execution and Hibernate UoW contract from `docs/superpowers/specs/2026-07-30-cap4k-application-execution-and-uow-stabilization-design.md`, with the archived PR #150 capability `managed-field-policy-and-pipeline-extension` taking precedence wherever managed-field, admission, enrichment, or pipeline semantics overlap. Command, Query, Capability, and Event remain independent public concepts. The implementation shall be auditable through focused tests and repository-wide evidence, and shall fail clearly when a supported contract cannot be established.
+- Command 创建或加入一个 REQUIRED 写事务和一个工作单元（UoW）。内层命令立即在同一物理事务和上下文中执行，只有最外层协调者推进到稳定状态、提交或回滚。
+- Query 使用覆盖校验、拦截器、处理器、仓储延迟导航和 DTO 映射的 REQUIRED 只读事务，不创建写 UoW、不排空事件或执行写入刷新。
+- Capability 本身不持有持久化职责。即使外层命令存在事务，也不能借用仓储、工厂、工作单元、Command 或 Query 入口。线程池拒绝后在调用线程执行时，临时安装独立的能力作用域。
+- 领域事件是本地不可变事实，按因果批次同步处理。集成事件以 outbox 持久化，提交后才对外发布。入站集成事件和本地域事件均按同步、顺序、失败即终止的事件处理约定执行。
+- 事件处理器是单个方法上的 Spring `@EventListener`，接收一种具体领域或集成事件，返回 Unit/void。启动发现拒绝异步注解、挂起方法、事务事件监听、禁用默认执行、多个事件声明、多态订阅及非 Unit/void 返回。
+- 调用作用域在校验、拦截和处理之前安装；命令、查询、能力、事件处理器严格按本地后进先出恢复。调用作用域本身不序列化或跨线程复制。
 
-## Public categories and invocation
+## Requirement: async-context 异步执行与显式上下文
 
-- Command creates or joins exactly one REQUIRED write transaction and one Cap4k UoW Context. Only the outer Coordinator stabilizes, completes, or rolls back it; nested Commands execute immediately in the same physical transaction and context.
-- Query owns one Handler-wide REQUIRED read-only transaction covering validation, interceptors, Handler execution, Repository lazy navigation, and DTO mapping. Query creates no write UoW, audit, event drain, or flush.
-- Capability is persistence-neutral and may execute with an ambient Command transaction without using Repository, Factory, UnitOfWork, Command, or Query entrypoints. Caller Runs must install a temporary Capability scope above the caller scope.
-- Domain Events are immutable local facts handled synchronously in causal frontiers. Integration Events are outbox records published only after commit; inbound Integration Events and local Domain Events share the same synchronous, sequential, fail-fast Event Handler execution model.
-- A cap4k Event Handler is exactly one method-level Spring `@EventListener` method for one concrete `@DomainEvent` or `@IntegrationEvent` payload. It returns `Unit/void`; startup discovery rejects `@Async`, `suspend`, `@TransactionalEventListener`, `defaultExecution=false`, multiple event declarations, polymorphic subscriptions, and non-`Unit/void` return types.
-- InvocationScope is a strict local LIFO stack identifying COMMAND, QUERY, CAPABILITY, or the shared Event Handler scope. It is installed before validation/interceptors/handlers and never serialized or copied to another thread.
+Query 和 Capability 各有一种阻塞处理器形态，调度器提供同步与异步入口。执行器分别独立、有界、可替换，满载按既有调用线程策略执行，关闭时明确拒绝。校验、解析、事务、处理器、过载和关闭失败以异常完成异步结果；同步保留原始异常。等待超时不等于取消执行。
 
-## Asynchronous execution and context
+事件处理器可在同步调用之外用 `askAsync()` / `callAsync()` 并行收集信息。退出前必须等待该处理器启动的所有框架内异步阶段；任一阶段失败使处理器及外层事务或入站投递失败。需要超出处理器寿命的写操作使用可靠命令 enqueue、schedule 或 delay。异步命令持久登记，当前事务提交后在新的最外层命令事务执行，不在调用线程回退执行，也不加入调用者 UoW。
 
-- Query and Capability expose one blocking Handler shape plus synchronous and asynchronous supervisor methods. Their executors are separate, bounded, replaceable, and default to Caller Runs with an explicit shutdown/rejection failure path.
-- Async Query/Capability validation, resolution, transaction, Handler, overload, and shutdown failures complete the returned CompletionStage exceptionally. Sync APIs throw their original failures. Timeout limits waiting only and does not promise cancellation.
-- An Event Handler may combine synchronous Command/Query/Capability calls with parallel `askAsync()` / `callAsync()` information gathering. Before the Handler completes, Runtime waits for every managed async stage started in that Handler scope; any stage failure fails the Handler and therefore the enclosing transaction or inbound delivery. State-changing work that must outlive the current call stack uses reliable Command `enqueue`, `schedule`, or `delay`.
-- Async Command means durable registration, later execution after commit, and a new outer Command transaction. It never falls back to Caller Runs or joins the caller UoW.
-- ExecutionContext is an immutable typed snapshot with duplicate-rejecting keys, versioned codecs, explicit allowed boundaries, strict reliable decode, and tolerant unknown external ingress only for unknown names. It propagates attribution only, never UoW, EntityManager, transaction, InvocationScope, event state, or arbitrary ThreadLocals.
-- Framework-owned async, reliable, RPC, and Integration Event boundaries capture and restore the snapshot. Reliable records preserve origin context across persistence, claim, retry, redrive, and the final terminal transition; there is no current archive path. Null legacy context decodes as EMPTY; decode failure prevents Handler execution; Integration Event publication is post-commit.
+执行上下文为不可变类型化快照，拒绝重复键，沿用版本化编解码、允许的传播边界、严格可靠解码和仅对外部未知名称的容忍。只传播归属信息，不传播 UoW、EntityManager、事务、调用作用域、事件状态或任意 ThreadLocal。框架异步、可靠、RPC 和集成事件边界负责捕获和恢复。可靠记录从持久化、领取、重试、重新投递到最终状态保留来源上下文；没有记录归档路径。已有可靠记录中的空上下文解为空快照，解码失败在执行处理器前中断，集成事件仅提交后发布。
 
-## UoW, Repository, and Hibernate behavior
+## Requirement: unit-of-work 持久化边界与聚合身份
 
-- Application code has no public UoW locator/lifecycle or save/persist/remove/flush surface. Repository has no persistence flags, `PersistIntent.EXISTING`, explicit detach, detached-root merge, or `AggregateLoadPlan`.
-- Command Repository loads observe managed aggregate roots without treating clean reads as writes. Query may read roots or owned entities for the duration of its read-only Handler transaction. Repository removal accepts only a managed root in an active Command.
-- Hibernate MANUAL flush starts before Command validation, interceptors, and Handler execution, remains through nested Commands and event frontiers, and is restored during cleanup. Only provider stabilization calls `EntityManager.flush()`; required Hibernate integration failures are not silently downgraded.
-- Change detection is aggregate-root organized with Entity-level detail and owned-graph ownership. Untouched lazy relations stay unloaded; changed or deleting relations may be initialized when classification requires it. Shared/ambiguous ownership, detached owned attachment, independent child merge, managed ID mutation, and detached root removal fail.
-- Managed-field admission initializes and validates supported Strong IDs before root `onCreate` or owned-child attachment. UoW validation is side-effect-free and never performs late ID allocation or repair. CREATE then REMOVE before first synchronization folds to NONE and discards unreleased root events; after synchronization it remains INSERT then DELETE.
-- Optional root `onCreate` and `onDeleted` callbacks are valid when absent, `onDeleted` runs at most once, and `onUpdate` is removed. Child changes do not automatically advance root version or root audit fields.
+- 应用无公开 UoW 定位器、生命周期、save/persist/remove/flush 入口；仓储不暴露持久化标记、已有对象保存意图、显式脱管、脱管根合并或加载计划。命令仓储读取观察受管根，干净读取不算写入。查询在只读处理器事务内可读根或子实体。仓储删除只接受活跃命令内的受管根。
+- Hibernate 手动刷新模式在命令校验、拦截及处理之前启用，贯穿嵌套命令和事件批次，清理时恢复。只有持久化稳定阶段显式刷新 EntityManager，不静默降级必需的 Hibernate 集成失败。
+- 按聚合根组织变更识别，保留实体级变更和归属图。未触碰的延迟关系保持未加载；变更或删除的关系可在分类确需时初始化。共享或不明确的归属、脱管子对象挂接、独立子合并、身份篡改和脱管根删除失败。
+- 应用侧身份在根 `onCreate` 前、子实体成功加入集合前确定。写前只校验身份，不能首次分配或修复。详见 `managed-field-policy-and-pipeline-extension` 的身份约定。首次同步前新建又删除合并为无写入，并丢弃尚未释放的根事件；同步后仍是先插入再删除。
+- `onCreate`、`onDeleted` 可缺省，删除回调最多一次，不提供 `onUpdate`。成员与已有扩展的选择依据 `keel-domain-source-ownership`。只有子实体变化时，Keel 不强制推进根版本或写入根审计列。
 
-## Stabilization, audit, and events
+## Requirement: stabilization 保留事务与事件，移除字段增强阶段
 
-- Each outer Command captures one audit time and ExecutionContext snapshot. Every round performs intent normalization, candidate detection, qualifier-owned managed-field enrichment, topology/event guard, final detection, explicit provider flush, and baseline advancement.
-- Clean loaded aggregates are not audit candidates. Each `JpaPersistenceEnricher` receives exact managed-field handles and may change only its declared provider-property footprints; its immediate dirty delta is checked before the next enricher runs. Topology, lifecycle, Command/Event, and persistence mutations fail. Separate qualifiers have no semantic order; coordinated fields use one qualifier and unique slots. A later round may enrich the same Entity idempotently with the same UoW context.
-- The outer Coordinator drains non-reentrant Domain Event frontiers until there is no dirty state, unresolved intent, reliable/outbox record, pending event, or active frontier. Sibling Event order is unspecified. Handlers for one concrete event execute by method-level Spring `@Order` with lower values first; equal values remain unordered. Dispatch is fail-fast and rolls back the current transaction on Handler failure.
-- Late mutation after stabilization, loop-limit overflow, detection failure, audit failure, ownership/ID failure, flush failure, serialization failure, or commit failure rolls back the current transaction with causal diagnostics. Later reliable execution or external publication failure belongs to its own retry/delivery domain.
+最外层命令建立稳定的执行上下文，嵌套命令与多轮稳定处理共享同一物理 UoW。执行意图归并、聚合变更与身份/拓扑检查、必要的显式刷新和基线推进。移除仅服务通用字段策略的增强回合、按字段授权、处理器排序、审计上下文及为删除审计专设的刷新分支。不能误删独立的脏检测、所有权、事件和事务检查。原生监听器、版本更新、技术列与审计时钟由项目及持久化提供方实现；Keel 不再提供字段写入或统一审计时钟的公共契约。项目有时间一致性要求时在其自身集成中验证。
 
-## Generator and compatibility boundaries
+协调者以不可重入的批次排空领域事件，直至无脏状态、未决意图、待处理的可靠/outbox 记录、待发事件或活跃批次。并列事件次序不承诺；同一具体事件处理器按方法级 Spring `@Order` 小值优先，同值不定。失败立即中止并回滚。稳定后又变化、超出轮次上限、检测、身份、归属、监听器、刷新、序列化或提交失败均保留可定位原因，遵守事务失败边界。之后的可靠执行或外部发布有自己的重试和投递边界。
 
-- Generators and active examples use Command/Query/Capability and one Handler shape each; async belongs to supervisors. Client, Saga, generic Request, public persistence callbacks, and removed UoW/Repository surfaces are not reintroduced.
-- Active runtime and generator surfaces use PR #150's exact managed-field policy keys, generated `ManagedFieldCatalog`, admission Initializers, qualifier-owned `JpaPersistenceEnricher`, explicit value Adapters, and startup-complete runtime bindings; the removed `JpaPersistenceAuditEnricher` and parallel Strong-ID-only registry are not reintroduced.
-- Checked-in generated Factory and Behavior ownership remains first-generation create followed by SKIP. Generated root and owned-child Strong ID allocation remains immediate.
-- Spring Data JPA plus Hibernate is the supported persistence runtime for this target. No public provider SPI, alternative ORM, or compatibility layer is part of this capability. Direct EntityManager flush, bulk DML, native SQL, custom transaction synchronization, and arbitrary user executor propagation remain outside the contract.
+## Requirement: integration 生成与核验
 
-## Verification contract
+生成器和有效示例使用 Command、Query、Capability 和单一处理器形态，异步入口属于调度器。不恢复 Client、Saga、通用 Request、公共持久化回调或移除的仓储/UoW 表面。新聚合不再默认生成独立行为文件，工厂和已有手写内容按源码归属契约保护。Spring Data JPA 与 Hibernate 为当前持久化实现；不引入多 ORM SPI。直接手工刷新、批量 DML、原生 SQL、自定义事务同步及任意用户执行器传播不在自动保障内。
 
-The implementation is accepted only when focused owner tests and static searches cover the examples above and the archived PR #150 acceptance contract, the repository-wide check is run when the final scope requires it, skipped checks are recorded honestly, and every Runtime-derived acceptance item has project-relative evidence or an explicit skipped reason. A confirmed violation found during the audit is repaired in the owning module with a regression test before Verify proceeds; an unconfirmed suspicion is recorded as a limitation rather than changing behavior without evidence.
+以能力所属模块测试和真实生成实体证明：不依赖字段处理器也能分配和校验身份、触发有效回调、执行事务和排空事件；干净读取、仅子变化、取消新建、异常回滚、可靠投递与上下文还原符合上述约定。以最终整合检查与逐项证据验收，跳过不算通过。
