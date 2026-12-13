@@ -1,89 +1,104 @@
 package com.only4.keel.plugin.pipeline.core.regeneration
 
+import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import java.nio.file.Files
 import java.nio.file.Path
 
-/**
- * Base 重放：取 lock 时的模型 commit 与 lock 时的生成器版本，重新渲染到临时目录。
- *
- * 历史输入来自 `git archive`（字节保真）；生成器版本等于当前版本时直接用当前进程，
- * 否则调用 `<generatorHome>/<version>/bin/keel`。
- */
-class BaselineRenderer(
+internal class BaselineRenderer(
     private val projectDir: Path,
+    private val currentVersion: String,
+    private val extensionJars: List<Path>,
 ) {
-    fun render(
-        commit: String,
-        generatorVersion: String,
-        currentVersion: String,
-        generatorHome: Path,
-        outDir: Path,
-        extensionJars: List<Path> = emptyList(),
-    ): Map<String, String> {
-        if (!Git.commitExists(projectDir, commit)) {
-            throw KeelPreconditionException(
-                "$projectDir/keel.lock: model.commit: 期望 存在的 commit；实际 未找到 $commit",
-            )
+    private val head by lazy { Git.headCommit(projectDir) }
+
+    private fun exists(path: String): Boolean {
+        val result = Git.run(projectDir, "--literal-pathspecs", "ls-tree", "--name-only", head, "--", path)
+        if (result.exitCode != 0) unavailable(result.output)
+        return result.output.isNotBlank()
+    }
+
+    fun committed(): KeelLock? {
+        if (!exists("keel.yaml")) {
+            if (exists("keel.lock")) unavailable("HEAD lock without keel.yaml")
+            return null
         }
-        val buildDir = projectDir.resolve("build")
-        Files.createDirectories(buildDir)
-        val workspace = Files.createTempDirectory(buildDir, "keel-base-")
+        return withTree { workspace ->
+            val file = KeelConfigLoader.load(workspace).config.regeneration.lockFile
+            if (!exists(file)) return@withTree null
+            extract(workspace, listOf(file))
+            KeelLockCodec.read(workspace.resolve(file)) ?: unavailable("HEAD:$file")
+        }
+    }
+
+    fun replay(lock: KeelLock, generatorHome: Path): Map<String, String> = withTree { workspace ->
+        fun fingerprint(checkout: Boolean): String {
+            if (checkout) extract(workspace, listOf("keel.yaml"), checkout = true)
+            val loaded = KeelConfigLoader.load(workspace)
+            val modelDir = loaded.yamlTree.path("model").path("dir").asText("model").trim().replace('\\', '/')
+            val relative = Path.of(modelDir).normalize()
+            if (relative.isAbsolute || relative.startsWith("..")) unavailable("invalid HEAD model.dir: $modelDir")
+            val inputs = listOf(relative.toString().replace('\\', '/').ifEmpty { "." }, "codegen")
+            extract(workspace, inputs.distinct().filter(::exists), checkout)
+            val model = KeelModelLoader.load(loaded.yamlTree, workspace)
+            return generationIdentity(
+                workspace, lock.generatorVersion, Digests.canonicalModelDigest(model.canonicalYaml()), extensionJars,
+            ).fingerprint
+        }
+        // A checkout with autocrlf=true may have rendered CRLF bytes before Git normalized them.
+        // Only use the checkout representation when it independently proves the complete identity.
+        var actual = fingerprint(checkout = false)
+        if (actual != lock.fingerprint) {
+            actual = fingerprint(checkout = true)
+        }
+        if (actual != lock.fingerprint) {
+            unavailable("HEAD expected ${lock.fingerprint}, got ${actual}; restore extensions/plugins ${lock.extensionsDigest}")
+        }
+        if (lock.generatorVersion == currentVersion) {
+            KeelRenderer(workspace).plan(KeelConfigLoader.load(workspace).config, extensionJars).renderedArtifacts
+                .filter { it.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
+                .associate { it.outputPath to it.content }
+        } else {
+            val outDir = Files.createTempDirectory(workspace, "render-")
+            invokeStoredGenerator(lock.generatorVersion, generatorHome, workspace, outDir)
+            readTree(outDir).filterKeys(::safeSourcePath)
+        }
+    }
+
+    private fun <T> withTree(action: (Path) -> T): T {
+        val workspace = Files.createTempDirectory("keel-head-")
         try {
-            extractCommit(commit, workspace)
-            Files.createDirectories(outDir)
-            if (generatorVersion == currentVersion) {
-                val loaded = KeelConfigLoader.load(workspace)
-                KeelRenderer(workspace).render(loaded.config, extensionJars, outDir)
-            } else {
-                invokeStoredGenerator(generatorVersion, generatorHome, workspace, outDir)
-            }
-            return readTree(outDir)
+            extract(workspace, listOf("keel.yaml"))
+            return action(workspace)
+        } catch (failure: KeelPreconditionException) {
+            throw failure
+        } catch (failure: KeelLockException) {
+            throw failure
+        } catch (failure: Exception) {
+            unavailable("HEAD: ${failure.message}")
         } finally {
             workspace.toFile().deleteRecursively()
         }
     }
 
-    private fun extractCommit(commit: String, workspace: Path) {
-        val archive = workspace.resolveSibling("${workspace.fileName}.tar")
+    private fun unavailable(reason: String): Nothing =
+        throw KeelPreconditionException("BASELINE_UNAVAILABLE: $reason; restore matching HEAD inputs, lock and tools")
+
+    private fun extract(workspace: Path, paths: List<String>, checkout: Boolean = false) {
+        if (paths.isEmpty()) return
+        val archive = Files.createTempFile("keel-head-", ".tar")
         try {
-            val archiveResult = Git.run(
-                projectDir,
-                "archive",
-                "--format=tar",
-                "--output",
-                archive.toString(),
-                commit,
-                "keel.yaml",
-                "model",
-                "codegen",
+            val result = Git.run(
+                projectDir, "--literal-pathspecs", *(if (checkout) emptyArray() else arrayOf("-c", "core.autocrlf=false")), "archive", "--format=tar", "--output",
+                archive.toString(), head, "--", *paths.toTypedArray(),
             )
-            if (archiveResult.exitCode != 0) {
-                // 没有 codegen/ 的提交也要能重放。
-                val withoutCodegen = Git.run(
-                    projectDir,
-                    "archive",
-                    "--format=tar",
-                    "--output",
-                    archive.toString(),
-                    commit,
-                    "keel.yaml",
-                    "model",
-                )
-                if (withoutCodegen.exitCode != 0) {
-                    throw KeelPreconditionException(
-                        "keel.lock: model.commit: 期望 可导出 $commit 的 keel.yaml 与 model/；实际 ${withoutCodegen.output.trim()}",
-                    )
-                }
-            }
-            val tarProcess = ProcessBuilder("tar", "-xf", archive.toString(), "-C", workspace.toString())
-                .redirectErrorStream(true)
-                .start()
-            val output = tarProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            if (tarProcess.waitFor() != 0) {
-                throw KeelPreconditionException("keel.lock: 期望 解包 $commit；实际 $output")
-            }
+            if (result.exitCode != 0) unavailable(result.output)
+            val tar = ProcessBuilder("tar", "-xf", archive.toString(), "-C", workspace.toString())
+                .redirectErrorStream(true).start()
+            val output = tar.inputStream.bufferedReader().use { it.readText() }
+            if (tar.waitFor() != 0) unavailable(output)
         } finally {
             Files.deleteIfExists(archive)
         }
@@ -103,7 +118,7 @@ class BaselineRenderer(
         } else {
             listOf(executable.toString(), "render", "--project", workspace.toString(), "--out", outDir.toString())
         }
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
+        val process = ProcessBuilder(command + extensionJars.flatMap { listOf("--plugin", it.toAbsolutePath().toString()) }).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         if (process.waitFor() != 0) {
             throw KeelPreconditionException(

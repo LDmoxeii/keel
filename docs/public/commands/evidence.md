@@ -9,7 +9,7 @@ keel evidence --project <dir> --layer l0|l1 [--stdout]
 keel evidence --project <dir> --layer l2 --element <id> [--plugin <jar>] [--stdout]
 ```
 
-- `l0`：模型摘要、`modelDigest`、`lockCommit` 与四类元素计数，最大 8 KiB。
+- `l0`：模型摘要、`modelDigest`、`generationFingerprint` 与四类元素计数，最大 8 KiB。
 - `l1`：聚合、操作、入口、事件的域索引，每条记录包含 `id`、`type`、`name`、`path`、`context`、`line`，最大 64 KiB。
 - `l2`：指定元素的字段、引用、生成物路径与核验状态，最大 8 KiB。路径来自当前生成计划中归属于该元素、且出现在 `keel.lock.outputs` 的产物；如生成计划依赖扩展，请传入与 `keel update` 相同的 `--plugin <jar>`。
 

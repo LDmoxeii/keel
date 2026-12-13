@@ -11,10 +11,10 @@ keel verify --project <dir> [--plugin <jar>]... [--verbose]
 输出是一个 JSON 对象：
 
 ```json
-{"drift":[]}
+{"drift":[],"generationFingerprint":"sha256:..."}
 ```
 
-存在漂移时，`drift` 中的每一项包含 `path`、`line`、`kind`、`expected` 和 `actual`。`kind` 固定为 `type-mismatch`、`extra-element`、`missing-element` 或 `signature-mismatch`。工作区含未解决冲突标记时，命令单独输出 `conflicts`，不把整仓误报成漂移。
+`generationFingerprint` 来自 `keel.lock/v2`。配置、模型或扩展与锁不一致时会报告 `generation` 签名漂移。存在漂移时，`drift` 中的每一项包含 `path`、`line`、`kind`、`expected` 和 `actual`。`kind` 固定为 `type-mismatch`、`extra-element`、`missing-element` 或 `signature-mismatch`。工作区含未解决冲突标记时，命令单独输出 `conflicts`，不把整仓误报成漂移。
 
 如需在 Agent 快照中复用结果，将 stdout 保存为 JSON，再运行 `./gradlew keelAgentSnapshot --verification-report <file>`。快照读取这份报告，不自行重跑核验；报告是否仍匹配当前输入未获证明时，`freshness` 为 `unknown`。
 

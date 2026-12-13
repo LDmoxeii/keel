@@ -102,7 +102,7 @@ class KeelRegenerationTest {
         val lock = KeelLockCodec.read(projectDir.resolve("keel.lock"))!!
         val output = lock.outputs.single { entry -> entry.path == HANDLER }
         assertEquals(Digests.sha256File(handler), output.merged)
-        assertEquals(git(projectDir, "rev-parse", "HEAD").trim(), lock.modelCommit)
+        assertTrue(lock.fingerprint.startsWith("sha256:"))
         assertFalse(lock.outputs.any { entry -> entry.path.contains("build/generated") })
     }
 
@@ -131,7 +131,8 @@ class KeelRegenerationTest {
         assertEquals(0, result.exit, result.err)
         assertEquals("// handwritten handler\n", Files.readString(handler))
         val lock = KeelLockCodec.read(projectDir.resolve("keel.lock"))!!
-        assertEquals(head, lock.modelCommit)
+        assertEquals(head, git(projectDir, "rev-parse", "HEAD").trim())
+        assertTrue(lock.fingerprint.startsWith("sha256:"))
         val rendered = KeelRenderer(projectDir).plan(KeelConfigLoader.load(projectDir).config)
             .renderedArtifacts
             .single { artifact -> artifact.outputPath.contains("/aggregates/order/Order.kt") }
@@ -147,6 +148,7 @@ class KeelRegenerationTest {
 
         val handler = projectDir.resolve(HANDLER)
         replaceTodoLine(handler, "// handwritten body")
+        Files.writeString(handler, Files.readString(handler).replace("\r\n", "\n").replace("\n", "\r\n"))
         installHandlerOverride(projectDir, "// template v2", TODO_TEXT)
         git(projectDir, "add", "-A")
         git(projectDir, "commit", "-m", "template v2")
@@ -156,6 +158,7 @@ class KeelRegenerationTest {
         val merged = Files.readString(handler)
         assertTrue(merged.contains("// template v2"))
         assertTrue(merged.contains("// handwritten body"))
+        assertFalse(merged.replace("\r\n", "").contains("\n"))
     }
 
     @Test
@@ -176,7 +179,21 @@ class KeelRegenerationTest {
         assertEquals(3, result.exit)
         val merged = Files.readString(handler)
         assertEquals(1, Regex("(?m)^<<<<<<<").findAll(merged).count())
+        assertEquals(3, accept(projectDir).exit)
         assertEquals(lockBefore, Files.readString(projectDir.resolve("keel.lock")))
+        val pending = projectDir.resolve("build/keel/regeneration/pending")
+        val snapshot = pending.resolve(Files.readAllLines(pending.resolve("current")).first())
+        val pure = Files.list(snapshot).use { files ->
+            files.filter { it.toString().endsWith(".src") }.map { Files.readString(it) }.toList()
+        }
+        assertTrue(pure.none { it.contains("// ours conflict") || it.contains("<<<<<<<") })
+        val candidate = pure.single { it.contains("// theirs conflict") && it.contains("class SubmitOrder") }
+        Files.writeString(handler, candidate.replace("// theirs conflict", "// resolved"))
+        installHandlerOverride(projectDir, "// template v2", "// theirs conflict")
+        val retry = update(projectDir)
+        assertEquals(0, retry.exit, retry.err)
+        assertTrue(Files.readString(handler).contains("// resolved"))
+        assertTrue(Files.readString(handler).contains("// template v2"))
     }
 
     @Test
@@ -198,7 +215,7 @@ class KeelRegenerationTest {
         assertEquals(0, accepted.exit, accepted.err)
         val lock = KeelLockCodec.read(projectDir.resolve("keel.lock"))!!
         assertEquals(Digests.sha256File(handler), lock.outputs.single { it.path == HANDLER }.merged)
-        assertEquals(git(projectDir, "rev-parse", "HEAD").trim(), lock.modelCommit)
+        assertTrue(lock.fingerprint.startsWith("sha256:"))
     }
 
     @Test
@@ -238,6 +255,12 @@ class KeelRegenerationTest {
         assertTrue(KeelLockCodec.read(projectDir.resolve("keel.lock"))!!.suppressed.contains(CMD))
         assertEquals(0, update(projectDir).exit)
         assertFalse(Files.exists(target))
+        val previous = Files.readString(projectDir.resolve("keel.lock"))
+        Files.writeString(target, "// reoccupied")
+        assertEquals(3, accept(projectDir).exit)
+        assertEquals(3, update(projectDir).exit)
+        assertEquals(previous, Files.readString(projectDir.resolve("keel.lock")))
+        assertEquals("// reoccupied", Files.readString(target))
     }
 
     @Test
@@ -248,6 +271,9 @@ class KeelRegenerationTest {
         val dto = projectDir.resolve(SUBMIT_ENDPOINT_DTO)
         val original = Files.readString(dto)
         Files.writeString(dto, "// drift\n")
+        val originalLock = Files.readString(projectDir.resolve("keel.lock"))
+        assertEquals(3, accept(projectDir).exit)
+        assertEquals(originalLock, Files.readString(projectDir.resolve("keel.lock")))
         val lockBefore = Files.readString(projectDir.resolve("keel.lock"))
 
         val orderModel = projectDir.resolve("model/order.model.yaml")
@@ -299,14 +325,7 @@ class KeelRegenerationTest {
         val projectDir = copyFixture()
         initGit(projectDir)
         assertEquals(0, update(projectDir).exit)
-        val lockPath = projectDir.resolve("keel.lock")
-        Files.writeString(
-            lockPath,
-            Files.readString(lockPath).replace(
-                Regex("""(?m)^  version: .*$"""),
-                "  version: 0.0.1",
-            ),
-        )
+        commitStoredBaseline(projectDir)
         val home = tempDir.resolve("store")
         val keel = projectDir.resolve("keel.yaml")
         Files.writeString(
@@ -321,9 +340,6 @@ class KeelRegenerationTest {
                 "      status: { type: OrderStatus, required: true }\n      note: { type: string }",
             ),
         )
-        git(projectDir, "add", "-A")
-        git(projectDir, "commit", "-m", "model change")
-
         val result = update(projectDir)
         assertEquals(4, result.exit)
         assertTrue(result.err.contains("0.0.1"))
@@ -342,7 +358,7 @@ class KeelRegenerationTest {
         assertEquals(2, invalid.exit)
         assertTrue(invalid.err.contains("keel.lock"))
 
-        Files.writeString(lockPath, "schema: keel.lock/v1\n")
+        Files.writeString(lockPath, "schema: keel.lock/v2\n")
         val missing = update(projectDir)
         assertEquals(2, missing.exit)
         assertTrue(missing.err.contains("keel.lock"))
@@ -390,7 +406,7 @@ class KeelRegenerationTest {
     }
 
     @Test
-    fun `shuffled slice order yields identical lock except model commit`() {
+    fun `shuffled slice order yields identical lock`() {
         val projectDir = copyFixture()
         initGit(projectDir)
         assertEquals(0, update(projectDir).exit)
@@ -404,7 +420,7 @@ class KeelRegenerationTest {
 
         assertEquals(0, update(projectDir).exit)
         val after = Files.readString(lockPath)
-        assertEquals(before.withoutModelCommit(), after.withoutModelCommit())
+        assertEquals(before, after)
 
         val paths = KeelLockCodec.read(lockPath)!!.outputs.map { output -> output.path }
         assertEquals(paths.sorted(), paths)
@@ -422,10 +438,7 @@ class KeelRegenerationTest {
         val marker = installStoredGenerator(store, "0.0.1", snapshot)
         useGeneratorHome(projectDir, store)
         val lockPath = projectDir.resolve("keel.lock")
-        Files.writeString(
-            lockPath,
-            Files.readString(lockPath).replace(Regex("""(?m)^  version: .*$"""), "  version: 0.0.1"),
-        )
+        commitStoredBaseline(projectDir)
         addOptionalField(projectDir)
 
         val result = update(projectDir)
@@ -456,21 +469,29 @@ class KeelRegenerationTest {
     }
 
     @Test
-    fun `unknown model commit fails with lock path and commit`() {
+    fun `invalid fingerprint and previous schema fail before adoption`() {
         val projectDir = copyFixture()
         initGit(projectDir)
         assertEquals(0, update(projectDir).exit)
-        val missing = "0".repeat(40)
-        val lockPath = projectDir.resolve("keel.lock")
-        Files.writeString(
-            lockPath,
-            Files.readString(lockPath).replace(Regex("""(?m)^  commit: .*$"""), "  commit: \"$missing\""),
+        val path = projectDir.resolve("keel.lock")
+        val valid = Files.readString(path)
+        val fingerprint = KeelLockCodec.read(path)!!.fingerprint
+        val first = KeelLockCodec.read(path)!!.outputs.first()
+        val invalid = listOf(
+            valid.replace(fingerprint, "invalid"),
+            valid.replace("lock/v2", "lock/v1"),
+            valid.replace(first.path, "../unsafe.kt"),
+            valid.replace(first.path, "module/build/unsafe.kt"),
+            valid.replace("outputs:", "outputs:\n  - path: ${first.path}\n    merged: \"${first.merged}\""),
+            valid.replace("model:", "model:\n  commit: removed"),
         )
-
-        val result = update(projectDir)
-        assertEquals(4, result.exit)
-        assertTrue(result.err.contains("keel.lock"))
-        assertTrue(result.err.contains(missing))
+        for (bad in invalid) {
+            Files.writeString(path, bad)
+            val result = update(projectDir)
+            assertEquals(2, result.exit)
+            assertTrue(result.err.contains("keel.lock"))
+            assertEquals(bad, Files.readString(path))
+        }
     }
 
     @Test
@@ -482,11 +503,7 @@ class KeelRegenerationTest {
         val store = tempDir.resolve("broken-store")
         installStoredGenerator(store, "0.0.1", tempDir.resolve("unused"), fail = true)
         useGeneratorHome(projectDir, store)
-        val lockPath = projectDir.resolve("keel.lock")
-        Files.writeString(
-            lockPath,
-            Files.readString(lockPath).replace(Regex("""(?m)^  version: .*$"""), "  version: 0.0.1"),
-        )
+        commitStoredBaseline(projectDir)
         addOptionalField(projectDir)
 
         val result = update(projectDir)
@@ -495,8 +512,143 @@ class KeelRegenerationTest {
         assertTrue(result.err.contains("Base"))
     }
 
-    private fun String.withoutModelCommit(): String =
-        replace(Regex("""(?m)^  commit: .*$"""), "  commit: <commit>")
+    @Test
+    fun `uncommitted inputs dry run and repeated update leave git alone`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val lock = dir.resolve("keel.lock")
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "baseline")
+        val head = git(dir, "rev-parse", "HEAD")
+        val pending = dir.resolve("build/keel/regeneration/pending/current")
+        val before = Files.readString(lock)
+        val ref = Files.readString(pending)
+        addOptionalField(dir)
+        Files.writeString(dir.resolve("keel.yaml"), "\n# config\n", java.nio.file.StandardOpenOption.APPEND)
+        Files.createDirectories(dir.resolve("codegen"))
+        Files.writeString(dir.resolve("codegen/custom.txt"), "v1")
+        git(dir, "add", "model")
+        val index = git(dir, "write-tree")
+        assertEquals(4, accept(dir).exit)
+        assertEquals(0, update(dir, "--dry-run").exit)
+        assertEquals(before, Files.readString(lock))
+        assertEquals(ref, Files.readString(pending))
+        assertEquals(0, update(dir).exit)
+        val first = Files.readString(lock)
+        assertFalse(before == first)
+        Files.writeString(dir.resolve("codegen/custom.txt"), "v2")
+        assertEquals(0, update(dir).exit)
+        assertFalse(first == Files.readString(lock))
+        assertEquals(head, git(dir, "rev-parse", "HEAD"))
+        assertEquals(index, git(dir, "write-tree"))
+    }
+
+    @Test
+    fun `corrupt pending requires a verified replay even after amend`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val lock = dir.resolve("keel.lock")
+        val pending = dir.resolve("build/keel/regeneration/pending/current")
+        Files.writeString(pending, "broken")
+        addOptionalField(dir)
+        val before = Files.readString(lock)
+        val failed = update(dir)
+        assertEquals(4, failed.exit)
+        assertTrue(failed.err.contains("BASELINE_UNAVAILABLE"))
+        assertEquals(before, Files.readString(lock))
+        assertEquals("broken", Files.readString(pending))
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "--amend", "-m", "rewritten")
+        val result = update(dir)
+        assertEquals(0, result.exit, result.err)
+        assertFalse(before == Files.readString(lock))
+    }
+
+    @Test
+    fun `clean replay uses the committed custom model directory including checkout conversion`() {
+        val dir = copyFixture()
+        val config = dir.resolve("keel.yaml")
+        Files.move(dir.resolve("model"), dir.resolve("design"))
+        val yaml = Files.readString(config).replace("dir: model", "dir: design")
+        Files.writeString(config, yaml.replace("\r\n", "\n").replace("\n", "\r\n"))
+        initGit(dir)
+        git(dir, "config", "core.autocrlf", "true")
+        git(dir, "add", "--renormalize", ".")
+        assertEquals(0, update(dir).exit)
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "custom baseline")
+        Files.move(dir.resolve("build"), tempDir.resolve("cleared"))
+        Files.move(dir.resolve("design"), dir.resolve("model"))
+        Files.writeString(config, yaml.replace("dir: design", "dir: model"))
+        addOptionalField(dir)
+        val replay = update(dir)
+        assertEquals(0, replay.exit, replay.err)
+    }
+
+    @Test
+    fun `missing recorded file stays suppressed when older HEAD predates its creation`() {
+        val dir = copyFixture()
+        val model = dir.resolve("model/order.api.model.yaml")
+        val complete = Files.readString(model)
+        Files.writeString(model, complete.substringBefore("  PageOrders:"))
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "without page")
+        Files.writeString(model, complete)
+        val handler = dir.resolve(PAGE_ENDPOINT_HANDLER)
+        Files.createDirectories(handler.parent)
+        Files.writeString(handler, "// unmanaged")
+        val occupied = update(dir)
+        assertEquals(3, occupied.exit)
+        assertTrue(occupied.err.contains("UNMANAGED_PATH_OCCUPIED"))
+        assertFalse(Files.exists(dir.resolve(PAGE_ENDPOINT_DTO)))
+        Files.delete(handler)
+        assertEquals(0, update(dir).exit)
+        Files.delete(handler)
+        Files.move(dir.resolve("build"), tempDir.resolve("cleared"))
+        addOptionalField(dir)
+        val result = update(dir)
+        assertEquals(0, result.exit, result.err)
+        assertFalse(Files.exists(handler))
+        assertTrue(PAGE_ENDPOINT_HANDLER in KeelLockCodec.read(dir.resolve("keel.lock"))!!.suppressed)
+    }
+
+    @Test
+    fun `accept keeps deletions and allows exact pending owned changes after conflict`() {
+        val dir = copyFixture()
+        installHandlerOverride(dir, "// first", TODO_TEXT)
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val handler = dir.resolve(HANDLER)
+        replaceTodoLine(handler, "// ours")
+        installHandlerOverride(dir, "// first", "// theirs")
+        val model = dir.resolve("model/order.api.model.yaml")
+        val dto = dir.resolve(SUBMIT_ENDPOINT_DTO)
+        val old = Files.readString(dto)
+        Files.writeString(model, Files.readString(model).replace("提交订单", "提交订单变更"))
+        assertEquals(3, update(dir).exit)
+        assertTrue(Files.readString(handler).contains("<<<<<<<"))
+        assertFalse(old == Files.readString(dto))
+        Files.writeString(handler, "// resolved\n")
+        Files.delete(dir.resolve(CMD))
+        val result = accept(dir)
+        assertEquals(0, result.exit, result.err)
+        val lock = KeelLockCodec.read(dir.resolve("keel.lock"))!!
+        assertTrue(CMD in lock.suppressed && CMD !in lock.outputsByPath)
+        assertEquals(Digests.sha256File(dto), lock.outputsByPath[SUBMIT_ENDPOINT_DTO])
+        assertEquals(0, update(dir).exit)
+        assertFalse(Files.exists(dir.resolve(CMD)))
+    }
+
+    private fun commitStoredBaseline(project: Path) {
+        val path = project.resolve("keel.lock")
+        KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))
+        git(project, "add", "keel.lock")
+        git(project, "commit", "-m", "historical lock")
+    }
 
     private fun enableOverrideDir(projectDir: Path) {
         val keel = projectDir.resolve("keel.yaml")
@@ -523,8 +675,6 @@ class KeelRegenerationTest {
                 "      status: { type: OrderStatus, required: true }\n      note: { type: string }",
             ),
         )
-        git(projectDir, "add", "-A")
-        git(projectDir, "commit", "-m", "model change")
     }
 
     /**
@@ -579,10 +729,10 @@ class KeelRegenerationTest {
 
     private data class CliResult(val exit: Int, val out: String, val err: String)
 
-    private fun update(projectDir: Path): CliResult {
+    private fun update(projectDir: Path, vararg args: String): CliResult {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
-        val exit = runCli(arrayOf("update", "--project", projectDir.toString()), PrintStream(out, true), PrintStream(err, true))
+        val exit = runCli(arrayOf("update", "--project", projectDir.toString(), *args), PrintStream(out, true), PrintStream(err, true))
         return CliResult(exit, out.toString(), err.toString())
     }
 

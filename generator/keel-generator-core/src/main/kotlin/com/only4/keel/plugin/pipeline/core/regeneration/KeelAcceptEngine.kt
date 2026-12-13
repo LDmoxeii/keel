@@ -1,6 +1,7 @@
 package com.only4.keel.plugin.pipeline.core.regeneration
 
 import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -24,9 +25,11 @@ class KeelAcceptEngine(
         val lock = KeelLockCodec.read(lockPath)
             ?: throw KeelPreconditionException("$lockPath: 期望 存在的 lock；实际 未找到")
         val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
-        val planned = KeelRenderer(projectDir).plan(loaded.config, pluginJars).renderedArtifacts
+        val artifacts = KeelRenderer(projectDir).plan(loaded.config, pluginJars).renderedArtifacts
             .filter { artifact -> artifact.outputKind == ArtifactOutputKind.CHECKED_IN_SOURCE }
-            .map { artifact -> artifact.outputPath }
+            .associateBy { artifact -> artifact.outputPath }
+        val planned = artifacts.keys
+        planned.firstOrNull { !safeSourcePath(it) }?.let { throw KeelLockException("invalid source path: $it") }
 
         val scanPaths = (lock.outputs.map { output -> output.path } + planned).distinct().sorted()
         val conflicts = scanPaths.filter { path ->
@@ -43,20 +46,36 @@ class KeelAcceptEngine(
             .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
             .sorted()
             .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        val configDigest = Digests.sha256(Files.readAllBytes(projectDir.resolve(KeelConfigLoader.FILE_NAME)))
-        KeelLockCodec.write(
-            lockPath,
-            KeelLock(
-                generatorCoordinate = KeelLockCodec.DEFAULT_GENERATOR_COORDINATE,
-                generatorVersion = currentVersion,
-                configFile = KeelConfigLoader.FILE_NAME,
-                configDigest = configDigest,
-                modelCommit = Git.headCommit(projectDir),
-                modelDigest = Digests.canonicalModelDigest(model.canonicalYaml()),
-                outputs = outputs,
-                suppressed = lock.suppressed.sorted(),
-            ),
-        )
+        val identity = generationIdentity(projectDir, currentVersion, Digests.canonicalModelDigest(model.canonicalYaml()), pluginJars)
+        val pending = try {
+            Pending(projectDir).read(lock)
+        } catch (failure: KeelPreconditionException) {
+            err.println(failure.message)
+            null
+        }
+        if (pending?.fingerprint != identity.fingerprint) {
+            val replay = BaselineRenderer(projectDir, currentVersion, pluginJars)
+            val committed = replay.committed()
+            if (committed?.fingerprint != identity.fingerprint) {
+                throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first")
+            }
+            replay.replay(committed, java.nio.file.Path.of("."))
+        }
+        val recorded = lock.outputsByPath
+        val suppressed = lock.suppressed.toMutableSet()
+        for (output in outputs) {
+            val path = output.path
+            if (path in suppressed) throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
+            if (artifacts.getValue(path).ownership == ArtifactOwnership.OWNED) {
+                val generatedDuringConflict = pending?.fingerprint == identity.fingerprint &&
+                    pending.fingerprint != lock.fingerprint && pending.tree[path]?.let(Digests::sha256) == output.merged
+                if (!generatedDuringConflict && output.merged != recorded[path]) {
+                    throw KeelConflictException("OWNED_FILE_DRIFT: $path")
+                }
+            }
+        }
+        suppressed += planned - outputs.map { it.path }.toSet()
+        KeelLockCodec.write(lockPath, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))
         if (verbose) {
             outputs.forEach { output -> out.println("accept ${output.path}") }
         }
