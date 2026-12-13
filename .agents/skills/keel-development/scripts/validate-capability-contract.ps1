@@ -137,7 +137,7 @@ function Assert-PublicTaskContracts {
 }
 
 try {
-    & (Join-Path $PSScriptRoot 'validate-local-markdown-links.ps1') -RepoRoot $repoRoot -Paths @('README.md', 'README.en.md', 'docs/public') -Label 'Public surface' | Out-Null
+    & (Join-Path $PSScriptRoot 'validate-local-markdown-links.ps1') -RepoRoot $repoRoot -Paths @('README.md', 'README.en.md', 'tooling/keel-gradle-plugin/README.md', 'docs/public') -Label 'Public surface' | Out-Null
 
     $resolvedFacts = (Resolve-Path -LiteralPath $FactsFile -ErrorAction Stop).Path
     $facts = Get-Content -LiteralPath $resolvedFacts -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -208,7 +208,7 @@ try {
     }
 
     $currentSurfaceFiles = @(
-        Get-Item -LiteralPath (Join-Path $repoRoot 'README.md'), (Join-Path $repoRoot 'README.en.md')
+        Get-Item -LiteralPath (Join-Path $repoRoot 'README.md'), (Join-Path $repoRoot 'README.en.md'), (Join-Path $repoRoot 'tooling/keel-gradle-plugin/README.md')
         Get-ChildItem -LiteralPath (Join-Path $repoRoot 'docs/public') -Recurse -File -Filter '*.md'
         Get-ChildItem -LiteralPath (Join-Path $repoRoot 'skill/keel-authoring') -Recurse -File | Where-Object { $_.Extension -in @('.md', '.yaml', '.yml') }
     )

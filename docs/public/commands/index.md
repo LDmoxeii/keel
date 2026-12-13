@@ -1,6 +1,18 @@
-# CLI Commands
+# 用命令行更新工程
 
-- [`keel new`](new.md)：从发行版 archetype 创建新工程。
-- [`keel verify`](verify.md)：核对模型与受管生成物。
-- [`keel observe`](observe.md)：观察 Kotlin 结构并产出关系图。
-- [`keel evidence`](evidence.md)：生成 L0/L1/L2 证据包。
+## 第一次使用
+
+按 [`keel new` 使用说明](new.md)获取命令行工具并创建项目。下文用 `keel` 代表发行包里的启动脚本；没有加入系统路径时请使用实际路径。在业务项目根目录执行命令。首次更新前，确保项目已有 Git 提交，且已保存需要纳入版本控制的模型和配置。
+
+## 从改模型到验证行为
+
+1. 修改[模型切片](../reference/model-input.md)，业务实现保留在[允许手写的源码](../reference/outputs.md)中。
+2. 用 `keel update --project . --dry-run` 预览受影响的文件。确认后运行 `keel update --project .`。第一次接纳会保留已有文件并创建缺失文件；后续更新基于可信的旧生成结果合并，允许输入尚未提交。
+3. 若出现文本冲突，检查冲突双方，保留业务意图。确认所有冲突已解决后，运行 `keel accept --project .` 接纳结果。无冲突的正常更新不需要额外接纳。无法核实基线时应先排查原因，不要删除锁文件重新接管。
+4. 用 [`keel verify`](verify.md) 核验受管声明，再运行项目测试。将模型、配置、受管源码和 `keel.lock` 的相关变更一起提交，不提交构建目录中的派生产物。
+
+## 只想查看，不改受管源码
+
+- [`keel evidence`](evidence.md)：比较当前设计与锁定基线。先用 `--layer l1 --stdout` 查元素标识，再用 `--layer l2 --element <id> --stdout` 查看该元素。路径来自当前计划与锁定输出的交集，不是文件存在或结构正确的证明。
+- [`keel observe`](observe.md)：查看实际源码中的结构关系。遇到冲突标记时检查报告是否完整。
+- `keel render --project . --out <目录>`：把纯生成候选写到独立目录。模型的 H2 表结构视图位于该目录下的 `build/keel/views/schema.sql`；不更新生成锁，也不执行数据库迁移。

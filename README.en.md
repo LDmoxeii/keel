@@ -10,46 +10,18 @@
 
 Keel is an engineering framework for people and AI to evolve software together. Its current Kotlin/JVM and Spring Web implementation combines DDD, continuous regeneration and structural verification to keep changes reviewable without overwriting hand-written behavior.
 
-## Mainline
+## Try a change, not just a scaffold
 
-`Aggregate Root -> Entity -> Command / Query -> Domain Event -> Orchestration Surfaces`
+From the Keel repository root, run the [Web/JPA example](generator/examples/first-web-jpa/check.ps1) with PowerShell 7, JDK 17, Git and access to the Gradle Wrapper dependencies:
 
-## How to Start
+```powershell
+./generator/examples/first-web-jpa/check.ps1
+```
 
-Create a new project with [`keel new`](docs/public/commands/new.md), or follow the reading path below.
+It builds local artifacts and creates a separate application under `build/`. It changes the maximum item code length from 64 to 65, checks for model drift, then regenerates the sources. The CLI verifies the managed declarations. A [Spring test](generator/examples/first-web-jpa/FirstSliceTest.kt) submits an HTTP request and checks that the hand-written callback still stores `created:probe`.
 
-1. Read the default happy path in this README.
-2. Continue with [Public Documentation (Chinese)](docs/public/index.md).
-3. Read [Concepts (Chinese)](docs/public/concepts/index.md) and [Architecture (Chinese)](docs/public/architecture/index.md) before treating advanced concepts or runtime surfaces as default promises.
+## Start a project
 
-## What Keel Is
+Create a project with [`keel new`](docs/public/commands/new.md). Describe managed structure in [model files](docs/public/reference/model-input.md); keep business decisions in native code. Review [ownership](docs/public/reference/outputs.md) before updating, and run application tests after structural verification.
 
-- an aggregate-centered DDD tactical framework
-- command/query driven by default
-- domain-event aware
-- designed for AI-assisted implementation and human review
-- keeps design, runtime, and generation layers visible without collapsing the framework into code generation
-
-## What Keel Is Not
-
-- not a generic code generator platform
-- not a JPA-centric framework first and foremost
-- not an external event-integration platform first and foremost
-- not a frontend code generation framework
-- not a framework that places every DDD pattern on the front page equally
-
-## Default Happy Path
-
-- single-command single-aggregate-root mutation
-- aggregate root as the write-facing surface
-- domain mutation converges into command handling
-- domain events are registered and released by aggregate roots
-- multiple handlers do not have guaranteed execution order
-- `cli` is an anti-corruption boundary rather than the truth source of the process
-
-## Documentation Map
-
-- [Public Documentation (Chinese)](docs/public/index.md)
-- [Concepts (Chinese)](docs/public/concepts/index.md)
-- [Architecture (Chinese)](docs/public/architecture/index.md)
-- [Authoring Guide Overview (Chinese)](docs/public/authoring/index.md)
+[Command guide](docs/public/commands/index.md) · [Reference by task](docs/public/index.md) · [MIT license](LICENSE)

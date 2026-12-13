@@ -305,6 +305,7 @@ try {
     $routeBody = Join-Path $tempRoot 'route.md'
     $facts = [IO.File]::ReadAllText($factsFile) | ConvertFrom-Json
     foreach ($route in @(
+        @{ Path='tooling/keel-gradle-plugin/README.md'; Nodes='`projection.public-docs`' }
         @{ Path='model/keel-model-schema/src/main/kotlin/Specs.kt'; Nodes='`surface.generator`' }
         @{ Path='contract/keel-contract-api/src/main/kotlin/EndpointRequest.kt'; Nodes='`surface.runtime`' }
         @{ Path='tooling/keel-cli/src/main/resources/archetypes/minimal/start/src/test/kotlin/ApplicationContextTest.kt.template'; Nodes='`surface.generator`' }

@@ -20,7 +20,7 @@ foreach ($relativePath in $Paths) {
 }
 $markdownFiles = @($markdownFiles | Sort-Object FullName -Unique)
 $brokenLinks = @()
-$linkPattern = '\[[^\]]+\]\((?<target>[^)\s]+?\.md)(?:[#?][^)\s]*)?(?:\s+"[^"]*")?\)'
+$linkPattern = '\[[^\]]+\]\((?<target>[^)\s]+?\.(?:md|ps1|ya?ml|kts?))(?:[#?][^)\s]*)?(?:\s+"[^"]*")?\)'
 $codeSpanPattern = '(?<!`)`(?<target>[^`\r\n]*?\.md(?:[#?][^`\s]+)?)`(?!`)'
 
 function Get-MarkdownTargetPath { param([string] $Target) return ($Target -split '[#?]', 2)[0] }

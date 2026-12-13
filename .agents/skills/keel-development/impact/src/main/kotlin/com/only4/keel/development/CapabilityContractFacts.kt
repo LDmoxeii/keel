@@ -157,6 +157,7 @@ object CapabilityContractPathCatalog {
         CapabilityContractPathRule("scripts/test-*.ps1", emptyList(), CapabilityContractPathClassification.SUPPORT),
         CapabilityContractPathRule("README.md", listOf(CapabilityContractNodes.PUBLIC_DOCS), CapabilityContractPathClassification.PROJECTION),
         CapabilityContractPathRule("README.en.md", listOf(CapabilityContractNodes.PUBLIC_DOCS), CapabilityContractPathClassification.PROJECTION),
+        CapabilityContractPathRule("tooling/*/README.md", listOf(CapabilityContractNodes.PUBLIC_DOCS), CapabilityContractPathClassification.PROJECTION),
         CapabilityContractPathRule("docs/public/**", listOf(CapabilityContractNodes.PUBLIC_DOCS), CapabilityContractPathClassification.PROJECTION),
         CapabilityContractPathRule("skill/keel-authoring/**", listOf(CapabilityContractNodes.SKILL), CapabilityContractPathClassification.PROJECTION),
         CapabilityContractPathRule("generator/keel-generator-api/**/AgentContracts.kt", listOf(CapabilityContractNodes.AGENT_FACTS), CapabilityContractPathClassification.CONTRACT),

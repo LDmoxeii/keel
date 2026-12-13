@@ -46,7 +46,13 @@ function Invoke-ManagedDriftFixture {
 
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
-    foreach ($relativePath in @('README.md', 'README.en.md', 'docs/public', 'docs/superpowers/capability-matrix.md', 'skill/keel-authoring')) {
+    foreach ($relativePath in @(
+        'README.md', 'README.en.md', 'tooling/keel-gradle-plugin/README.md',
+        'docs/public', 'docs/superpowers/capability-matrix.md', 'skill/keel-authoring',
+        'model/examples', 'generator/examples/first-web-jpa/check.ps1',
+        'generator/examples/first-web-jpa/catalog.model.yaml', 'generator/examples/first-web-jpa/FirstSliceTest.kt',
+        'generator/examples/native-persistence/check.ps1'
+    )) {
         $source = Join-Path $repoRoot $relativePath
         $destination = Join-Path $tempRoot $relativePath
         $destinationParent = Split-Path -Parent $destination
@@ -164,6 +170,15 @@ try {
     Add-Content -LiteralPath $skillPath -Value "`n- Run ``keelUnknownTask``." -Encoding UTF8
     Invoke-ManagedDriftFixture -Root $tempRoot -Patterns @('(?s)unknown public tasks.*keelUnknownTask')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'skill/keel-authoring/SKILL.md') -Destination $skillPath -Force
+
+    # 插件页按自身目录解析链接；示例的运行脚本和模型切片也属于可用入口。
+    $pluginPage = Join-Path $tempRoot 'tooling/keel-gradle-plugin/README.md'
+    foreach ($target in @('../docs/public/index.md', './missing-check.ps1', './missing.model.yaml', './MissingTest.kt')) {
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'tooling/keel-gradle-plugin/README.md') -Destination $pluginPage -Force
+        Add-Content -LiteralPath $pluginPage -Value "`n[Broken]($target)" -Encoding UTF8
+        Invoke-Validator -Root $tempRoot -ExpectedExitCode 1 -ExpectedPatterns @("(?s)Broken Public surface local Markdown links.*$([regex]::Escape($target))")
+    }
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'tooling/keel-gradle-plugin/README.md') -Destination $pluginPage -Force
 
     $brokenLinkPage = Join-Path $tempRoot 'docs/public/index.md'
     Add-Content -LiteralPath $brokenLinkPage -Value "`n[Broken](missing-page.md)" -Encoding UTF8

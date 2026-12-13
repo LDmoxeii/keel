@@ -1,13 +1,8 @@
-# keel-gradle-plugin
+# Keel Gradle 插件
 
-这个模块提供 Keel pipeline 的 Gradle 集成层。
+插件 `io.github.ldmoxeii.keel.pipeline` 将 Keel 接入 Gradle 构建。工程配置由插件和命令行共用，写在 [keel.yaml](../../docs/public/reference/keel-yaml.md) 中。
 
-项目作者的使用入口现在以中文公开文档为默认主入口：
-
-- [项目编写指南](../docs/public/authoring/index.md)
-- [生成器指南](../docs/public/generator/index.md)
-- [Gradle 插件参考](../docs/public/reference/gradle-plugin.md)
-- [Agent API 参考](../docs/public/reference/agent-api.md)
-- [Generator DSL 参考](../docs/public/reference/generator-dsl.md)
-
-这些页面才是当前对外公开、持续维护的作者文档主面。这个模块内的 README 不再承担主文档职责。
+- [运行一次完整的工程更新](../../README.md)
+- [查看任务、输入与输出](../../docs/public/reference/gradle-plugin.md)
+- [区分入库源码和构建产物](../../docs/public/reference/outputs.md)
+- [读取项目快照](../../docs/public/reference/agent-api.md)
