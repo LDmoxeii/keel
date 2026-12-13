@@ -63,16 +63,23 @@ class KeelAcceptEngine(
         }
         val recorded = lock.outputsByPath
         val suppressed = lock.suppressed.toMutableSet()
+        val conflict = pending?.takeIf { it.fingerprint != lock.fingerprint }
+        val managed = conflict?.tree?.keys ?: recorded.keys
         for (output in outputs) {
             val path = output.path
-            if (path in suppressed) throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
+            if (path in suppressed || path !in managed) throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
             if (artifacts.getValue(path).ownership == ArtifactOwnership.OWNED) {
-                val generatedDuringConflict = pending?.fingerprint == identity.fingerprint &&
-                    pending.fingerprint != lock.fingerprint && pending.tree[path]?.let(Digests::sha256) == output.merged
+                val generatedDuringConflict = conflict?.fingerprint == identity.fingerprint &&
+                    conflict.tree[path]?.let(Digests::sha256) == output.merged
                 if (!generatedDuringConflict && output.merged != recorded[path]) {
                     throw KeelConflictException("OWNED_FILE_DRIFT: $path")
                 }
             }
+        }
+        // A restored HEAD input cannot turn an unrendered addition into a user deletion.
+        val unrendered = planned - managed - suppressed
+        if (unrendered.isNotEmpty()) {
+            throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first: ${unrendered.sorted()}")
         }
         suppressed += planned - outputs.map { it.path }.toSet()
         KeelLockCodec.write(lockPath, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))

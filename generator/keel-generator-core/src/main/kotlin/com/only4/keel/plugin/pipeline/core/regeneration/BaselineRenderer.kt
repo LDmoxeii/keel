@@ -113,11 +113,13 @@ internal class BaselineRenderer(
                     "把该版本的 installDist 解压到 ${generatorHome.resolve(version)}",
             )
         }
-        val command = if (windows) {
-            listOf("cmd", "/c", executable.toString(), "render", "--project", workspace.toString(), "--out", outDir.toString())
-        } else {
-            listOf(executable.toString(), "render", "--project", workspace.toString(), "--out", outDir.toString())
+        val launcher = if (windows) listOf("cmd", "/c", executable.toString()) else listOf(executable.toString())
+        val probe = ProcessBuilder(launcher + "--version").redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val reported = probe.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+        if (probe.waitFor() != 0 || reported != "keel $version") {
+            unavailable("generator.version: expected keel $version, got '$reported' from $executable")
         }
+        val command = launcher + listOf("render", "--project", workspace.toString(), "--out", outDir.toString())
         val process = ProcessBuilder(command + extensionJars.flatMap { listOf("--plugin", it.toAbsolutePath().toString()) }).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         if (process.waitFor() != 0) {

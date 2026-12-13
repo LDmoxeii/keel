@@ -109,6 +109,9 @@ class KeelUpdateEngine(
         continuingConflict: Boolean,
     ): Int {
         val lockOutputs = lock.outputsByPath
+        // A conflict writes additions and removals but leaves the lock behind. Conversely,
+        // an older HEAD replay supplies merge content, not ownership of paths since removed.
+        val managed = if (continuingConflict) base.keys else lockOutputs.keys
         val suppressed = lock.suppressed.toMutableSet()
         val unmanaged = mutableListOf<String>()
         val ownedDrift = mutableListOf<String>()
@@ -120,7 +123,7 @@ class KeelUpdateEngine(
 
         val staging = Files.createTempDirectory("keel-merge-")
         try {
-            for (path in ((lockOutputs.keys + base.keys) - theirs.keys - suppressed).sorted()) {
+            for (path in (managed - theirs.keys - suppressed).sorted()) {
                 val target = projectDir.resolve(path)
                 if (!Files.isRegularFile(target)) {
                     continue
@@ -150,7 +153,7 @@ class KeelUpdateEngine(
 
                 if (!exists) {
                     // 用户主动删掉的受管文件不复活；其它情况按新增产物写出。
-                    if (recorded != null || baseContent != null || path in suppressed) {
+                    if (path in managed || path in suppressed) {
                         suppressed += path
                     } else {
                         writes += path to artifact.content
@@ -158,7 +161,7 @@ class KeelUpdateEngine(
                     continue
                 }
 
-                if (path in suppressed || (recorded == null && baseContent == null)) {
+                if (path in suppressed || path !in managed) {
                     unmanaged += path
                     continue
                 }

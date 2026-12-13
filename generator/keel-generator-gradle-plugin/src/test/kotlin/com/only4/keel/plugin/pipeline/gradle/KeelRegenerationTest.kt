@@ -643,6 +643,77 @@ class KeelRegenerationTest {
         assertFalse(Files.exists(dir.resolve(CMD)))
     }
 
+    @Test
+    fun `conflict removal followed by model restoration recreates the generated files`() {
+        val dir = copyFixture()
+        installHandlerOverride(dir, "// stable", TODO_TEXT)
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val model = dir.resolve("model/order.api.model.yaml")
+        val original = Files.readString(model)
+        val handler = dir.resolve(HANDLER)
+        replaceTodoLine(handler, "// ours")
+        installHandlerOverride(dir, "// stable", "// theirs")
+        Files.writeString(model, original.substringBefore("  PageOrders:"))
+        assertEquals(3, update(dir).exit)
+        assertFalse(Files.exists(dir.resolve(PAGE_ENDPOINT_HANDLER)))
+        Files.writeString(handler, "// resolved\n")
+        Files.writeString(model, original)
+        val retry = update(dir)
+        assertEquals(0, retry.exit, retry.err)
+        val lock = KeelLockCodec.read(dir.resolve("keel.lock"))!!
+        for (path in listOf(PAGE_ENDPOINT_HANDLER, PAGE_ENDPOINT_DTO)) {
+            assertTrue(Files.isRegularFile(dir.resolve(path)), path)
+            assertTrue(path in lock.outputsByPath && path !in lock.suppressed)
+        }
+        assertEquals("// resolved\n", Files.readString(handler))
+    }
+
+    @Test
+    fun `restored HEAD inputs cannot reclaim an occupied path from a later working lock`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        git(dir, "add", "keel.lock")
+        git(dir, "commit", "-m", "baseline with page")
+        val model = dir.resolve("model/order.api.model.yaml")
+        val original = Files.readString(model)
+        Files.writeString(model, original.substringBefore("  PageOrders:"))
+        assertEquals(0, update(dir).exit)
+        val lock = dir.resolve("keel.lock")
+        val before = Files.readString(lock)
+        val handler = dir.resolve(PAGE_ENDPOINT_HANDLER)
+        Files.writeString(handler, "// user owned\n")
+        Files.writeString(model, original)
+        val result = accept(dir)
+        assertEquals(3, result.exit, result.err)
+        assertTrue(result.err.contains("UNMANAGED_PATH_OCCUPIED"))
+        Files.move(dir.resolve("build"), tempDir.resolve("cleared"))
+        val retry = update(dir)
+        assertEquals(3, retry.exit, retry.err)
+        assertTrue(retry.err.contains("UNMANAGED_PATH_OCCUPIED"))
+        assertEquals(before, Files.readString(lock))
+        assertEquals("// user owned\n", Files.readString(handler))
+    }
+
+    @Test
+    fun `stored generator reporting a different version never renders the base`() {
+        val dir = copyFixture()
+        initGit(dir)
+        assertEquals(0, update(dir).exit)
+        val store = tempDir.resolve("wrong-version")
+        val marker = installStoredGenerator(store, "0.0.1", tempDir.resolve("unused"), reportedVersion = "0.0.2")
+        useGeneratorHome(dir, store)
+        commitStoredBaseline(dir)
+        addOptionalField(dir)
+        val lock = Files.readString(dir.resolve("keel.lock"))
+        val result = update(dir)
+        assertEquals(4, result.exit, result.err)
+        assertTrue(result.err.contains("0.0.1") && result.err.contains("0.0.2"), result.err)
+        assertFalse(Files.exists(marker))
+        assertEquals(lock, Files.readString(dir.resolve("keel.lock")))
+    }
+
     private fun commitStoredBaseline(project: Path) {
         val path = project.resolve("keel.lock")
         KeelLockCodec.write(path, KeelLockCodec.read(path)!!.copy(generatorVersion = "0.0.1"))
@@ -681,7 +752,9 @@ class KeelRegenerationTest {
      * 模拟本地 store 中的历史生成器：把当时渲染出的 Base 树原样复制到 `--out`。
      * 版本解析与进程调用路径保持真实。
      */
-    private fun installStoredGenerator(store: Path, version: String, snapshot: Path, fail: Boolean = false): Path {
+    private fun installStoredGenerator(
+        store: Path, version: String, snapshot: Path, fail: Boolean = false, reportedVersion: String = version,
+    ): Path {
         val bin = store.resolve(version).resolve("bin")
         Files.createDirectories(bin)
         val windows = System.getProperty("os.name").lowercase().contains("win")
@@ -694,7 +767,12 @@ class KeelRegenerationTest {
             fail -> "#!/bin/sh\nexit 1\n"
             else -> "#!/bin/sh\necho invoked > \"$(dirname \"$0\")/invoked.txt\"\ncp -R \"$snapshot\"/. \"$5\"\n"
         }
-        Files.writeString(script, body)
+        val versionCheck = if (windows) {
+            "@echo off\r\nif \"%~1\"==\"--version\" (echo keel $reportedVersion& exit /b 0)\r\n"
+        } else {
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'keel $reportedVersion'; exit 0; fi\n"
+        }
+        Files.writeString(script, versionCheck + body.substringAfter('\n'))
         if (!windows) {
             Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"))
         }
