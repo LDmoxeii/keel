@@ -19,5 +19,20 @@ if ([string]::IsNullOrWhiteSpace($factsFile) -or -not (Test-Path -LiteralPath $f
 }
 $facts = Get-Content -LiteralPath $factsFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $sections = @($facts.agentSections | ForEach-Object id)
-foreach ($m in [regex]::Matches($routing, '(?m)^    agent_sections: \[(?<v>[^]]*)\]$')) { foreach ($v in $m.Groups['v'].Value.Split(',').Trim()) { if ($v -notin $sections) { throw "Unknown Agent API section: $v" } } }
-foreach ($m in [regex]::Matches($routing, 'references/[a-z-]+\.md')) { if (-not (Test-Path -LiteralPath (Join-Path $root $m.Value))) { throw "Missing required read: $($m.Value)" } }
+# 同一个分区也可能被其他路由使用。只检查全局并集，发现不了更新路径丢失归属指引。
+foreach ($block in ($routing -split '(?m)^  - id: ' | Select-Object -Skip 1)) {
+  $id = ($block -split '\r?\n', 2)[0]
+  if ($block -cnotmatch '(?m)^    agent_sections: \[([^\]]+)\]\r?$') { throw "$id 缺少快照分区" }
+  $selected = $Matches[1].Split(',').Trim()
+  foreach ($section in $selected) {
+    if ($section -cnotin $sections) { throw "Unknown Agent API section: $section ($id)" }
+  }
+  if ($block -cnotmatch '(?m)^    required_reads: \[([^\]]*)\]\r?$') { throw "$id 缺少阅读入口" }
+  $reads = @($Matches[1].Split(',').Trim() | Where-Object { $_ })
+  foreach ($read in $reads) {
+    if ($read -cnotin $allowed) { throw "Missing required read: $read ($id)" }
+  }
+  if ($id -eq 'plan-generate' -and ('ownership' -cnotin $selected -or 'references/ownership-boundaries.md' -cnotin $reads)) {
+    throw 'plan-generate 必须能读取当前工程的源码归属和更新冲突处理指引'
+  }
+}
