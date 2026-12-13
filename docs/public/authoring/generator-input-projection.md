@@ -73,7 +73,7 @@ start module 不属于 generator module mapping；它由项目结构本身保留
 
 在 `keel new` 创建的 Web/JPA 工程中，`model/*.model.yaml` 装配后只要有聚合，就会规划实体、Strong ID、工厂、行为、Schema、仓储及相应的托管字段目录。无需在 `keel.yaml` 增加 `generators.aggregate: {}`；空模型不生成聚合代码。
 
-修改模型后，用 `keel update --project .` 写入工厂和行为等需提交的源码。执行 Gradle `clean build` 时，`keelGenerateSources` 会为 domain 和 adapter 重建托管源码并接入 Kotlin 编译。application 可直接使用 domain 公开的 `S*.predicate`；adapter 使用 typed HTTP API 声明显式 Binding，由 start 的 HTTP starter 注册。脚手架不自动创建业务路由。
+修改模型后，用 `keel update --project .` 写入工厂和行为等需提交的源码。执行 Gradle `clean build` 时，`keelGenerateSources` 会为 domain 和 adapter 重建托管源码并接入 Kotlin 编译。application 可直接使用 domain 公开的 `S*.predicate`；模型中声明了 `transport: http`、`context`、`method` 和 `path` 的入口会在 adapter 生成 typed Binding，由 start 的 HTTP starter 注册，无需额外开关或手写注册。
 
 `keel.yaml` 把输入面连接到 generator；构建脚本只声明 plugin。参考项目 root `keel.yaml` 中的关键配置包括：
 

@@ -494,7 +494,15 @@ object KeelModelLoader {
             } else {
                 buildValueFields(node.get("output"), "$path.output", file, typeKinds)
             }
+            val noResponseBody = optionalText(node, "responseBody") == "none"
+            if (noResponseBody && (transport != Transport.HTTP || output.isNotEmpty())) {
+                throw ModelException(
+                    ErrorCode.MODEL_SHAPE, file, "$path.responseBody",
+                    "responseBody: none requires an HTTP endpoint without output or pageElement",
+                )
+            }
             endpoints[name] = EndpointSpec(
+                noResponseBody = noResponseBody,
                 name = name,
                 transport = transport,
                 context = endpointContext,

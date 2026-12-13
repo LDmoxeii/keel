@@ -75,6 +75,8 @@ data class DbTableSnapshot(
     val aggregateRoot: Boolean = true,
 )
 
+data class EndpointHttpRoute(val method: String, val path: String, val noResponseBody: Boolean)
+
 data class DesignSpecEntry(
     val tag: String,
     val packageName: String,
@@ -88,6 +90,7 @@ data class DesignSpecEntry(
     val eventName: String? = null,
     val operationName: String? = null,
     val modelElementId: String? = null,
+    val httpRoute: EndpointHttpRoute? = null,
 )
 
 data class ArtifactSelectionModel(
@@ -109,6 +112,7 @@ data class DesignBlockModel(
     val request: SemanticValueDefinition? = null,
     val response: SemanticValueDefinition? = null,
     val modelElementId: String? = null,
+    val httpRoute: EndpointHttpRoute? = null,
 ) {
     val fields: List<SemanticValueField>
         get() = request?.fields.orEmpty()

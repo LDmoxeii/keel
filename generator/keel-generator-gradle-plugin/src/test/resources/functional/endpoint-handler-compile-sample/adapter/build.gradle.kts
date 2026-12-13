@@ -11,5 +11,6 @@ dependencies {
 
     implementation(project(":contract"))
     implementation(libs.keel.runtime.core)
+    implementation(libs.keel.runtime.endpoint.http)
     implementation(libs.spring.context)
 }

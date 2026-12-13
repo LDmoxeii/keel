@@ -13,6 +13,7 @@ import com.only4.keel.plugin.pipeline.api.AggregateIdReferenceSnapshot
 import com.only4.keel.plugin.pipeline.api.ArtifactSelectionModel
 import com.only4.keel.plugin.pipeline.api.DesignSpecEntry
 import com.only4.keel.plugin.pipeline.api.DesignSpecSnapshot
+import com.only4.keel.plugin.pipeline.api.EndpointHttpRoute
 import com.only4.keel.plugin.pipeline.api.SemanticFieldSnapshot
 
 /**
@@ -51,6 +52,13 @@ object ModelDesignProjection {
                     modelElementId = "endpoints.${endpoint.name}",
                     description = endpoint.description.orEmpty(),
                     operationName = endpoint.resolvedOperationId,
+                    httpRoute = if (endpoint.transport == Transport.HTTP) {
+                        EndpointHttpRoute(
+                            requireNotNull(endpoint.method).trim().uppercase(),
+                            requireNotNull(endpoint.path),
+                            endpoint.noResponseBody,
+                        )
+                    } else null,
                     aggregates = emptyList(),
                     artifacts = if (endpoint.transport == Transport.EVENT) {
                         listOf(ArtifactSelectionModel("endpoint"))

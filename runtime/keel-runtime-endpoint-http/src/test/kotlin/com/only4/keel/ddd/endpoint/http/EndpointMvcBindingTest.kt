@@ -61,6 +61,23 @@ class EndpointMvcBindingTest {
     }
 
     @Test
+    fun `a handwritten special binding cannot shadow a model JSON operation`() {
+        val ordinary = EndpointMvcBinding.json(
+            SampleEndpoint.OPERATION_NAME, SampleEndpoint.Request::class, SampleEndpoint.Response::class,
+            HttpMethod.POST, "/samples",
+        )
+        val custom = EndpointMvcBinding.special(
+            SampleEndpoint.OPERATION_NAME, SampleEndpoint.Request::class, SampleEndpoint.Response::class,
+            HttpMethod.GET, "/custom", EndpointMvcRequestMapper { SampleEndpoint.Request(it.query("value")) },
+        )
+        EndpointMvcBindingValidator.validateAll(listOf(custom))
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            EndpointMvcBindingValidator.validateAll(listOf(ordinary, custom))
+        }
+        assertEquals("Duplicate Endpoint HTTP binding for operation 'sample.create'", failure.message)
+    }
+
+    @Test
     fun `response policy supports typed redirect header`() {
         val policy = EndpointMvcResponsePolicy.none<SampleEndpoint.Response>(
             status = 302,

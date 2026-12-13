@@ -37,6 +37,7 @@ class KeelRegenerationTest {
         assertTrue(paths.any { it.contains("/aggregates/order/Order.kt") })
         assertTrue(paths.any { it.contains("/_share/meta/order/SOrder.kt") })
         assertTrue(paths.any { it.contains("OrderRepository.kt") })
+        assertFalse(paths.any { it.endsWith("HttpBinding.kt") })
         assertTrue(paths.any { it.endsWith("SubmitOrderCmd.kt") })
         assertTrue(paths.any { it.endsWith("PageOrdersQry.kt") })
         assertTrue(paths.any { it.endsWith("PageOrdersQryHandler.kt") })
@@ -274,6 +275,9 @@ class KeelRegenerationTest {
         val projectDir = copyFixture()
         initGit(projectDir)
         assertEquals(0, update(projectDir).exit)
+        assertFalse(Files.walk(projectDir.resolve("adapter")).use { files ->
+            files.anyMatch { it.fileName.toString().endsWith("HttpBinding.kt") }
+        })
         val entity = projectDir.resolve("domain/build/generated/keel/main/kotlin/com/example/regen/domain/aggregates/order/Order.kt")
         Files.writeString(entity, "// tampered\n")
 

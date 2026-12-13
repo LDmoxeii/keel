@@ -46,6 +46,32 @@ class EndpointHandlerCompileFunctionalTest {
         }
     }
 
+    @Test
+    fun `model route changes and deletion leave no stale adapter registration`() {
+        FunctionalFixtureSupport.copyCompileFixture(projectDir, "endpoint-handler-compile-sample")
+        val model = projectDir.resolve("model/_shared.model.yaml")
+        val generated = projectDir.resolve(
+            "adapter/build/generated/keel/main/kotlin/com/acme/handler/adapter/endpoints/booking",
+        )
+        val binding = generated.resolve("CreateBookingEndpointHttpBinding.kt")
+        runner("keelGenerate").build()
+        assertFalse(Files.exists(binding))
+        runner(":adapter:compileKotlin").build()
+        assertTrue(Files.readString(binding).contains("path = \"/api/bookings\""))
+        assertFalse(Files.exists(generated.resolve("GetBookingEndpointHttpBinding.kt")))
+
+        val original = Files.readString(model)
+        Files.writeString(model, original.replace("/api/bookings", "/v2/bookings"))
+        runner("keelGenerateSources").build()
+        assertTrue(Files.readString(binding).contains("path = \"/v2/bookings\""))
+        assertFalse(Files.readString(binding).contains("/api/bookings"))
+
+        Files.writeString(model, original.substringBefore("  CreateBooking:") + "  GetBooking:" + original.substringAfter("  GetBooking:"))
+        val removal = runner(":adapter:compileKotlin").build()
+        assertEquals(TaskOutcome.SUCCESS, removal.task(":keelGenerateSources")?.outcome, removal.output)
+        assertFalse(Files.exists(binding))
+    }
+
     private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
         .withProjectDir(projectDir.toFile())
         .withTestKitDir(gradleUserHome().toFile())

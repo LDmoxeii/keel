@@ -26,7 +26,7 @@ object PipelineTaskScopes {
         "aggregate-projection",
     )
     private val generatedSourceTaskGeneratorIds =
-        setOf("types-value-object", "aggregate", "aggregate-projection", "endpoint-rpc")
+        setOf("types-value-object", "aggregate", "aggregate-projection", "endpoint", "endpoint-rpc")
 
     fun sourceTaskConfig(config: ProjectConfig): ProjectConfig =
         config.copy(

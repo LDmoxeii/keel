@@ -1,5 +1,9 @@
 package com.only4.keel.plugin.pipeline.generator.design
 
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
+import com.only4.keel.plugin.pipeline.api.ConflictPolicy
+import com.only4.keel.plugin.pipeline.api.PipelineExecutionLane
+import com.only4.keel.plugin.pipeline.api.PipelinePublicTasks
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
@@ -15,6 +19,10 @@ class DesignEndpointArtifactPlanner : GeneratorProvider {
         displayName = "Endpoint Generator",
         tacticalCarrier = "Endpoint",
         boundaries = runtimeDesignBoundaries(providerOwned = true),
+    ).copy(
+        executionLanes = listOf(PipelineExecutionLane.AUTHORING, PipelineExecutionLane.GENERATED_SOURCE),
+        tasks = listOf(PipelinePublicTasks.PLAN, PipelinePublicTasks.GENERATE, PipelinePublicTasks.GENERATE_SOURCES),
+        outputKinds = listOf(ArtifactOutputKind.CHECKED_IN_SOURCE, ArtifactOutputKind.GENERATED_SOURCE),
     )
 
     override fun plan(config: ProjectConfig, model: CanonicalModel): List<ArtifactPlanItem> {
@@ -26,7 +34,46 @@ class DesignEndpointArtifactPlanner : GeneratorProvider {
         val contractRoot = requireRelativeModuleRoot(config, "contract")
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
-        return blocks.map { block ->
+        val bindings = blocks.mapNotNull { block ->
+            val route = block.httpRoute ?: return@mapNotNull null
+            require(route.method in setOf("GET", "POST", "PUT", "PATCH", "DELETE")) {
+                "Unsupported Endpoint HTTP method '${route.method}' for ${block.operationName}"
+            }
+            val adapter = requireRelativeModuleRoot(config, "adapter")
+            val pkg = artifactLayout.designEndpointHandlerPackage(block.packageName)
+            val type = block.endpointTypeName()
+            val owner = "${artifactLayout.designEndpointPackage(block.packageName)}.$type"
+            ArtifactPlanItem(
+                generatorId = id,
+                moduleRole = "adapter",
+                templateId = "design/endpoint-http.kt.peb",
+                outputPath = artifactLayout.generatedKotlinSourcePath(adapter, pkg, "${type}HttpBinding"),
+                context = mapOf(
+                    "packageName" to pkg,
+                    "imports" to buildList {
+                        add(owner)
+                        add("com.only4.keel.ddd.endpoint.http.EndpointMvcBinding")
+                        if (block.fields.isEmpty()) add("com.only4.keel.ddd.endpoint.http.EndpointMvcRequestMapper")
+                        if (route.noResponseBody) add("com.only4.keel.ddd.endpoint.http.EndpointMvcResponsePolicy")
+                        add("org.springframework.context.annotation.Bean")
+                        add("org.springframework.context.annotation.Configuration")
+                        add("org.springframework.http.HttpMethod")
+                    },
+                    "owner" to owner,
+                    "type" to type,
+                    "method" to route.method,
+                    "pathLiteral" to route.path.toKotlinStringLiteral(),
+                    "hasInput" to block.fields.isNotEmpty(),
+                    "noBody" to route.noResponseBody,
+                ),
+                origin = block.artifactOrigin(),
+                conflictPolicy = ConflictPolicy.OVERWRITE,
+                outputKind = ArtifactOutputKind.GENERATED_SOURCE,
+                resolvedOutputRoot = artifactLayout.generatedKotlinSourceRoot(adapter),
+                ownership = ArtifactOwnership.OWNED,
+            )
+        }
+        return bindings + blocks.map { block ->
             val typeName = block.endpointTypeName()
             val packageName = artifactLayout.designEndpointPackage(block.packageName)
             val renderModel = DesignPayloadRenderModelFactory.createForEndpointBlock(

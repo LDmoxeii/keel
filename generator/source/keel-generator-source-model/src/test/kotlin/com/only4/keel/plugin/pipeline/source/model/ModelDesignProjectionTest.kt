@@ -120,6 +120,9 @@ class ModelDesignProjectionTest {
         val endpoint = entries.single { it.tag == "endpoint" }
         assertEquals("page", query.artifacts.orEmpty().first().variant)
         assertEquals(listOf("keyword"), query.fields.map { it.name })
+        assertEquals("POST", endpoint.httpRoute?.method)
+        assertEquals("/orders", endpoint.httpRoute?.path)
+        assertEquals(false, endpoint.httpRoute?.noResponseBody)
         assertEquals(listOf("pageNum", "pageSize", "keyword"), endpoint.fields.map { it.name })
         assertEquals(listOf("1", "10"), endpoint.fields.take(2).map { it.defaultValue })
         for (entry in listOf(query, endpoint)) {
