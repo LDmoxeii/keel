@@ -1,64 +1,64 @@
-# Native recovery reference
+# Native 恢复参考
 
-Read only the section relevant to the current blocker.
+只读取当前阻塞对应的章节。
 
-## External input and monitoring
+## 等待外部输入与监控
 
-- Pause condition: pause recurring monitoring for the affected work only when it waits solely for a user reply or external material, no child is ready, no relevant task is running, and no external state needs periodic checks. Keep independent tasks and their monitors. Continue platform waits or monitoring for running tasks, CI, and external jobs whose results still need checking.
-- Pause action: when the monitor belongs to the current work and the platform permits management, actually pause it through the platform and check the returned state. Query that automation if the response is insufficient. If it cannot be identified, permission is missing, or pausing fails, explicitly state that the pause is unconfirmed and what the user needs to do. Stopping chat replies does not stop recurring task triggers. Do not change unrelated or unidentified automations.
-- Waiting message: on first entering the wait, explain the blocker, missing material, monitors actually paused, tasks still running, and recovery condition once. Save these details, monitor identifiers, and pause results in existing task records; do not introduce a new formal artifact format.
-- Resume condition: on relevant new input or confirmed satisfaction of the prerequisite, reread Runtime state and continue from the latest `continuation`, retaining the change, task identifiers, and completed results. An ordinary progress message does not resolve the blocker or justify redispatching completed work. Resume the relevant monitor only if periodic checks are still needed, and verify that it resumed.
-- State distinction: platform idleness or paused monitoring is not Runtime `blocked` / `await-user`. Update Runtime only through an existing public command that applies to this phase and blocker. Otherwise record what blocks the task and pause dependent work. Do not edit state files directly or use Verifier status to represent missing implementation material.
+- 暂停条件：相关工作只等待用户答复或外部资料，且没有可执行子任务、没有仍在执行的相关任务，也没有需要定期检查的外部状态时，暂停当前工作的定期监控。保留独立任务及其监控。仍在执行的任务，或仍需查看结果的 CI 和外部作业，继续使用平台的等待或监控功能。
+- 暂停操作：能够确定哪个自动化任务属于当前工作、且平台允许管理时，调用平台功能实际暂停监控，并核对返回状态。返回信息不足时，再查询该自动化任务的状态。无法识别、权限不足或暂停失败时，明确说明监控尚未确认暂停，以及需要用户执行什么操作。停止回复消息不等于停止定期触发任务；不得操作归属不明或无关的自动化。
+- 等待说明：首次进入等待时，一次性告知用户阻塞原因、缺少的资料、实际暂停了哪些监控、哪些任务仍在运行，以及恢复条件。将这些信息、对应监控标识和暂停结果写入已有的任务记录，不另建一种正式文件格式。
+- 恢复条件：收到相关新输入，或确认所需条件已经满足后，重新读取 Runtime 状态，沿用原 change、任务标识和已完成结果，按最新 `continuation` 继续。普通进度消息不能解除阻塞，也不能因此重新分配已经完成的任务。只有仍需定期检查时，才恢复对应监控，并核对是否恢复成功。
+- 区分状态：平台任务空闲或定期监控暂停，不等同于 Runtime 的 `blocked` / `await-user`。只有现有公开命令适用于当前阶段和阻塞原因时，才通过命令更新 Runtime 状态。否则记录任务被什么问题阻塞，并暂停依赖该信息的工作；不得直接修改状态文件，也不得用 Verifier 状态表示缺少实现所需的资料。
 
-## Fault recovery
+## 故障恢复
 
-If local SDK Run history is missing, first inspect read-only with `comet native doctor <change-name> --json`, then follow its explicit recovery or import action. The original `run_checkpoint` in `comet-state.yaml` or a known older business source preserves saved phases, Actions, claims, and valid approvals; `status` does not write or restore records. Without a trusted source, preserve the workspace instead of restarting Shape or repeating approvals. Before further external work, reconcile unfinished or unknown tasks through their original platform without replaying possible side effects.
+若 SDK change 的本机 Run 记录丢失，先用 `comet native doctor <change-name> --json` 只读检查，再按返回的明确恢复或导入动作继续。原 `comet-state.yaml` 中的 `run_checkpoint` 或已知旧业务来源用于恢复已保存的阶段、Action、领取和有效批准；`status` 不写入或恢复记录。缺少可信来源时保留现场，不自行回到 Shape 或重做批准。继续外部工作前，通过原平台核对尚未结束或结果未知的任务，不能重放可能已发生的副作用。
 
-When a command returns a specific error, current state, and recovery action, use that response first. Correct Runner validation errors through [filling command inputs](commands.md#filling-command-inputs), and continue commit or merge failures through [Archive completion](workspace.md#archive-completion), keeping active task identifiers. If current state is missing, the call was interrupted, or the workspace disagrees with the response, stop dependent edits and run `status --details --json` once. Run read-only `doctor` only if the state or recovery records still do not explain the issue. Execute only recovery actions explicitly returned by `continuation` or `doctor`. Runtime owns business state and actual Archive transactions; the Agent inspects and cleans up platform tasks through their original platform. If safe automatic recovery cannot be established, preserve the workspace and wait for a user decision.
+命令已返回具体错误、当前状态和恢复动作时，先按该响应处理。Runner 输入校验失败按[填写命令输入](commands.md#填写命令输入)修正，归档提交或合并失败按[Archive 收尾](workspace.md#archive-收尾)继续，仍在运行的任务保持原标识。没有当前状态、调用中断或现场与响应不一致时，先停止依赖该状态的修改，运行一次 `status --details --json`；状态或恢复记录仍无法解释问题时，再运行只读 `doctor`。只执行 `continuation` 或 `doctor` 明确返回的恢复动作。业务状态和真实归档事务由 Runtime 管理，平台任务由 Agent 通过原平台核对与清理；无法确定自动恢复是否安全时，保留现场并等待用户决定。
 
-For external-input waits, follow [external input and monitoring](#external-input-and-monitoring) while independent work continues. Before redispatching Supervisor tasks after recovery, read [Supervisor coordination](commands.md#supervisor-coordination). Before relaunching a Verifier, read [Verify protocol](commands.md#verify-protocol) and check current task identifiers, candidate version, and execution state.
+仅等待外部输入时，按[等待外部输入与监控](#等待外部输入与监控)处理，独立工作继续。恢复后重新分配 Supervisor 任务前，必须读取[Supervisor 协作](commands.md#supervisor-协作)；重新启动 Verifier 前，必须读取[Verify 协议](commands.md#verify-协议)，核对当前任务标识、待验收的实现版本和执行状态。
 
-SDK recovery reads only the SDK Run and SDK Verify protocol in commands.md. Compat Runner, startup receipts, and workspace-finish fields below do not apply to SDK.
+SDK 恢复时只读取 commands.md 的 SDK Run 与 SDK Verify 协议；以下 Compat Runner、启动回执和工作区收尾字段不用于 SDK。
 
-### Workspace
+### 工作区
 
-Continue a known change or Run in its current workspace. For another worktree, enter its known directory and run `select`; ordinary status does not search all worktrees. Reuse the located change and workspace; do not copy it or recreate the same name elsewhere.
+在当前工作区使用已知 change 或 Run 继续。目标位于其他 worktree 时，进入其已知目录再执行 `select`；普通状态命令不自动搜索所有 worktree。恢复时沿用找到的 change 和工作目录，不复制 change，也不在其他目录重建同名 change。
 
-Runtime blocks writes if project root, branch, workspace type, or Git state disagrees with `comet-state.yaml`. Follow its action if Runtime can safely find or create the declared worktree; otherwise it enters blocked await-user (`disposition: blocked`, recovery action `await-user`). If the original directory or branch is truly lost, the user chooses the recovery location, whether to restore from a trusted backup, or whether to abandon the change.
+如果项目根目录、分支、工作区类型或 Git 状态与 `comet-state.yaml` 中的记录不一致，Runtime 会阻止写入。Runtime 能安全找到或创建已声明的 worktree 时，按返回动作继续；否则进入阻塞等待用户决定（`disposition: blocked`，recovery action 为 `await-user`）。原目录或分支确实丢失时，由用户决定使用哪个恢复目录、是否从可信备份重建，或是否放弃 change。
 
-### Older business records
+### 旧版本业务记录
 
-Continue the original change and Run. Entry adapts business data automatically, preserving accepted Shape, user decisions, tasks, and candidates. Use current templates. Old executors, PIDs, stop handshakes, and content snapshots are not restored. Inspect unfinished or unknown tasks through their original platform; cancelled scheduling does not establish termination or authorize replaying side effects.
+在原 change 和原 Run 继续。入口自动适配旧业务数据，保留已接受的 Shape、用户决定、任务与候选；使用新版返回的任务模板。旧检查执行器、PID、停止握手和内容快照不再恢复。尚未结束或结果未知的任务先通过原平台核对，不把取消业务调度解释为进程已经停止，不盲目重跑可能产生副作用的命令。
 
-Restore missing SDK Runs from their original `run_checkpoint` or known old data source. Without a trusted source, preserve the workspace and use doctor’s explicit import or recovery entry rather than searching other workspaces. Reports are views of business state and do not replace approvals or actual results.
+SDK Run 缺失时使用原 `run_checkpoint` 或已知旧数据源恢复业务记录；缺少可信来源时保留现场，按 `doctor` 返回的明确导入或恢复入口处理，不搜索其他工作区猜测进度。报告是业务状态的阅读视图，不能代替原批准或真实检查结果。
 
-### Cross-device recovery without chat history
+### 没有聊天记录时跨设备恢复
 
-A new device without chat history needs the same synchronized project code, `comet-state.yaml`, brief, and target Specs. Synchronize `.comet/config.yaml` too when the change uses a nondefault artifact directory. An SDK change's `run_checkpoint` travels with the state file and restores completed Shape and Build work and still-valid decisions; reconcile any Action that was executing locally.
+在没有聊天记录的新设备上恢复时，需要取得同一份已同步项目代码、`comet-state.yaml`、brief 和目标 Spec。如果 change 使用非默认产物目录，还需要同步 `.comet/config.yaml`。SDK change 的 `run_checkpoint` 随状态文件一起复制，恢复时保留已完成的 Shape、Build 及仍有效的决定；本机执行中的 Action 需要核对实际结果。
 
-Stop advancement on the old device and finish synchronization first. Git conflicts or different contents for the same state version block progress and require user resolution.
+先停止旧设备上的推进并完成同步。发现 Git 冲突，或同一状态版本出现两份不同内容时，进入阻塞状态并交给用户处理。
 
-Business state cannot recover unsynchronized code. Inspect original tasks and side effects, then judge whether synchronized implementation, environment, and previous results apply. Collect only missing or invalidated evidence.
+旧设备上尚未同步的代码不能仅靠业务状态恢复。先通过原平台核对任务和副作用，再判断同步后的实现、环境和已有结果是否仍适用，只补缺失或失效的验收证据。
 
-Recovery retains original tasks and counters. Update counters only when a candidate is resubmitted, a review starts, or an actual failure occurs under its business rule. Accepted Shape and Build do not restart merely because the machine changed.
+恢复沿用原任务和轮次；只有实际重新提交候选、启动验收或收到失败结论时才按相应业务规则更新计数。已经接受的 Shape 和 Build 不因机器变化自动重做。
 
-### Failed Verify and Execution Errors
+### Verify 未通过与执行失败
 
-Read actual failed or blocked criteria and check results. The Agent judges repair direction and progress and submits a new Builder handoff after necessary changes. Repeated or alternating acceptance IDs and nonshrinking sets do not create another pause.
+读取实际失败或无法验证的条目和检查结果，由 Agent 判断修复方向与进展，完成必要修改后提交新的 Builder handoff。验收编号重复、交替或集合未缩小不触发额外暂停。
 
-When actual failures reach `native.max_verify_failures`, or Verifier executions repeatedly fail, follow the current response for the budget or original execution recovery. Do not record unknown or failed results as passed. Retain the original Run, valid approvals, and existing results. Record a user-confirmed new objective cycle through the existing requirements protocol.
+真实失败达到 `native.max_verify_failures`，或 Verifier 多次执行出错时，按当前响应处理预算或恢复原执行。不能将未知或失败结果记为通过；沿用原 Run、有效批准和已有结果。用户确认新的目标周期时按原协议记录需求变化。
 
-### Spec and Archive conflicts
+### 规格与 Archive 冲突
 
-If an archived project Spec changes while this change is active, reread that Spec, the brief, and this change's complete target specifications. Revise according to user intent, execute the rebase action in Runtime's conflict response, then implement and verify again. Preserve concurrent additions.
+如果项目中已经归档的正式 Spec 在当前 change 期间发生变化，重读最新正式 Spec、brief 和当前 change 的完整目标规格，按用户意图改写后执行 Runtime 冲突信息中给出的重新对齐（rebase）动作，再重新实现和验收。并发产生的新内容应保留。
 
-Active changes in separate workspaces may modify the same capability. Archive handles actual conflicts in the current canonical Spec; preserve both changes and follow its conflict and realignment actions. Any unresolved user proposal already present in the original Run still requires its original decision.
+多个工作区的 active change 可以修改同一功能区域（capability）。Archive 只处理当前正式 Spec 的实际冲突；按返回的冲突与重新对齐动作保留双方内容。原 Run 已有待决定的提案时，仍保留该提案并等待原用户决定。
 
-If Archive or a change-directory move is interrupted, use `doctor` transaction state and allowed actions for recovery. If paths, workflow state, and files disagree, preserve both sides and wait for an explicit recovery action.
+Archive 或 change 目录移动中断时，以 `doctor` 返回的事务状态和允许动作作为恢复依据。路径、工作流状态和实际文件互相对不上时，保留两侧现场并等待明确的恢复动作。
 
-If `workspaceFinishResult.status` is `blocked`, Archive or the Git commit may already be complete. Run `recoveryArgs` to inspect actual Git state before deciding the next step.
+若工作区收尾结果 `workspaceFinishResult.status` 为阻塞（`blocked`），change 可能已经完成归档或 Git 提交。先执行 `recoveryArgs` 检查实际 Git 状态，再根据返回结果决定下一步。
 
-### Damaged state
+### 损坏状态
 
-- If config, change, brief, Specs, or verification is damaged, preserve original files and wait for `doctor` or the user to identify a recovery source.
-- If a change appears in both active and archive, file ownership is unclear, or transaction progress cannot be established, preserve the workspace and stop writes.
+- config、change、brief、规格或 verification 损坏时，保留原文件并等待 `doctor` 或用户给出恢复来源。
+- 同一个 change 同时出现在 active 和 archive、无法确定文件归属，或无法判断事务进行到哪一步时，保留现场并停止写入。
