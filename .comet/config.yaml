@@ -30,7 +30,7 @@ native:
   artifact_root: docs
   # Artifact language used by Native workflow documents.
   # language: en | zh-CN
-  language: en
+  language: zh-CN
   # Controls how Native asks clarifying questions: batch asks every currently answerable question per round (default), sequential asks one at a time.
   # clarification_mode: batch | sequential
   clarification_mode: batch
