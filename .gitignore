@@ -50,6 +50,9 @@ bin/
 
 ### Local agent scratch ###
 .superpowers/
+# Comet 生成的 Codex Hook 包含当前工作树的绝对路径。
+/.codex/hooks.json
+
 # >>> Comet managed project state >>>
 !/.comet/
 /.comet/*
