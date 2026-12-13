@@ -8,7 +8,7 @@
 
 - 只生成骨架、构建脚本、`keel.yaml` 与初始模型切片，不生成业务代码。
 - archetype 与 CLI 同版本发布，不再有独立的模板仓或模板版本线。
-- 生成工程只使用 `com.only4.keel` 坐标；生成物若引用 only-engine 的运行时常量，该依赖同时写入基线。
+- 生成工程引用 Keel 制品时使用 `io.github.ldmoxeii:keel-*`，Gradle 插件为 `io.github.ldmoxeii.keel.pipeline`。`com.only4.keel` 是框架的源码包名前缀，不是 Maven 组名，也不限定业务工程的包名。生成物若引用 only-engine 的运行时常量，该依赖同时写入基线。
 - 依赖基线取最小可编译集：生成物直接引用的模块 + Spring Boot Web/JPA + 测试基线。security、openapi、actuator、observability 不在基线内。
 
 ## 命令
@@ -25,7 +25,7 @@ keel new --project <dir> [--group <g>] [--artifact <a>] [--package <p>] [--name 
 - **R4** 生成完成后 `./gradlew build` 通过，不需要人工补依赖。
 - **R5** 坐标与包名默认由目录名派生，可被参数覆盖；派生结果必须是小写 kebab 或点分形式。
 - **R6** 与 `render` / `update` / `accept` 共用同一配置加载器，不引入第二套配置解析。
-- **R7** gradle wrapper 的版本与 cap4k 仓库保持一致，使用同一个 `distributionUrl`。
+- **R7** Gradle Wrapper 的版本与 Keel 仓库保持一致，使用同一个 `distributionUrl`。
 - **R8** 生成的 `model/_shared.model.yaml` 只含 `project` 与空 `contexts`，不含聚合定义。
 
 ## 失败语义

@@ -1,5 +1,7 @@
 # 官方默认项目契约合并后复核
 
+> 适用范围：这是针对 `master@e8cc1247` 的[合并复核](../../archive/2026-07-28-official-default-project-contract-reconciliation/verification.md)，下文的“当前”和 GitHub Template 阶段指该次基线。现行装配见[官方默认项目](../official-default-project-contract/spec.md)，冷启动见[工程初始化](../project-scaffolding/spec.md)。
+
 ## 目标
 
 `docs/superpowers/specs/2026-07-25-cap4k-official-default-project-contract-design.md` 必须在当前 master 源码基线上，完整、独立地约束官方默认项目以及为实现它而进行的 Runtime、Generator、GitHub Template 三阶段工作。PR #136、#138、#140 的历史设计文档不得成为后续实施的前置阅读，但其中会被 starter 拆分、Factory 默认值重构、Unique 主线删除或 Entity/Schema planner 变更触及的已发布合同必须在目标 spec 中明确重述。

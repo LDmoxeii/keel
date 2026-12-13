@@ -25,11 +25,11 @@ The confirmed active capability identities are:
 - `runtime.endpoint-rpc-provider`;
 - `runtime.endpoint-rpc-consumer`.
 
-The Endpoint HTTP Provider capability MUST declare implementation ownership in `ddd-endpoint-http` and starter ownership in `cap4k-ddd-endpoint-http-starter`. It has no Integration Event provider identity and MUST NOT be added to the Integration Event static provider catalog. Its static fact MUST describe typed Spring MVC registration, WebMvc.fn materialization and mediated Provider dispatch without claiming application assembly, live route activation or HTTP health observation.
+The Endpoint HTTP Provider capability MUST declare implementation ownership in `keel-runtime-endpoint-http` and starter ownership in `keel-runtime-endpoint-http-starter`. It has no Integration Event provider identity and MUST NOT be added to the Integration Event static provider catalog. Its static fact MUST describe typed Spring MVC registration, WebMvc.fn materialization and mediated Provider dispatch without claiming application assembly, live route activation or HTTP health observation.
 
-The Endpoint RPC Provider capability MUST declare implementation ownership in `ddd-endpoint-rpc-http` and starter ownership in `cap4k-ddd-endpoint-rpc-http-starter`. Its static fact MUST describe typed Provider registration, fixed HTTP/JSON RPC materialization and mediated inbound dispatch without claiming current application assembly or live route activation.
+The Endpoint RPC Provider capability MUST declare implementation ownership in `keel-runtime-endpoint-rpc-http` and starter ownership in `keel-runtime-endpoint-rpc-http-starter`. Its static fact MUST describe typed Provider registration, fixed HTTP/JSON RPC materialization and mediated inbound dispatch without claiming current application assembly or live route activation.
 
-The Endpoint RPC Consumer capability MUST declare implementation ownership in `ddd-endpoint-rpc-http` and starter ownership in `cap4k-ddd-endpoint-rpc-http-starter`. Its static fact MUST describe generated remote `EndpointHandler` client artifacts, generic transport invocation and Mediator-only business use without claiming that any client artifact, route map, credential, timeout or remote service is assembled or observed.
+The Endpoint RPC Consumer capability MUST declare implementation ownership in `keel-runtime-endpoint-rpc-http` and starter ownership in `keel-runtime-endpoint-rpc-http-starter`. Its static fact MUST describe generated remote `EndpointHandler` client artifacts, generic transport invocation and Mediator-only business use without claiming that any client artifact, route map, credential, timeout or remote service is assembled or observed.
 
 Endpoint RPC capability identities have no Integration Event provider identity and MUST NOT be added to the Integration Event static provider catalog.
 

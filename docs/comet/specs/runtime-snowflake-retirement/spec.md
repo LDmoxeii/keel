@@ -2,7 +2,7 @@
 
 ## Target outcome
 
-Cap4k has one built-in application-side Strong ID allocation strategy: UUID7. Database-assigned identity remains a persistence/provider policy and is not an application-side generator. The retired custom Snowflake subsystem has no active implementation, module, starter, configuration, schema, generator/catalog option, Agent API claim, test support claim, or public documentation.
+Keel has one built-in application-side Strong ID allocation strategy: UUID7. Database-assigned identity remains a persistence/provider policy and is not an application-side generator. The retired custom Snowflake subsystem has no active implementation, module, starter, configuration, schema, generator/catalog option, Agent API claim, test support claim, or public documentation.
 
 ## Runtime and module removal
 
@@ -14,8 +14,8 @@ Cap4k has one built-in application-side Strong ID allocation strategy: UUID7. Da
 ## Generator and input contract
 
 - UUID7 is the only accepted built-in application-side Strong ID allocation strategy in canonical models, generated accessors, generator configuration, descriptors, and generated catalogs.
-- Design JSON that explicitly requests `snowflake` fails deterministic validation before code generation. Its diagnostic identifies the rejected value and states that `uuid7` is the supported application-side ID strategy.
-- Database/schema input that explicitly requests `snowflake` fails deterministic validation with the same supported-ID guidance.
+- Canonical design entries that explicitly request `snowflake` fail deterministic validation before code generation. The diagnostic identifies the rejected value and states that `uuid7` is the supported application-side ID strategy.
+- Schema projections that explicitly request `snowflake` fail deterministic validation with the same supported-ID guidance. Neither check requires a retired Design JSON or database source provider.
 - Invalid Snowflake input is never normalized, aliased, or silently converted to UUID7, database assignment, or another strategy.
 - Database-assigned/autoincrement identity remains valid only as persistence policy. It is not listed or treated as an application-side Strong ID generator.
 
@@ -34,7 +34,7 @@ Cap4k has one built-in application-side Strong ID allocation strategy: UUID7. Da
 ## Verification contract
 
 - Focused tests prove UUID7 allocation remains valid and all affected catalogs/descriptors expose UUID7 only.
-- Negative Design JSON and schema/database-source tests prove explicit `snowflake` input fails with actionable UUID7-only diagnostics and no generated output is silently rewritten.
+- Negative canonical-assembly and schema-planning tests prove explicit `snowflake` input fails with actionable UUID7-only diagnostics and no generated output is silently rewritten.
 - Module/settings/publication checks prove the Runtime module and starter are absent.
 - Repository stale-surface checks prove active implementation, test-support claims, configuration, Agent API, and public documentation no longer contain retired Snowflake/Worker-ID surfaces, except intentional negative-validation fixtures and historical archived records.
 - The branch passes the repository required `check` after rebasing the merged Console-retirement change from latest `origin/master`.

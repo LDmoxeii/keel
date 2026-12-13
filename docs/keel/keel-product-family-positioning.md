@@ -2,7 +2,7 @@
 
 > 2026-12-13 · 产品探索期。本文定义产品目标和取舍，§10 仅存历史交付背景。具体能力以 [已接受的契约](../comet/specs/) 和实现验证为准。
 > 生成器再生成与合并的实现机制见 [keel-regeneration-design.md](./keel-regeneration-design.md)。
-> 仓库落位见 [keel-repo-reorg-plan.md](./keel-repo-reorg-plan.md)。
+> 查看当前模块与目录请读 [Gradle 工程定义](../../settings.gradle.kts)；[原重组方案](./keel-repo-reorg-plan.md)仅供追溯。
 > 模型层见 [keel-model-design.md](./keel-model-design.md)；结构核验见 [keel-structure-verification-design.md](./keel-structure-verification-design.md)。
 > 图视图见 [keel-diagram-design.md](./keel-diagram-design.md)。
 > 决策编号全局唯一，跨文档引用。
@@ -56,7 +56,7 @@
 
 当前落法（D-041）：**两个仓**——`keel` 承载核心一致性域，`only-engine` 承载配套层；`cap4k-template` 消解为 `keel new` 的输出。依赖单向：`only-engine → keel`。
 
-改名执行面：groupId（`com.only4.cap4k` → `com.only4.keel`）、包名、artifactId、模块名、skill 路径、文档、域名。按破釜沉舟直接改，不留别名。
+改名区分发布坐标和源码包名。Maven Central 使用已验证的 `groupId`：`io.github.ldmoxeii`；制品名和产品模块名采用 `keel-*`，源码包名以 `com.only4.keel` 开头，Gradle 插件 ID 为 `io.github.ldmoxeii.keel.pipeline`。不为旧名称增加别名。依据：[重组决策 D1](../comet/archive/2026-12-09-keel-core-reorg/brief.md)、[插件与任务改名](../comet/archive/2026-12-10-keel-generator-cli/brief.md)。
 
 ### 4.3 成员矩阵
 

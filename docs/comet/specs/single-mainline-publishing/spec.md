@@ -2,11 +2,11 @@
 
 ## 目标模型
 
-cap4k 以 `master` 作为唯一长期源码分支。源码协作、制品发布目的地和未发布源码联调是三个独立边界：
+Keel 以 `master` 作为唯一长期源码分支。源码协作、制品发布目的地和未发布源码联调是三个独立边界：
 
 - 工作分支通过 PR 进入 `master`；
 - Maven Central 正式制品由 `master` 中的稳定版本 tag 发布；
-- 本机同时开发 cap4k 与 consumer 时使用 Gradle Composite Build；
+- 本机同时开发 Keel 与 consumer 时使用 Gradle Composite Build；
 - 公开 consumer 和官方 Template 默认只消费 Maven Central 正式制品。
 
 不再提供 Aliyun、Central Snapshot 或其他远程 Snapshot 通道。长期发布分支不得再保存与 `master` 不同的 group、version、fixture、workflow 或 build logic。
@@ -41,23 +41,23 @@ cap4k 以 `master` 作为唯一长期源码分支。源码协作、制品发布�
 
 ## 普通消费合同
 
-- 公开 consumer 和独立 GitHub Template 使用 `mavenCentral()` 与确定的 cap4k 正式版本。
+- 公开消费端和 `keel new` 生成的工程使用 `mavenCentral()` 与确定的 Keel 正式版本。
 - 默认配置不包含 Snapshot repository、本地 filesystem repository、sibling checkout path 或 `mavenLocal()`。
 - clone 后的普通构建不需要任何发布凭据。
 - 未显式启用本地联调时，consumer 按声明的正式版本从 Maven Central 解析。
 
 ## Gradle Composite Build 本地联调
 
-- consumer 必须显式选择本地 cap4k checkout；默认行为不得因 sibling directory 恰好存在而改变。
+- 消费端必须显式选择本地 Keel 仓库；默认行为不得因相邻目录恰好存在而改变。
 - 正式支持形式以验证通过的 `settings.gradle.kts` included-build 配置为准；`--include-build` 可以作为便捷命令，但不能在缺少 plugin marker 证据时成为唯一承诺。
 - 本地 included build 必须同时提供：
-  - Gradle plugin id `io.github.ldmoxeii.cap4k.pipeline`；
-  - `io.github.ldmoxeii:ddd-core`；
-  - `io.github.ldmoxeii:ddd-domain-repo-jpa`；
-  - `io.github.ldmoxeii:cap4k-ddd-jpa-starter`。
+  - Gradle 插件 `io.github.ldmoxeii.keel.pipeline`；
+  - `io.github.ldmoxeii:keel-runtime-core`；
+  - `io.github.ldmoxeii:keel-runtime-domain-repo-jpa`；
+  - `io.github.ldmoxeii:keel-runtime-jpa-starter`。
 - runtime module substitution 依赖 `group = io.github.ldmoxeii` 与 `artifactId = project.name`，版本不同不阻止 Composite Build 替换。
 - pipeline plugin marker 必须由 included build 的 `java-gradle-plugin` declaration 解析，不得依赖 TestKit `withPluginClasspath()`。
-- 最小验收 consumer 使用仓库中不存在的 `999.0.0-local` plugin/runtime 版本，以排除 Maven Central 意外命中；它必须能运行 `cap4kPlan`、Kotlin compile、smoke test 和 dependency insight。
+- 最小验收 consumer 使用仓库中不存在的 `999.0.0-local` plugin/runtime 版本，以排除 Maven Central 意外命中；它必须能运行 `keelPlan`、Kotlin compile、smoke test 和 dependency insight。
 - 当前坐标不需要显式 dependency substitution。只有 artifactId/project name 漂移、多 publication、variant metadata 不一致或明确兼容历史坐标时，才允许增加最小显式 mapping。
 
 ## 本地仓库回退
@@ -84,5 +84,5 @@ cap4k 以 `master` 作为唯一长期源码分支。源码协作、制品发布�
 - 不保留 Aliyun 私有发布能力或 `com.only4` 坐标兼容。
 - 不恢复旧 publish branch 中已经退出主线的 bootstrap、codegen 或 fixture 内容。
 - 不改变 runtime、generator、starter 或官方默认项目的业务能力。
-- 不将本地联调设置写入独立 GitHub Template 默认配置。
+- 不将本地联调设置写入随 `keel new` 分发的工程模板。
 - 不把远程 branch deletion 混入落地代码 PR；它是合并和 smoke 后的操作性收尾。

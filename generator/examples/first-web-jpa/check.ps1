@@ -91,6 +91,12 @@ try {
     # Supply only business implementations and the real HTTP test, never Gradle dependencies.
     $command = 'application/src/main/kotlin/example/slice/application/commands/catalog/AddItemCmd.kt'
     $source = [IO.File]::ReadAllText((Resolve-Path $command).Path)
+    # 请求和结果有同名字段。确认说明分别投影到对应声明，而非只在文件中出现。
+    $descriptions = @{ Request = '调用方提供的条目编码'; Response = '已保存的条目编码' }
+    foreach ($type in $descriptions.Keys) {
+        $field = "class $type\s*\(\s*/\*\*\s*\*?\s*$($descriptions[$type])\s*\*/\s*val code:\s*String\b"
+        if ($source -cnotmatch $field) { throw "Missing $type.code KDoc in $command" }
+    }
     $body = $source.Replace('TODO("set code")', 'example.slice.application.addItem(command.code)')
     if ($body -eq $source) { throw "Missing command assignment in $command" }
     Set-Content -LiteralPath $command -Value $body -Encoding utf8NoBOM -NoNewline

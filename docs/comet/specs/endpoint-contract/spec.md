@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Cap4k MUST model every externally invokable Actor operation as an explicit, transport-neutral Endpoint published contract. HTTP and RPC are bindings over this contract; internal Command, Query and Capability remain distinct application semantics and MUST NOT become published automatically.
+Keel MUST model every externally invokable Actor operation as an explicit, transport-neutral Endpoint published contract. HTTP and RPC are bindings over this contract; internal Command, Query and Capability remain distinct application semantics and MUST NOT become published automatically.
 
-Endpoint invocation MUST preserve cap4k's Request + Handler + Response model and MUST be dispatched through Mediator. A Consumer RPC proxy is a local Handler selected by Mediator, not a service object directly called by business code.
+Endpoint invocation MUST preserve Keel's Request + Handler + Response model and MUST be dispatched through Mediator. A Consumer RPC proxy is a local Handler selected by Mediator, not a service object directly called by business code.
 
 The published language MUST live in a dependency-leaf `contract` module so a consumer can depend on operation and event shapes without depending on the Provider service implementation.
 
@@ -60,20 +60,20 @@ The generated Request MUST NOT implement internal `Command`, `Query` or `Capabil
 
 ## Lightweight contract API
 
-Cap4k MUST publish a minimal `cap4k-contract-api` artifact containing only stable primitives required by shared published contracts, including:
+Keel MUST publish a minimal `keel-contract-api` artifact containing only stable primitives required by shared published contracts, including:
 
 - `EndpointRequest<RESULT>`;
 - the shared Integration Event identity annotation required by runtime catalogs/codecs.
 
-This artifact MUST NOT contain Endpoint Handler dispatch, Supervisor or Mediator implementations and MUST NOT depend on Spring, Gradle, compiler APIs, persistence APIs, HTTP/RPC transports, broker clients or full `ddd-core`.
+This artifact MUST NOT contain Endpoint Handler dispatch, Supervisor or Mediator implementations and MUST NOT depend on Spring, Gradle, compiler APIs, persistence APIs, HTTP/RPC transports, broker clients or full `keel-runtime-core`.
 
-The Provider service, Consumer service and generated business contract module MAY all depend on this lightweight artifact without acquiring cap4k's application/runtime implementation surface.
+The Provider service, Consumer service and generated business contract module MAY all depend on this lightweight artifact without acquiring Keel's application/runtime implementation surface.
 
 No compatibility facade for the former Integration Event annotation package is required.
 
 ## Endpoint Mediator family
 
-`ddd-core` MUST provide a dedicated Endpoint application dispatch family:
+`keel-runtime-core` MUST provide a dedicated Endpoint application dispatch family:
 
 ```text
 EndpointRequest<Response>
@@ -140,7 +140,7 @@ All Endpoint primary artifacts and Integration Event payload artifacts MUST plan
 - `moduleRole = "contract"`;
 - `outputKind = CHECKED_IN_SOURCE`;
 - AUTHORING lane ownership;
-- the existing `cap4kPlan` and `cap4kGenerate` tasks.
+- the existing `keelPlan` and `keelGenerate` tasks.
 
 The framework MUST NOT add a new public generation task and MUST NOT route these artifacts through the generated-source lane.
 
@@ -165,7 +165,7 @@ Moving the payload owner MUST NOT change existing Integration Event semantics:
 - subscription derives only from a real local Handler;
 - ack, retry, completion boundaries, idempotency, inbox/dedup and per-consumer state remain owned by their existing runtime/application boundaries.
 
-The runtime Integration Event catalog, codec and transports MUST consume the shared annotation from `cap4k-contract-api` without adding transport dependencies to the contract module.
+The runtime Integration Event catalog, codec and transports MUST consume the shared annotation from `keel-contract-api` without adding transport dependencies to the contract module.
 
 ## Binding extension boundary
 
@@ -178,7 +178,7 @@ The shipped Spring MVC Provider binding MUST:
 - materialize a real route that invokes `Mediator.endpoints.send(request)`;
 - reuse the same binding-neutral local Provider Handler that the shipped RPC binding also uses.
 
-The shipped RPC Provider dispatcher MUST invoke the same Mediator family, and the shipped generated Consumer proxy MUST implement `EndpointHandler<Request, Response>`. RPC service identity and explicit operation selection belong to the binding/client projection; service discovery, address, timeout, retry, topology, authentication, codec and protocol client/stub details MUST remain absent from the canonical contract and `ddd-core`.
+The shipped RPC Provider dispatcher MUST invoke the same Mediator family, and the shipped generated Consumer proxy MUST implement `EndpointHandler<Request, Response>`. RPC service identity and explicit operation selection belong to the binding/client projection; service discovery, address, timeout, retry, topology, authentication, codec and protocol client/stub details MUST remain absent from the canonical contract and `keel-runtime-core`.
 
 The shipped RPC client artifact MUST be generated outside the contract module and depend on the published contract in one direction. Consumer business code MUST invoke the remote operation only through `Mediator.endpoints`; Feign/gRPC interfaces, `EndpointTransportInvoker` and generated remote Handlers remain transport/runtime implementation details.
 

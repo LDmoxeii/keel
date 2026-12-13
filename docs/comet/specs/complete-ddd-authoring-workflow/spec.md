@@ -1,123 +1,82 @@
-# Cap4k Agent Enablement
+# Keel 下游项目的智能体支持
 
 ## Purpose
 
-让具备通用软件工程能力和基础 DDD 推理能力的 agent 准确、低成本地操作 cap4k。系统向 agent 暴露 cap4k-specific 的能力、输入、计划、生成、ownership、运行时和分析边界，但不接管人的战略 DDD、组织协作或领域决策。
+智能体帮助开发者把已经确认的意图落实到工程中：选用支持的模型结构、审查生成计划、在正确的位置编写业务逻辑、核对实现。**由人判断业务是否正确，由框架给出能够核查的结构与运行证据。**
 
 ## Requirements
 
-### Responsibility boundary
+### 责任边界
 
-- 人与组织负责领域调研、Ubiquitous Language、Subdomain/Bounded Context/Context Map 判断、业务优先级和最终领域决策。
-- Agent 可以使用自身 DDD 能力与人讨论目标、事实、不变量、边界和权衡；这些讨论不要求使用 cap4k-specific strategic artifacts。
-- Cap4k agent enablement 只负责把已经形成的实现意图映射到当前支持的 generator inputs、tactical carriers、runtime/provider semantics、generated/handwritten ownership 和 verification evidence。
-- 系统不得要求 `strategic-seed.yaml`、`design/ddd/`、Iteration Capsule、Projection Ledger、Strategic Workspace、Strategic Change Proposal 或自定义 approval state machine 才能使用 cap4k。
-- 正常代码 review、需求确认和工程验收由项目原有协作方式负责，不由 cap4k skill 重复治理。
+领域调研、统一语言、子域与限界上下文的划分、上下文映射、业务优先级和最终领域决策由人与组织负责。智能体可以参与讨论事实、不变量、边界和取舍，但不能代替人做决定。
 
-### Thin skill role
+项目沿用自己的需求确认、设计、代码审查与验收方式。Keel 不要求 `strategic-seed.yaml`、`design/ddd/`、战略工作区、战略变更提案、迭代胶囊、投影台账或专用审批流程。开发者仍需理解基本的 DDD 概念、默认四层结构、模型输入、计划审查和源码归属。
 
-- Skill 若存在，必须是薄的 agent-facing router/field guide，而不是完整 DDD 流程引擎。
-- Skill 只保存 agent 无法从通用 DDD/编程知识可靠推导的 cap4k facts：tactical affordances、input surfaces、task sequence、output ownership、runtime/provider boundaries、analyzer authority 和 high-risk failure interpretation。
-- Skill 不得通过大量阶段文件强制业务发现、战略建模、审批或迭代生命周期。
-- `routing.yaml` 若保留，是唯一 skill route source，但 route 只针对 cap4k operations，例如 project inspection、carrier/input selection、plan/generate、implementation ownership、analysis 和 verification。
-- Always-read surface 必须最小化；详细 carrier/input/task facts 只在相关操作时按需加载。
-- 当前无外部用户，可以删除或重组全部旧 skill routes，不提供 compatibility aliases、legacy wording 或 migration workflow。
-- 当前 change 只维护 cap4k repository 内的 repo-local thin skill canonical source，不生成正式 distribution artifact，不实现 installer、自动同步或跨版本 compatibility mechanism。
-- 用户将先亲自使用并迭代 repo-local skill；只有实际体验证明结构稳定且分发收益足够时，才重新评估安装/复制/版本化体系。
-- Thin skill 的目标是降低 cap4k-specific 认知与操作成本，不承诺让完全不学习 DDD/cap4k 的用户无知识投入地完成领域设计。用户仍需理解基础 DDD、官方四层项目结构、generator inputs、plan review、generated/handwritten ownership 与最终业务决策责任。
-- 当前 change 不修改独立官方 `LDmoxeii/cap4k-template`。Template 可以作为未来 repo-local agent entry 的自然载体，但实际集成必须等 skill 经用户体验稳定后，在 Template 仓库通过独立 change 实施。
+### 技能只指导框架操作
 
-### Machine-readable Cap4k surface
+- 业务项目使用 [keel-authoring](../../../../skill/keel-authoring/SKILL.md)，框架仓库自身的开发不走该路由。
+- [routing.yaml](../../../../skill/keel-authoring/routing.yaml) 是操作路由的唯一来源。只在检查项目、选择输入、生成和更新、实现、分析或验证时，读取相应的说明和快照分区。
+- 默认读取量保持最小。只记录难以从通用工程知识推导的 Keel 特有事实，例如任务顺序、编辑权限、运行时与提供方边界、分析证据的局限和高风险失败的处理。不重复维护完整能力目录，也不用阶段文件强制业务流程。
+- 权威技能源随 Keel 仓库维护。允许重组旧路由，不为旧入口保留别名、旧文案或迁移流程。先在实际项目中验证，结构稳定且收益明确后再评估分发与版本管理。
 
-- 当前 change 必须新增最小 read-only Cap4k Agent API，覆盖 project inspection、capability/input discovery、validation 与 plan/diagnostic normalization。其主要目标是移除 thin skill 中高容量、高漂移的静态 framework facts。
-- Agent 必须能发现并使用最终保留的 public Gradle tasks：`cap4kPlan`、`cap4kGenerate`、`cap4kGenerateSources`、`cap4kAnalysisPlan` 和 `cap4kAnalysisGenerate`。Agent API supported catalog 不得再列出 bootstrap capability 或 bootstrap tasks。
-- `build/cap4k/plan.json`、`build/cap4k/analysis-plan.json`、pipeline diagnostics、generated-source managed-root state、flow 和 drawing-board outputs 是当前 machine evidence；agent guidance 必须复用其实际 schema/semantics。
-- Machine contract 应让 agent 判断 project/module shape、enabled sources/generators、supported carrier/input mapping、planned artifacts、conflict policy、output ownership、diagnostics、analysis availability 和 unsupported/provider boundaries。
-- `capabilities.json` 必须同时提供 supported catalog 与 effective project view，并通过稳定 capability identity 关联。
-- Supported catalog 描述当前 cap4k plugin 版本内建能力及本次 project inspection 已成功加载的 extension contributions，至少披露 capability category、provenance、required inputs/configuration、相关 Gradle tasks、output ownership 以及 runtime/provider/analyzer boundary。
-- Effective project view 描述同一能力在当前 project 中是否 configured、ready、blocked 或 not-applicable，并给出缺失输入、阻塞 diagnostics 与可执行的下一步提示。
-- “当前版本/extension 支持”不得被表达为“当前 project 已可立即使用”；反之，未配置的能力仍应可从 supported catalog 被 agent 发现，避免将版本能力目录重新静态复制进 skill。
-- 任何新增 Agent API 必须以当前 ProjectConfig、pipeline planning、diagnostics 和 analyzer output 为权威，不得在 adapter 中维护第二套 capability truth。
-- Structured result 必须提供稳定 identity、level/status、artifact/input path、message、actionable hint 和可证明范围，使 agent 无需解析易漂移的人类日志。
-- 新 API 首轮保持 read-only，不替代最终保留的 `cap4kGenerate`、`cap4kGenerateSources` 或 `cap4kAnalysisGenerate` 等有副作用任务；agent 仍通过现有任务执行 mutation。
-- Agent task 默认必须保持 external-I/O-safe。它可以读取 Gradle resolved configuration、本地 project-owned inputs 与现有 machine evidence，但不得在 snapshot 生成期间主动连接数据库或其他 external live source。
-- 对配置了 live source 的项目，Agent API 必须报告该 source、现有 plan evidence 的可证明 freshness，以及需要显式执行的 plan task；只有 project configuration/input identity 足以证明现有 evidence 与当前状态一致时才能标记为 fresh，否则必须明确标记 stale、unknown 或 missing。没有显式运行 `cap4kPlan` 等相关 task 时，不得声称已验证最新 live schema。
-- Agent API snapshot、manifest、分区和 diagnostics 必须默认执行 credential redaction：不得序列化 password、token、private key、原始 connection string 或内嵌 credential；需要表达配置存在性或来源时，只能输出类型、存在性和脱敏后的稳定 identity。
-- 没有 MCP 时，agent 仍必须能够通过 Gradle/CLI machine contract 完成核心工作。
-- Agent API 的首个正式 delivery surface 是 project-local Gradle task + versioned JSON contract。Task 随 consumer project 使用的 cap4k plugin 版本提供，并读取 Gradle 已解析的真实 project configuration。
-- Inspection/capability core model 必须 adapter-neutral；Gradle task 只是首个 adapter，未来 CLI/MCP 必须复用同一 core，不得复制判断逻辑。
-- Agent API 采用 manifest-first progressive loading。一次 Gradle task 执行生成完整分区快照，避免 agent 为读取不同详情重复承担 Gradle 启动成本；agent 默认只读取小型 `manifest.json`，再按当前任务加载所需分区。
-- 默认输出位于 `build/cap4k/agent/`，至少包含 `manifest.json`、`project.json`、`capabilities.json`、`inputs.json`、`ownership.json`、`runtime.json`、`analysis.json` 与 `diagnostics.json`。具体文件内部结构由 versioned contract 定义。
-- Manifest 必须包含 contract/cap4k version、project summary、各分区的路径、内容 hash、状态与数量摘要、diagnostic counts，以及足以帮助 agent 选择下一批详情的推荐分区；它不得复制全部分区正文。
-- Progressive loading 只改变读取方式，不允许不同分区各自计算并漂移出不一致的 project state；同一次执行产物共同表示一个有明确 identity 的快照。
-- 典型读取应保持最小：carrier/input 选择读取 manifest 加 capabilities/inputs/ownership，生成失败读取 manifest 加 diagnostics，分析任务读取 manifest 加 analysis。
-- Manifest 与分区必须支持 `ok`、`partial`、`invalid`、`unavailable` 等明确状态。分区不可用时必须记录稳定原因，而不是省略文件后要求 agent 猜测。
-- 当 cap4k configuration 或 generator input 无效，但 Agent task 已能启动时，task 必须尽可能写出 manifest、仍可获得的分区和 `diagnostics.json`；manifest 标记整体无效，相关分区标记不可用及原因，task 最终以非零退出码结束。
-- 当 Agent API 无法取得必需 project state 时，必须尽可能留下 `unavailable` 状态和 diagnostics，并以非零退出码结束。
-- 只有发生在 Agent task 注册或启动之前的 Gradle configuration/evaluation 灾难性失败，才允许完全没有 Agent API snapshot；skill 必须在这种情况下退回普通 Gradle failure evidence，不得声称读取到了结构化快照。
-- 当 project 与必需 cap4k configuration 有效，但非必需分区不适用或不可用时，Agent task 必须成功退出；manifest 标记整体 `partial`，对应分区标记 `unavailable` 并给出稳定原因。
-- 例如未配置 `sources.irAnalysis.inputDirs` 时，没有 analysis 详情属于可披露的非必需能力缺失，不得把原本有效的 project 判为 Agent API failure。
+### 从业务意图到代码
 
-### Bootstrap retirement
+1. 检查仓库与模块结构、`keel.yaml`、已有模型、生成与手写边界、相关代码和测试。项目检查不是战略设计准入门槛。
+2. 与开发者确认意图，说明候选建模方式、选择条件、反例和不支持的范围。
+3. 能由生成器负责的结构先改输入，再用 `keelPlan` 审查计划与诊断，不手写平行骨架。
+4. 首次生成区分 `keelGenerate` 与构建期的 `keelGenerateSources`。已有受管源码按[基线契约](../keel-regeneration-baseline/spec.md)使用 `keelUpdate`，需要人工解决的冲突处理完毕后再用 `keelAccept` 推进基线。检查实际输出、归属与冲突。
+5. 只在[归属允许](../keel-domain-source-ownership/spec.md)的源码中实现业务逻辑。仅允许补注解的声明不能任意修改，构建目录不承载长期手写逻辑。
+6. 按风险编译、测试和核验运行行为。使用 `keelAnalysisPlan` 与 `keelAnalysisGenerate` 规划、导出分析产物；按[分析证据契约](../analyzer-evidence-model/spec.md)区分计划与已有产物。发现不一致时调查原因，不能自动改写业务语义或生成输入。
+7. 在正常工程审查中说明实际变更、验证、限制和未证明事项，不增加专用审批。
 
-- 当前 bootstrap 是独立子系统，包含 `cap4kBootstrapPlan`、`cap4kBootstrap`、`cap4k.bootstrap` DSL、bootstrap API/contracts、preset/slot planner、renderer、root-state guard、managed-section merger、filesystem exporter、fixtures 与文档。
-- 当前 in-place repeatability 依赖 `// [cap4k-bootstrap:managed-*]` root managed markers、严格 root guard、slot bindings 与 managed-section merge；这不是普通 generator checked-in skeleton 的 handwritten ownership，也不是 managed-field handler slot。
-- 当前 change 必须完整删除 bootstrap capability：删除 public Gradle tasks `cap4kBootstrapPlan`、`cap4kBootstrap`，删除 `cap4k.bootstrap` DSL/config factory，删除 bootstrap API/contracts/models、planner、runner、renderer、root-state guard、managed-section merger、filesystem exporter、bootstrap module 及其依赖。
-- 删除所有 bootstrap-specific presets、slot bindings、`// [cap4k-bootstrap:managed-*]` markers、fixtures、tests、sample configuration、README/public docs、skill routes/references 和 Agent API capability entries。
-- 不提供一次性初始化替代实现，不保留 no-op stub、compatibility task/DSL、deprecated alias、migration path 或 legacy detection；引用旧入口应像引用不存在的 capability 一样失败。
-- 官方 GitHub Template 继续作为默认项目初始化路径；团队自定义 Template 或人工建立项目结构不属于 cap4k core bootstrap capability，当前 change 不修改独立 `LDmoxeii/cap4k-template` 仓库。
-- Bootstrap retirement 不得删除或弱化普通 generator 的 checked-in skeleton ownership、aggregate behavior scaffold、handwritten logic slots、managed-field handler slots、`ConflictPolicy.SKIP` 或其他非 bootstrap 的冲突保护行为。
-- 重构后的 thin skill 不承载 bootstrap authoring workflow；Agent API supported catalog 与 effective project view 只报告删除后实际存在的 framework capability。
+### 战术建模指引
 
-### MCP boundary
+技能要覆盖聚合、实体、值对象、强类型 ID、命令、查询、外部能力、领域服务、领域事件、集成事件、工厂、仓储、应用编排、订阅者和定时响应。覆盖某个概念不等于框架为它提供了专用生成器。
 
-- MCP 可以作为 machine-readable Cap4k Agent API 的可选适配器，提供 project inspection、capability discovery、input/schema/example lookup、plan、generate、analysis 和 diagnostics tools。
-- MCP 不得只是公共文档搜索器，也不得复制 generator/runtime/analyzer 规则。
-- MCP 不得成为 cap4k build、CI 或普通 consumer project 的强制运行依赖。
-- MCP 必须调用或读取底层权威 contract；CLI/Gradle 与 MCP 对同一 project state 必须返回语义一致的结果。
-- 当前 change 不实现 MCP adapter。它必须先完成并验证 adapter-neutral Agent API core 与 Gradle/versioned-JSON contract；MCP 作为独立后续 change，且只能包装经验证的同一 core/contract。
+- 规格（Specification）可以体现为不变量、领域服务决策、仓储谓词、数据库约束或外部实现，不能承诺不存在的生成能力。
+- [领域事件](../domain-event-payload-generation/spec.md)使用显式声明的历史事实字段，不持有实体或聚合引用，运行时继续严格校验。
+- 对 Saga、流程管理器、事件溯源、完整 CQRS、模块语义强制约束等非内置能力，明确说明需要提供方、扩展还是不支持。
 
-### Tactical assistance
+### 机器可读的能力与项目事实
 
-- Agent guidance 必须覆盖当前普通 IDDD tactical carriers：Aggregate、Entity、Value Object、Strong ID、Command、Query、Capability、Domain Service、Domain Event、Integration Event、Factory、Repository、Application orchestration、Subscriber 和 Scheduled Reaction。
-- Guidance 必须把业务概念解释为候选 carrier，并清楚说明选择条件、反例和不支持边界；它不能假装替用户做出领域真相判断。
-- Generic Specification 不得映射为不存在的 generated carrier；应落到 invariant、Domain Service decision、repository predicate、database constraint 或显式 external implementation。
-- Domain Event 必须使用显式历史事实 fields，不能持有 Entity/Aggregate；runtime validator 保持严格。
-- Saga/Process Manager、Event Sourcing、full CQRS、semantic module enforcement 等非一等能力必须标为 provider/extension/unsupported，不得隐式承诺。
+`keelAgentSnapshot` 提供只读的项目检查、能力与输入发现、校验、计划和诊断快照，不代替生成、更新、接受冲突解决结果或导出分析产物。任务随消费项目的插件版本提供，读取 Gradle 实际解析的配置，输出有版本的 JSON。
 
-### Operational workflow
+- 公开任务从生产描述符与项目快照发现。依据项目配置、输入、规划、诊断和分析结果展示模块结构、可用生成器、建模方式与输入的对应关系、计划产物、冲突策略、源码归属、分析可用性以及提供方限制。适配器不另建事实源。
+- `capabilities.json` 通过稳定的能力标识关联两个视图。`supported` 列出版本内置能力和本次检查已加载的扩展，说明类别、来源、输入与配置要求、相关任务、产物归属、运行时及分析边界。未配置的能力仍可发现。
+- `effective` 说明同一能力在当前项目中的状态：`configured`、`ready`、`blocked` 或 `not_applicable`。给出缺失输入、阻塞诊断和下一步，不能把“版本支持”写成“当前工程已可用”。
+- 结构化结果提供稳定标识、级别或状态、产物或输入路径、消息、可执行提示和结论的适用范围。不得依赖解析人类日志。
+- 允许读取本地项目输入和既有证据，不主动连接数据库或其他外部实时来源。若存在实时来源，披露来源、证据新鲜度和应显式运行的计划任务。仅在配置和输入身份足以证明一致时标为 `fresh`，否则使用 `stale`、`unknown` 或 `missing`。未运行相应任务不能声称已核验最新外部结构。
+- 快照、清单、分区和诊断默认脱敏。不得序列化密码、令牌、私钥、原始连接串或内嵌凭据；只记录必要的配置存在性、来源类型和脱敏后的稳定标识。
 
-- Agent 进入业务项目后先检查 repository/project/module shape、cap4k configuration、generator inputs、existing generated/handwritten ownership 和 relevant source/tests；这是一项 cap4k project inspection，不是战略 DDD admission gate。
-- Agent 与用户讨论实现意图后，选择当前支持的 tactical carrier 和 generator input surface。
-- 对 generator-supported structure，agent 先准备/修改 input，再运行 `cap4kPlan` 并审查 plan/diagnostics；不得手写平行 skeleton。
-- Plan 合理后才运行 generation，并审查实际 output ownership/conflicts。
-- Agent 在 checked-in scaffold 或明确 handwritten slot 中实现业务逻辑，不修改 build-owned generated source 承载长期逻辑。
-- Agent 运行与风险相称的 compile/test/runtime checks，并在可用时生成 analyzer evidence；analyzer mismatch 是检查线索，不是自动业务修复。
-- Agent 向用户提交正常工程 change review，说明实际变更、验证、限制和未证明事项；不增加 cap4k-specific custom approval workflow。
+### 先读清单，再取分区
 
-### Drift resistance
+一次执行生成同一份快照的全部分区；按需读取不应重复启动 Gradle，也不能使各分区计算出不同的项目状态。使用 `build/keel/plan.json`、`build/keel/analysis-plan.json`、流水线诊断、受管输出根状态和实际分析产物时遵守各自的结构与证据边界。
 
-- High-risk facts 应由 code-derived capability index、schemas、fixtures 或 validation checks 支撑，而不是只写在 prose 中。
-- Skill validation 必须检查 route uniqueness、progressive loading、stale task/input names、output ownership、Domain Event contract、analyzer authority 和 unsupported capability claims。
-- PR #152 后的 Domain Event generator/runtime contract 是当前事实，不得回退运行时 historical-fact boundary。
-- #27 runnable reference project 和开放 analyzer issues 是独立 evidence/capability work；本能力必须披露其状态，但运行时 skill bundle 不依赖读取 GitHub issue。
+- 默认输出位于 `build/keel/agent/`，至少包含 `manifest.json`、`project.json`、`capabilities.json`、`inputs.json`、`ownership.json`、`runtime.json`、`analysis.json` 与 `diagnostics.json`。具体文件内部结构由 versioned contract 定义。
+- 先读 `manifest.json`：契约与 Keel 版本、快照标识、项目摘要、各分区路径、内容哈希、状态和数量摘要、诊断计数及推荐读取分区。清单不复制分区正文。
+- 选择建模方式与输入时再读 `capabilities`、`inputs` 和 `ownership`，生成失败时读 `diagnostics`，分析时读 `analysis`。清单与分区要明确区分 `ok`、`partial`、`invalid` 和 `unavailable`，不可用时提供稳定原因。
 
-### Delivery boundary
+| 情况 | 快照与退出行为 |
+| --- | --- |
+| 配置或生成输入无效，任务已启动 | 尽可能写出清单、可得分区和 `diagnostics.json`；整体标为 `invalid`，受影响分区注明不可用及原因，非零退出。 |
+| 缺少必需的项目状态 | 尽可能留下 `unavailable` 状态和诊断，非零退出。 |
+| 必需配置有效，非必需分区不可用或不适用 | 例如未配置 `analysis.inputDirs`，整体标为 `partial`，对应分区标为 `unavailable` 并注明原因，成功退出。 |
+| Gradle 在任务注册或启动前失败 | 只有这种情况可完全缺少快照。查 Gradle 失败证据，不声称已读到结构化结果。 |
 
-- 本 change 当前首先解决 #100 的 agent-facing authoring complexity，不自动扩展为组织级 DDD workflow。
-- 用户已确认将 Outcome 重置为 cap4k agent enablement：thin skill 只提供 cap4k-specific guidance，战略 DDD 与组织流程不属于本 change。
-- 完成目标可以通过 bounded end-to-end fixture/dry run 证明 agent 对 cap4k 的操作能力；真实 runnable reference-project 四块闭环仍由 #27 负责。
-- 用户已确认当前 change 同时实现最小 read-only Agent API，并采用 Gradle-first、versioned JSON、manifest-first progressive loading、“无效输入仍落盘诊断快照并非零退出”、“非必需分区缺失时 `partial` 成功”、supported catalog + effective project view，以及默认 external-I/O-safe；MCP adapter 明确延后为独立 change。
-- 用户已确认当前 change 同时完整删除 bootstrap subsystem，不保留简化版或兼容入口；官方 GitHub Template 仍是默认初始化路径，普通 generator ownership/handwritten slots 不受影响。
+### 初始化与已退役的 Bootstrap
+
+新工程按[初始化契约](../project-scaffolding/spec.md)使用 `keel new`，也可手工建立工程结构，无需独立模板仓库。
+
+[原始验收](../../archive/2026-08-02-complete-ddd-authoring-workflow/verification.md)确认 `cap4kBootstrapPlan`、`cap4kBootstrap`、`cap4k.bootstrap` 及对应子系统整体退役。不得恢复专用 API、模块、预设、槽位、根目录标记与守卫、规划器、执行器、渲染器、受管区合并器或文件导出器。示例、测试工程、公开用法、技能和能力目录不依赖旧实现。
+
+旧入口按不存在的能力处理，不提供空任务、别名、自动迁移、旧格式探测或外部代理。退役不能削弱入库骨架的 `ConflictPolicy.SKIP` 或持续再生成对手写内容的保护。
+
+### 验证与交付范围
+
+- 高风险结论由生产事实、结构定义、测试工程或自动检查支撑。技能校验覆盖路由唯一性、按需加载、失效任务与输入名称、源码归属、领域事件的历史事实约束（#152）、分析权限和不支持的能力。
+- #100 关注智能体使用框架的复杂度。可以用限定范围的端到端测试或演练验证操作能力。#27 的可运行参考项目与分析器议题单独追踪，披露证据缺口，不能据此宣称真实项目已完成全流程验证。使用技能不要求在线读取议题。
 
 ## Non-goals
 
-- 不构建或治理 Domain Strategic Workspace。
-- 不强制领域设计文件、迭代 capsule、projection ledger 或额外审批门。
-- 不把 agent 的通用 DDD 推理复制成大量 cap4k rules。
-- 不让 analyzer 自动决定业务语义或改写 generator inputs。
-- 不把 MCP 作为文档数据库、第二套 capability truth 或强制依赖。
-- 不在当前 change 建设通用 skill distribution、自动安装、自动升级或零学习 onboarding 系统。
-- 不在当前 change 修改官方 `cap4k-template` 仓库或向其复制尚未稳定的 skill snapshot。
-- 不以一次性 bootstrap、外部 bootstrap CLI 或兼容 shim 替代已删除的 capability。
-- 不在本 change 中宣称 #27 的真实项目闭环已经完成。
+- 不构建组织级战略设计工作区、通用技能分发、自动安装或升级系统；不向独立模板仓库复制技能快照。
+- MCP 不是构建、CI 或使用 Keel 的前提。首先验证独立于适配器的检查逻辑和 Gradle 的版本化 JSON 契约。未来如单独实现 MCP，可提供项目检查、能力发现、输入与示例查询、规划、生成、分析和诊断；必须复用底层逻辑，与 CLI、Gradle 对同一状态的判断一致。不能只提供文档搜索或复制生成器、运行时和分析器规则。
