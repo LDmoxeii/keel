@@ -278,9 +278,16 @@ class KeelRegenerationTest {
         assertTrue(refused.err.contains(HANDLER))
         assertEquals(lockBefore, Files.readString(projectDir.resolve("keel.lock")))
 
-        Files.writeString(handler, "// resolved\n")
+        for (marker in listOf("<<<<<<< keel:ours", "||||||| keel:base", "=======", ">>>>>>> keel:theirs")) {
+            Files.writeString(handler, "    $marker\n")
+            assertEquals(3, update(projectDir).exit, marker)
+            assertEquals(3, accept(projectDir).exit, marker)
+            assertEquals(lockBefore, Files.readString(projectDir.resolve("keel.lock")))
+        }
+        Files.writeString(handler, "/*\n    ========== report\n*/\n")
         val accepted = accept(projectDir)
         assertEquals(0, accepted.exit, accepted.err)
+        assertEquals(0, update(projectDir).exit)
         val lock = KeelLockCodec.read(projectDir.resolve("keel.lock"))!!
         assertEquals(Digests.sha256File(handler), lock.outputs.single { it.path == HANDLER }.merged)
         assertTrue(lock.fingerprint.startsWith("sha256:"))

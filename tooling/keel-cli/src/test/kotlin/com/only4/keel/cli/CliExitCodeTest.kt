@@ -39,6 +39,12 @@ class CliExitCodeTest {
         }
 
         assertTrue(complete())
+        Files.writeString(file, "/*\n    ========== report\n*/\n$clean")
+        assertTrue(complete())
+        assertTrue(verifyProject(project, emptyList(), "test", false, System.err).conflicts.isEmpty())
+        Files.writeString(file, "    ||||||| keel:base\n$clean")
+        assertEquals(3, verifyProject(project, emptyList(), "test", false, System.err).exitCode)
+        assertFalse(complete())
         Files.writeString(file, "    <<<<<<< ours\nclass Item\n    =======\nclass Other\n    >>>>>>> theirs\n")
         val report = verifyProject(project, emptyList(), "test", false, System.err)
         assertEquals(3, report.exitCode)
