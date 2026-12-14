@@ -8,6 +8,12 @@ plugins {
     `java-gradle-plugin`
 }
 
+// 再生成引擎及其私有依赖仅供隔离 Worker 使用，不发布到插件运行类路径。
+val regenerationWorker by configurations.creating {
+    isCanBeConsumed = false
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+}
+
 dependencies {
     implementation(gradleApi())
     implementation(gradleKotlinDsl())
@@ -15,7 +21,9 @@ dependencies {
     implementation(project(":generator:keel-generator-agent"))
     implementation(project(":generator:keel-generator-config"))
     implementation(project(":generator:keel-generator-core"))
-    implementation(project(":regeneration:keel-regeneration"))
+    compileOnly(project(":regeneration:keel-regeneration"))
+    testImplementation(project(":regeneration:keel-regeneration"))
+    regenerationWorker(project(":regeneration:keel-regeneration"))
     testImplementation(project(":generator:plan:keel-generator-plan-aggregate"))
     testImplementation(project(":generator:diagram:keel-generator-diagram"))
     testImplementation(project(":generator:keel-generator-renderer-api"))
@@ -68,6 +76,12 @@ kotlin {
 
 tasks.withType<Test>().configureEach {
     timeout.set(Duration.ofMinutes(60))
+}
+
+tasks.processResources {
+    from(regenerationWorker - configurations.runtimeClasspath.get()) {
+        into("META-INF/keel-worker")
+    }
 }
 
 val functionalRepoDir = rootProject.layout.buildDirectory.dir("functional-repo")
