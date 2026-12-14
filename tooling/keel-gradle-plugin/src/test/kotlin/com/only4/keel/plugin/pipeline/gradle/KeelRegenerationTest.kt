@@ -1387,6 +1387,7 @@ class KeelRegenerationTest {
         fun gradle(task: String) = FunctionalFixtureSupport.runner(
             dir, task, "--offline", "--max-workers=2", "--no-configuration-cache",
         ).apply {
+            assertTrue(pluginClasspath.none { it.name.startsWith("kotlin-compiler-embeddable-") })
             withPluginClasspath(listOf(java.io.File(System.getProperty("keel.plugin.jar"))) + pluginClasspath.filter { it.isFile })
         }
         gradle("keelUpdate").build()
@@ -1418,6 +1419,14 @@ class KeelRegenerationTest {
         gradle("keelUpdate").build()
         assertEquals(Files.readString(stale), Files.readString(order))
         assertTrue(path in KeelLockCodec.read(lock)!!.outputsByPath)
+        gradle("keelAccept").build()
+        val accepted = Files.readString(lock)
+        val valid = Files.readString(order)
+        Files.writeString(order, "<<<<<<< keel:ours\n$valid")
+        val conflict = gradle("keelUpdate").buildAndFail().output
+        assertTrue(conflict.contains("conflict markers found: [$path]; keel.lock unchanged"), conflict)
+        assertEquals(accepted, Files.readString(lock))
+        Files.writeString(order, valid)
         gradle("keelGenerateSources").build()
         assertFalse(Files.exists(stale))
         assertTrue(Files.exists(order))
