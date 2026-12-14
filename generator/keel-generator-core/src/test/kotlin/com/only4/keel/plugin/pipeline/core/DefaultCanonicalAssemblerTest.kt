@@ -56,7 +56,6 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import java.sql.Types
 
@@ -3479,7 +3478,6 @@ class DefaultCanonicalAssemblerTest {
                                     nullable = false,
                                     comment = "所属视频",
                                     referenceTable = "video_post",
-                                    explicitRelationType = "MANY_TO_ONE",
                                 ),
                                 DbColumnSnapshot("label", "VARCHAR", "String", false),
                             ),
@@ -3528,409 +3526,69 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects local lazy override on owned direct parent binding`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("title", "VARCHAR", "String", false),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                            DbTableSnapshot(
-                                tableName = "video_post_item",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot(
-                                        name = "video_post_id",
-                                        dbType = "BIGINT",
-                                        kotlinType = "Long",
-                                        nullable = false,
-                                        referenceTable = "video_post",
-                                        lazy = true,
-                                    ),
-                                    DbColumnSnapshot("label", "VARCHAR", "String", false),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                                parentTable = "video_post",
-                                aggregateRoot = false,
-                            ),
-                        )
-                    )
-                )
-            )
+    fun `aggregate references preserve id names and nullability without creating navigation properties`() {
+        val id = column("id", "VARCHAR", "String", false, primaryKey = true)
+        val result = assembleAggregate(
+            baseAggregateConfig(),
+            listOf(
+                table(name = "user_profile", columns = listOf(id), primaryKey = listOf("id"), aggregateRoot = true),
+                table(
+                    name = "content",
+                    columns = listOf(
+                        id,
+                        column("author", "VARCHAR", "String", false),
+                        column("author_id", "VARCHAR", "String", false, references = "UserProfile"),
+                        column("userProfileId", "VARCHAR", "String", true, references = "UserProfile"),
+                    ),
+                    primaryKey = listOf("id"),
+                    aggregateRoot = true,
+                ),
+            ),
+        )
+        val fields = result.model.entities.single { it.name == "Content" }.fields.associateBy { it.name }
+        assertEquals("String", fields.getValue("author").type)
+        for ((name, nullable) in mapOf("authorId" to false, "userProfileId" to true)) {
+            assertEquals("com.acme.demo.domain.aggregates.user_profile.UserProfileId", fields.getValue(name).type)
+            assertEquals(nullable, fields.getValue(name).nullable)
         }
-
-        assertEquals(
-            "owned parent-child direct parent binding does not allow local lazy override: video_post_item.video_post_id",
-            error.message,
-        )
+        assertTrue(result.model.aggregateRelations.isEmpty())
     }
 
     @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects ambiguous parent child join columns`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                            DbTableSnapshot(
-                                tableName = "video_post_item",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("video_post_id", "BIGINT", "Long", false, referenceTable = "video_post"),
-                                    DbColumnSnapshot("source_video_post_id", "BIGINT", "Long", false, referenceTable = "video_post"),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                                parentTable = "video_post",
-                                aggregateRoot = false,
-                            ),
-                        )
-                    )
-                )
+    fun `owned collections reject duplicate and scalar names after normalization`() {
+        fun collision(scalar: String, vararg children: String): String {
+            val id = column("id", "BIGINT", "Long", false, primaryKey = true)
+            val parent = table(
+                name = "video_post",
+                columns = listOf(id, column(scalar, "VARCHAR", "String", false)),
+                primaryKey = listOf("id"),
             )
+            val tables = children.map { child ->
+                table(
+                    name = "video_post_$child",
+                    parentTable = "video_post",
+                    columns = listOf(id, column("video_post_id", "BIGINT", "Long", false, parentRef = true)),
+                    primaryKey = listOf("id"),
+                    aggregateRoot = false,
+                )
+            }
+            return assertThrows(IllegalArgumentException::class.java) {
+                assembleAggregate(aggregateProjectConfig(), listOf(parent) + tables)
+            }.message.orEmpty()
         }
-
-        assertEquals("ambiguous parent reference columns for table video_post_item -> video_post: source_video_post_id, video_post_id", error.message)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects conflicting explicit relation type on parent reference`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                            DbTableSnapshot(
-                                tableName = "video_post_item",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot(
-                                        name = "video_post_id",
-                                        dbType = "BIGINT",
-                                        kotlinType = "Long",
-                                        nullable = false,
-                                        explicitRelationType = "ONE_TO_ONE",
-                                        referenceTable = "video_post",
-                                    ),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                                parentTable = "video_post",
-                                aggregateRoot = false,
-                            ),
-                        )
-                    )
-                )
-            )
-        }
-
         assertEquals(
-            "parent reference relation type must be MANY_TO_ONE in first slice: video_post_item.video_post_id -> video_post = ONE_TO_ONE",
-            error.message,
+            "aggregate relation field collision: VideoPost.items -> VideoPostItem [ONE_TO_MANY], VideoPostItems [ONE_TO_MANY]",
+            collision("title", "item", "items"),
         )
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler defaults reference without explicit relation to many to one`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("author_id", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "user_profile",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
-        )
-
-        val relation = result.model.aggregateRelations.single()
-        assertEquals(AggregateRelationType.MANY_TO_ONE, relation.relationType)
-        assertEquals("author", relation.fieldName)
-        assertEquals("UserProfile", relation.targetEntityName)
-        assertEquals(AggregateFetchType.EAGER, relation.fetchType)
-        assertEquals(false, relation.nullable)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler preserves fk nullability on many to one relation`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("author_id", "BIGINT", "Long", true, referenceTable = "user_profile"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "user_profile",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
-        )
-
-        assertEquals(true, result.model.aggregateRelations.single().nullable)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler strips camel case id suffixes without losing shape`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("authorId", "BIGINT", "Long", false, referenceTable = "author_profile"),
-                                DbColumnSnapshot("userProfileId", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "author_profile",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "user_profile",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
-        )
-
         assertEquals(
-            listOf(
-                "author|AuthorProfile",
-                "userProfile|UserProfile",
-            ).sorted(),
-            result.model.aggregateRelations
-                .map { "${it.fieldName}|${it.targetEntityName}" }
-                .sorted(),
+            "aggregate relation field collides with entity field: VideoPost.items -> VideoPostItem [ONE_TO_MANY]",
+            collision("items", "item"),
         )
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler does not treat reference columns as scalar field collisions`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("author", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "user_profile",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
+        assertEquals(
+            "aggregate relation field name coverImages conflicts with scalar field on table video_post: " +
+                "VideoPost.coverImages -> VideoPostCoverImage [ONE_TO_MANY]",
+            collision("cover_images", "cover_image"),
         )
-
-        val relation = result.model.aggregateRelations.single()
-        assertEquals("author", relation.fieldName)
-        assertEquals("UserProfile", relation.targetEntityName)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler maps explicit one to one relation metadata`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot(
-                                    name = "cover_Id",
-                                    dbType = "BIGINT",
-                                    kotlinType = "Long",
-                                    nullable = false,
-                                    explicitRelationType = "ONE_TO_ONE",
-                                    lazy = true,
-                                    referenceTable = "media_asset",
-                                ),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "media_asset",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
-        )
-
-        val relation = result.model.aggregateRelations.single()
-        assertEquals(AggregateRelationType.ONE_TO_ONE, relation.relationType)
-        assertEquals("cover", relation.fieldName)
-        assertEquals("MediaAsset", relation.targetEntityName)
-        assertEquals(AggregateFetchType.LAZY, relation.fetchType)
-        assertEquals(false, relation.nullable)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler preserves bounded join column nullability for explicit many to one and one to one`() {
-        val result = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot(
-                                    name = "author_id",
-                                    dbType = "BIGINT",
-                                    kotlinType = "Long",
-                                    nullable = false,
-                                    explicitRelationType = "MANY_TO_ONE",
-                                    referenceTable = "user_profile",
-                                ),
-                                DbColumnSnapshot(
-                                    name = "cover_id",
-                                    dbType = "BIGINT",
-                                    kotlinType = "Long",
-                                    nullable = true,
-                                    explicitRelationType = "ONE_TO_ONE",
-                                    referenceTable = "media_asset",
-                                ),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "user_profile",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                        DbTableSnapshot(
-                            tableName = "media_asset",
-                            comment = "",
-                            columns = listOf(DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true)),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
-        )
-
-        val manyToOne = result.model.aggregateRelations.first { it.relationType == AggregateRelationType.MANY_TO_ONE }
-        assertEquals(emptyList<AggregateCascadeType>(), manyToOne.cascadeTypes)
-        assertEquals(false, manyToOne.orphanRemoval)
-        assertEquals(false, manyToOne.joinColumnNullable)
-
-        val oneToOne = result.model.aggregateRelations.first { it.relationType == AggregateRelationType.ONE_TO_ONE }
-        assertEquals(emptyList<AggregateCascadeType>(), oneToOne.cascadeTypes)
-        assertEquals(false, oneToOne.orphanRemoval)
-        assertEquals(true, oneToOne.joinColumnNullable)
     }
 
     @Test
@@ -4158,40 +3816,6 @@ class DefaultCanonicalAssemblerTest {
                 .map { "${it.ownerEntityName}|${it.fieldName}|${it.targetEntityName}|${it.relationType}" }
                 .sorted(),
         )
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects unsupported many to many relation metadata`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot(
-                                        name = "tag_id",
-                                        dbType = "BIGINT",
-                                        kotlinType = "Long",
-                                        nullable = false,
-                                        explicitRelationType = "MANY_TO_MANY",
-                                        referenceTable = "tag",
-                                    )
-                                ),
-                                primaryKey = listOf("tag_id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                        )
-                    )
-                )
-            )
-        }
-
-        assertEquals("unsupported aggregate relation type in first slice: MANY_TO_MANY", error.message)
     }
 
     @Test
@@ -4623,144 +4247,6 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects relation field name collisions`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("author_id", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                                    DbColumnSnapshot("author_ID", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                            DbTableSnapshot(
-                                tableName = "user_profile",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                        )
-                    )
-                )
-            )
-        }
-
-        assertEquals("aggregate relation field collision: VideoPost.author -> UserProfile [MANY_TO_ONE]", error.message)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects relation field names that collide with entity fields`() {
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("author", "VARCHAR", "String", false),
-                                    DbColumnSnapshot("author_id", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                            DbTableSnapshot(
-                                tableName = "user_profile",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                        )
-                    )
-                )
-            )
-        }
-
-        assertEquals("aggregate relation field collides with entity field: VideoPost.author -> UserProfile [MANY_TO_ONE]", error.message)
-    }
-
-    @Test
-    @Disabled("stale relation metadata contract removed by Task 4 redesign")
-    fun `assembler rejects relation field names that collide with db camelized entity fields`() {
-        val scalarOnlyAssembly = DefaultCanonicalAssembler().assemble(
-            aggregateProjectConfig(),
-            listOf(
-                DbSchemaSnapshot(
-                    tables = listOf(
-                        DbTableSnapshot(
-                            tableName = "video_post",
-                            comment = "",
-                            columns = listOf(
-                                DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                DbColumnSnapshot("cover_profile", "VARCHAR", "String", false),
-                            ),
-                            primaryKey = listOf("id"),
-                            uniqueConstraints = emptyList(),
-                        ),
-                    )
-                )
-            )
-        )
-        val coverProfile = scalarOnlyAssembly.model.entities.single().fields.single { it.columnName == "cover_profile" }
-        assertEquals("coverProfile", coverProfile.name)
-
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            DefaultCanonicalAssembler().assemble(
-                aggregateProjectConfig(),
-                listOf(
-                    DbSchemaSnapshot(
-                        tables = listOf(
-                            DbTableSnapshot(
-                                tableName = "video_post",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                    DbColumnSnapshot("cover_profile", "VARCHAR", "String", false),
-                                    DbColumnSnapshot("cover_profile_id", "BIGINT", "Long", false, referenceTable = "user_profile"),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                            DbTableSnapshot(
-                                tableName = "user_profile",
-                                comment = "",
-                                columns = listOf(
-                                    DbColumnSnapshot("id", "BIGINT", "Long", false, isPrimaryKey = true),
-                                ),
-                                primaryKey = listOf("id"),
-                                uniqueConstraints = emptyList(),
-                            ),
-                        )
-                    )
-                )
-            )
-        }
-
-        assertTrue(
-            error.message!!.contains("relation field name coverProfile conflicts with scalar field on table video_post")
-        )
-    }
-
-    @Test
     fun `filtered out relation targets are skipped instead of failing assembly`() {
         val assembly = DefaultCanonicalAssembler().assemble(
             aggregateProjectConfig(),
@@ -4880,8 +4366,6 @@ class DefaultCanonicalAssemblerTest {
         columnSize: Int? = defaultTestColumnSize(dbType),
         // Active relation-contract tests should use parentRef/references directly.
         referenceTable: String? = null,
-        explicitRelationType: String? = null,
-        lazy: Boolean? = null,
     ): DbColumnSnapshot = com.only4.keel.plugin.pipeline.api.DbColumnSnapshot(
         name = name,
         dbType = dbType,
