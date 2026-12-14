@@ -37,11 +37,13 @@ class ThreeWayMerger {
 }
 
 object ConflictMarkerScanner {
-    private val markers = listOf("<<<<<<<", "=======", ">>>>>>>")
+    private val labelledMarkers = listOf("<<<<<<<", "|||||||", ">>>>>>>")
 
     fun hasMarkers(content: String): Boolean = content.lineSequence().any { line ->
-        val trimmed = line.trimStart()
-        markers.any { marker -> trimmed.startsWith(marker) }
+        val trimmed = line.trim()
+        trimmed == "=======" || labelledMarkers.any { marker ->
+            trimmed.startsWith(marker) && (trimmed.length == marker.length || trimmed[marker.length].isWhitespace())
+        }
     }
 
     fun hasMarkers(path: Path): Boolean =
