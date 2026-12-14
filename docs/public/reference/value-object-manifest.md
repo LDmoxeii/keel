@@ -1,6 +1,12 @@
 # Value Object Manifest
 
-Value Object 输入通过 `types.valueObjectManifests` 配置。
+先判断领域语义，再决定是否需要生成。领域值对象表达有名称的业务概念，没有独立的实体身份，按业务属性判等，通常不可变。它不必持久化、归属某个聚合、成为实体字段或被使用多次。只在退款行为中出现一次的 `RefundDecision` 也可以是值对象，直接用 Kotlin 表达即可。
+
+“可复用”是能力，不是使用次数的门槛。命令、查询响应、事件等可以与值对象共用字段结构，但消息不会因为不可变或按值判等就自动成为领域值对象。
+
+下文描述清单格式，不是模型切片的类型语法。省略持久化投影不会默认生成 JSON 转换器；这不等于可以把任意值对象直接映射为数据库列。不要把清单的 `aggregates`、`persistence` 键照搬到 `types.<名称>` 下。
+
+模型切片用 `types.<名称>.kind: value-object` 声明值对象。下面的 `types.valueObjectManifests` 是 `keel.yaml` 中的清单路径列表。配置该列表不等于为模型中的同名类型补齐持久化映射，参见 [Bill.total 的已知限制](https://github.com/LDmoxeii/keel/issues/247)。
 
 ```yaml
 types:
@@ -95,7 +101,7 @@ JSON projection 只把整个 Value Object 映射为一个数据库 attribute。�
 
 ## 常见检查
 
-- 配置 value-object manifest 时，`types.valueObjectManifests.files` 不能为空。
+- 在 `keel.yaml` 中直接为 `types.valueObjectManifests` 列出清单路径，不增加 `files` 层。
 - 同一个 shared Value Object name 不能重复。
 - 同一个 aggregate owner 下的 Value Object name 不能重复。
 - `aggregates` 最多声明一个 owner。
