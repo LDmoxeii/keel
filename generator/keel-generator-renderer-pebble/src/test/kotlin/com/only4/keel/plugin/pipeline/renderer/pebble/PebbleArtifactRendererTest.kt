@@ -992,34 +992,7 @@ class PebbleArtifactRendererTest {
     }
 
     @Test
-    fun `aggregate projection and schema templates render normalized field-like types`() {
-        val projectionContent = renderTemplate(
-            templateId = "aggregate_projection/entity.kt.peb",
-            outputPath = "demo-adapter/build/generated/keel/main/kotlin/com/acme/demo/adapter/application/projections/video_post/VideoPostProjection.kt",
-            context = mapOf(
-                "packageName" to "com.acme.demo.adapter.application.projections.video_post",
-                "typeName" to "VideoPostProjection",
-                "entityJpa" to mapOf(
-                    "entityEnabled" to true,
-                    "tableName" to "video_post",
-                ),
-                "hasConverterFields" to false,
-                "imports" to listOf("com.acme.demo.domain.aggregates.video_post.enums.VideoPostStatus"),
-                "scalarFields" to entityScalarFields(
-                    mapOf(
-                        "name" to "status",
-                        "type" to "com.acme.demo.domain.aggregates.video_post.enums.VideoPostStatus",
-                        "renderedType" to "VideoPostStatus",
-                        "nullable" to false,
-                        "propertyNullable" to false,
-                        "columnName" to "status",
-                        "isId" to false,
-                        "converterClassRef" to null,
-                    ),
-                ),
-                "relationFields" to emptyList<Map<String, Any?>>(),
-            ),
-        )
+    fun `schema template renders normalized field-like types`() {
         val schemaContent = renderTemplate(
             templateId = "aggregate/schema.kt.peb",
             outputPath = "demo-domain/src/main/kotlin/com/acme/demo/domain/_share/meta/video_post/SVideoPost.kt",
@@ -1043,12 +1016,8 @@ class PebbleArtifactRendererTest {
                 ),
             ),
         )
-        assertReadableKotlin(projectionContent)
         assertReadableKotlin(schemaContent)
-        assertTrue(projectionContent.contains("status: VideoPostStatus"))
-        assertTrue(projectionContent.contains("var status: VideoPostStatus = status"))
         assertTrue(schemaContent.contains("val status: Field<VideoPostStatus>"))
-        assertFalse(projectionContent.contains("status: com.acme.demo"))
         assertFalse(schemaContent.contains("Field<com.acme.demo"))
     }
 
@@ -1898,137 +1867,6 @@ class PebbleArtifactRendererTest {
         assertTrue(content.contains("@Entity"))
         assertFalse(content.contains("analysis.metadata"))
         assertFalse(content.contains(legacyAggregateCall))
-    }
-
-    @Test
-    fun `aggregate projection template renders scalar jpa projection without relation graph`() {
-        val content = renderTemplate(
-            templateId = "aggregate_projection/entity.kt.peb",
-            outputPath = "demo-adapter/build/generated/keel/main/kotlin/com/acme/demo/adapter/application/projections/category/CategoryProjection.kt",
-            context = mapOf(
-                "packageName" to "com.acme.demo.adapter.application.projections.category",
-                "typeName" to "CategoryProjection",
-                "entityJpa" to mapOf(
-                    "entityEnabled" to true,
-                    "tableName" to "category",
-                ),
-                "hasConverterFields" to true,
-                "imports" to emptyList<String>(),
-                "scalarFields" to entityScalarFields(
-                    mapOf(
-                        "name" to "id",
-                        "type" to "Long",
-                        "nullable" to false,
-                        "propertyNullable" to false,
-                        "columnName" to "id",
-                        "isId" to true,
-                        "converterTypeRef" to null,
-                        "converterClassRef" to null,
-                    ),
-                    mapOf(
-                        "name" to "name",
-                        "type" to "String",
-                        "nullable" to false,
-                        "propertyNullable" to false,
-                        "columnName" to "name",
-                        "isId" to false,
-                        "converterTypeRef" to null,
-                        "converterClassRef" to "com.acme.demo.NameConverter",
-                    ),
-                    mapOf(
-                        "name" to "version",
-                        "type" to "Int",
-                        "nullable" to false,
-                        "propertyNullable" to false,
-                        "columnName" to "version",
-                        "isId" to false,
-                        "converterTypeRef" to null,
-                        "converterClassRef" to null,
-                    ),
-                ),
-                "relationFields" to listOf(
-                    mapOf(
-                        "name" to "parent",
-                        "relationType" to "MANY_TO_ONE",
-                        "targetTypeRef" to "CategoryProjection",
-                    )
-                ),
-            ),
-        )
-
-        assertReadableKotlin(content)
-        assertMaintainableTemplateSource("aggregate_projection/entity.kt.peb")
-        assertTrue(content.contains("@Entity"))
-        assertTrue(content.contains("""@Table(name = "category")"""))
-        assertTrue(content.contains("@Id"))
-        assertFalse(content.contains("@Version"))
-        assertTrue(content.contains("""@Column(name = "name")"""))
-        assertTrue(content.contains("import com.acme.demo.NameConverter"))
-        assertTrue(content.contains("@Convert(converter = NameConverter::class)"))
-        assertTrue(
-            content.contains(
-                """@Column(name = "name")
-    @Convert(converter = NameConverter::class)
-    var name: String = name"""
-            ),
-            "Projection converter annotation should stay adjacent to the column and property declaration."
-        )
-        assertFalse(content.contains("@Convert(converter = com.acme.demo.NameConverter::class)"))
-        assertTrue(content.contains("var name: String = name"))
-        assertFalse(content.contains("ManyToOne"))
-        assertFalse(content.contains("OneToMany"))
-        assertFalse(content.contains("OneToOne"))
-        assertFalse(content.contains("var parent"))
-    }
-
-    @Test
-    fun `aggregate projection template respects disabled jpa entity metadata`() {
-        val content = renderTemplate(
-            templateId = "aggregate_projection/entity.kt.peb",
-            outputPath = "demo-adapter/build/generated/keel/main/kotlin/com/acme/demo/adapter/application/projections/category/CategoryProjection.kt",
-            context = mapOf(
-                "packageName" to "com.acme.demo.adapter.application.projections.category",
-                "typeName" to "CategoryProjection",
-                "entityJpa" to mapOf(
-                    "entityEnabled" to false,
-                    "tableName" to "category",
-                ),
-                "hasConverterFields" to true,
-                "imports" to emptyList<String>(),
-                "scalarFields" to entityScalarFields(
-                    mapOf(
-                        "name" to "id",
-                        "type" to "Long",
-                        "nullable" to false,
-                        "propertyNullable" to false,
-                        "columnName" to "id",
-                        "isId" to true,
-                        "converterClassRef" to null,
-                    ),
-                    mapOf(
-                        "name" to "name",
-                        "type" to "String",
-                        "nullable" to false,
-                        "propertyNullable" to false,
-                        "columnName" to "name",
-                        "isId" to false,
-                        "converterClassRef" to "com.acme.demo.NameConverter",
-                    ),
-                ),
-                "relationFields" to emptyList<Map<String, Any?>>(),
-            ),
-        )
-
-        assertReadableKotlin(content)
-        assertFalse(content.contains("jakarta.persistence"))
-        assertFalse(content.contains("@Entity"))
-        assertFalse(content.contains("@Table"))
-        assertFalse(content.contains("@Id"))
-        assertFalse(content.contains("@Version"))
-        assertFalse(content.contains("@Column"))
-        assertFalse(content.contains("@Convert"))
-        assertTrue(content.contains("class CategoryProjection("))
-        assertTrue(content.contains("var name: String = name"))
     }
 
     @Test

@@ -10,7 +10,6 @@ import com.only4.keel.plugin.pipeline.api.PipelineRunner
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.generator.aggregate.AggregateArtifactPlanner
-import com.only4.keel.plugin.pipeline.generator.aggregate.AggregateProjectionArtifactPlanner
 import com.only4.keel.plugin.pipeline.generator.aggregate.EnumManifestArtifactPlanner
 import com.only4.keel.plugin.pipeline.generator.design.DesignCapabilityArtifactPlanner
 import com.only4.keel.plugin.pipeline.generator.design.DesignCapabilityHandlerArtifactPlanner
@@ -79,7 +78,6 @@ object KeelPipeline {
         ValueObjectArtifactPlanner(),
         EnumManifestArtifactPlanner(),
         AggregateArtifactPlanner(),
-        AggregateProjectionArtifactPlanner(),
     )
 
     fun analysisGeneratorProviders(): List<GeneratorProvider> = listOf(

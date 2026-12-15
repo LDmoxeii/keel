@@ -33,7 +33,10 @@ class PresetTemplateResolver(
             val resource = classLoader.getResource("keel/$templateId")
                 ?: classLoader.getResource("cap4k/$templateId")
                 ?: throw IllegalArgumentException("Addon template not found: keel/$templateId")
-            return resource.readText()
+            // A daemon-wide JarURLConnection cache would outlive the extension
+            // classloader and keep the installed add-on locked on Windows.
+            val connection = resource.openConnection().apply { useCaches = false }
+            return connection.getInputStream().bufferedReader().use { it.readText() }
         }
 
         val resourcePath = "presets/$preset/$templateId"
