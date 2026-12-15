@@ -600,9 +600,10 @@ data class AggregateDiagnostics(
 
 data class PipelineDiagnostics(
     val aggregate: AggregateDiagnostics? = null,
+    val outputConflict: String? = null,
 )
 
-class PipelineDiagnosticsException(
+open class PipelineDiagnosticsException(
     message: String,
     val diagnostics: PipelineDiagnostics,
     cause: Throwable? = null,
@@ -656,6 +657,7 @@ data class ArtifactAddonContext(
     val model: CanonicalModel,
     val options: Map<String, Any?> = emptyMap(),
     val modelInputs: List<ArtifactModelInput> = emptyList(),
+    val localInputs: Map<String, ByteArray> = emptyMap(),
 )
 
 data class RenderedArtifact(

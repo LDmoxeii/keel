@@ -594,6 +594,27 @@ class DefaultPipelineRunnerTest {
     }
 
     @Test
+    fun `rebasing a skipped addon over built-in output conflicts before rendering`() {
+        val source = ArtifactPlanItem(
+            generatorId = "command", moduleRole = "app", templateId = "design/command.kt.peb",
+            outputPath = "src/Command.kt", conflictPolicy = ConflictPolicy.SKIP,
+        )
+        val addon = source.copy(templateId = "addons/sample-addon/custom.kt.peb", outputPath = "other.kt")
+        val error = assertThrows(OutputOwnershipConflict::class.java) {
+            runWithCapturedPlanItems(
+                plannedItems = listOf(source),
+                addonProviders = listOf(addonProvider("sample-addon", listOf(addon))),
+                config = configuredConfig(),
+                transformPlanItem = { if (it == addon) it.copy(outputPath = "src/./Command.kt") else it },
+            )
+        }
+        val conflict = requireNotNull(error.diagnostics.outputConflict)
+        assertTrue(conflict.contains("src/Command.kt"))
+        assertTrue(conflict.contains("design/command.kt.peb"))
+        assertTrue(conflict.contains("addons/sample-addon/custom.kt.peb"))
+    }
+
+    @Test
     fun `duplicate addon provider ids fail fast`() {
         val first = addonProvider("duplicate-addon", emptyList())
         val second = addonProvider("duplicate-addon", emptyList())

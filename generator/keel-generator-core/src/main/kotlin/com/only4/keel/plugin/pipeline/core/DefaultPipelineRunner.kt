@@ -16,6 +16,7 @@ import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.renderer.api.ArtifactRenderer
 import com.only4.keel.plugin.pipeline.source.model.ModelSchemaSourceProvider
+import java.nio.file.Path
 
 class DefaultPipelineRunner(
     private val sources: List<SourceProvider>,
@@ -25,10 +26,14 @@ class DefaultPipelineRunner(
     private val exporter: ArtifactExporter,
     private val transformPlanItem: (ArtifactPlanItem) -> ArtifactPlanItem = { it },
     private val includePlanItem: (ArtifactPlanItem) -> Boolean = { true },
-    private val artifactAddons: List<PipelineContributionBinding<ArtifactAddonProvider>> = emptyList(),
+    artifactAddons: List<PipelineContributionBinding<ArtifactAddonProvider>> = emptyList(),
+    private val projectDir: Path? = null,
 ) : PipelineRunner {
+    private val artifactAddons = artifactAddons.sortedWith(compareBy({ it.extensionId }, { it.contribution.id }))
+
     override fun run(config: ProjectConfig): PipelineResult {
         validateAddonProviders(config)
+        val localInputs = declaredAddonInputs(config, artifactAddons).groupBy { it.owner }
 
         val configuredGeneratorIds = config.generators.keys
         val installedGeneratorIds = generators.map { it.id }.toSet()
@@ -65,6 +70,10 @@ class DefaultPipelineRunner(
         }
         val addonPlanItems = artifactAddons.flatMap { binding ->
             val provider = binding.contribution
+            val owner = ArtifactAddonId(binding.extensionId, provider.id)
+            val files = localInputs[owner].orEmpty().associate { file ->
+                file.path to file.read(requireNotNull(projectDir) { "Project directory required for $owner" })
+            }
             val providerOptions = config.pipelineExtensions[binding.extensionId]
                 ?.contributions
                 ?.get(provider.id)
@@ -76,7 +85,8 @@ class DefaultPipelineRunner(
                         config = config,
                         model = model,
                         options = providerOptions,
-                        modelInputs = inputs[ArtifactAddonId(binding.extensionId, provider.id)].orEmpty()
+                        localInputs = files,
+                        modelInputs = inputs[owner].orEmpty()
                             .map { ArtifactModelInput(it.file, it.path, it.content) },
                     )
                 )
@@ -87,18 +97,22 @@ class DefaultPipelineRunner(
                 )
             }.also { items ->
                 items.forEach { item -> validateAddonTemplateNamespace(item, provider.id) }
-            }.map { item -> ProvenancedPlanItem(item, addonProviderId = provider.id) }
+            }.map { item -> ProvenancedPlanItem(item, addon = owner) }
         }
 
-        val planItems = (builtInPlanItems + addonPlanItems)
+        val effective = (builtInPlanItems + addonPlanItems)
             .map { item -> item.copy(planItem = transformPlanItem(item.planItem)) }
             .filter { item -> includePlanItem(item.planItem) }
             .onEach { item ->
-                item.addonProviderId?.let { providerId ->
-                    validateAddonTemplateNamespace(item.planItem, providerId)
+                item.addon?.let { addon ->
+                    validateAddonTemplateNamespace(item.planItem, addon.contributionId)
                 }
             }
-            .map { resolveConflictPolicy(it, config) }
+        checkOutputOwnership(effective.map { item ->
+            val owner = item.addon?.let { "${it.extensionId}/${it.contributionId}" } ?: item.originalGeneratorId
+            item.planItem.outputPath to "$owner (${item.planItem.templateId})"
+        })
+        val planItems = effective.map { resolveConflictPolicy(it, config) }
 
         val renderedArtifacts = renderer.render(planItems, config)
         val writtenPaths = exporter.export(renderedArtifacts)
@@ -163,7 +177,7 @@ class DefaultPipelineRunner(
     }
 
     private fun ProvenancedPlanItem.isBuiltInObservationOutput(): Boolean {
-        if (addonProviderId != null) {
+        if (addon != null) {
             return false
         }
 
@@ -184,7 +198,7 @@ class DefaultPipelineRunner(
 
     private data class ProvenancedPlanItem(
         val planItem: ArtifactPlanItem,
-        val addonProviderId: String? = null,
+        val addon: ArtifactAddonId? = null,
         val originalGeneratorId: String = planItem.generatorId,
         val originalTemplateId: String = planItem.templateId,
     ) {

@@ -6,6 +6,7 @@ import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.config.KeelProjectConfig
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
+import com.only4.keel.plugin.pipeline.core.declaredAddonInputs
 import com.only4.keel.plugin.pipeline.core.safeTemplateId
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -144,8 +145,15 @@ class GenerationInputs(private val loaded: KeelProjectConfig, private val plugin
             plugins.map(Digests::sha256File).toSortedSet().forEach { fields.addAll(listOf("plugin", it)) }
             val parent = PipelineExtensionLoader::class.java.classLoader
             PipelineExtensionLoader.classLoader(plugins.map(Path::toFile), parent).use { loader ->
-                PipelineExtensionLoader.load(loader).providers.map { it.descriptor }.sortedBy { it.id }.forEach {
+                val extensions = PipelineExtensionLoader.load(loader)
+                extensions.providers.map { it.descriptor }.forEach {
                     fields.addAll(listOf("extension", it.id, it.spiVersion.toString()))
+                }
+                declaredAddonInputs(loaded.config, extensions.artifactAddons).forEach { input ->
+                    fields.addAll(listOf(
+                        "addon-input", input.owner.extensionId, input.owner.contributionId,
+                        input.path, Digests.sha256(input.read(root)),
+                    ))
                 }
             }
         }

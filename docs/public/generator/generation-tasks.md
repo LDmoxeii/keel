@@ -90,7 +90,7 @@ keelAnalysisPlan -> keelAnalysisGenerate
 
 ## keelUpdate
 
-`keelUpdate` 是再生成入口。它和 CLI `keel update` 允许配置、模型和 codegen 尚未提交。`keel.lock/v2` 用生成器坐标与版本、配置原始字节、规范模型、codegen 文件与插件内容计算生成指纹；记录模型 add-on 的扩展与贡献 ID、受管源码的最终哈希和抑制路径，不记录提交号。跨 CLI 和 Gradle 使用时，`--plugin` 应提供与 `keelPipeline` 解析结果相同的全部 JAR（包括传递依赖）；文件所在目录和参数顺序不影响指纹。将锁、输入和代码一起提交，Keel 不修改 Git 索引。
+`keelUpdate` 是再生成入口。它和 CLI `keel update` 允许配置、模型和 codegen 尚未提交。`keel.lock/v2` 用生成器坐标与版本、配置原始字节、规范模型、codegen 文件、插件内容及[扩展声明的本地文件](../reference/gradle-plugin.md#扩展使用本地文件)计算生成指纹；记录模型 add-on 的扩展与贡献 ID、受管源码的最终哈希和抑制路径，不记录提交号。跨 CLI 和 Gradle 使用时，`--plugin` 应提供与 `keelPipeline` 解析结果相同的全部 JAR（包括传递依赖）；JAR 所在目录和参数顺序不影响指纹。将锁、输入和代码一起提交，Keel 不修改 Git 索引。
 
 三方合并优先使用 `build/keel/regeneration/pending/` 中校验通过的纯生成快照。快照不可用时，只有工作区输入指纹与锁相符才能自重放；否则使用当前 HEAD 中的锁和匹配输入重放，需提供精确的生成器和插件。无法验证时报 `BASELINE_UNAVAILABLE`，恢复匹配的锁和输入后重试。只有工作区和 HEAD 都没有锁时才首次接纳，保留已有文件。按所有权处理：
 

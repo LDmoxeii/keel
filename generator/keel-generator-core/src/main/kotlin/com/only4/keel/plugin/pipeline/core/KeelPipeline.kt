@@ -162,6 +162,7 @@ object KeelRunnerAssembly {
                 { item -> item.generatorId != "endpoint" || item.outputKind != ArtifactOutputKind.GENERATED_SOURCE }
             },
             artifactAddons = runtime.artifactAddons,
+            projectDir = projectDir,
         ).closeAfterRun(runtime)
         return runner
     }

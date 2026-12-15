@@ -6,8 +6,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.only4.keel.plugin.pipeline.agent.AgentCredentialRedactor
 import com.only4.keel.plugin.pipeline.agent.verificationDriftPartition
 import com.only4.keel.plugin.pipeline.agent.AgentFreshnessEvaluator
+import com.only4.keel.plugin.pipeline.agent.AgentFreshnessResult
 import com.only4.keel.plugin.pipeline.agent.AgentHashing
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
+import com.only4.keel.plugin.pipeline.core.OutputOwnershipConflict
+import com.only4.keel.plugin.pipeline.core.checkOutputOwnership
 import com.only4.keel.plugin.pipeline.core.close
 import com.only4.keel.plugin.pipeline.core.GeneratedSourcePaths
 import com.only4.keel.plugin.pipeline.agent.AgentIdentity
@@ -166,8 +169,8 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             redactor,
             diagnostics,
         )
-        verifyLocalInputsUnchanged(resolvedConfig, sourceProviders, localInputs, redactor, diagnostics)
-        val observations = capabilityObservations(config, descriptors, diagnostics, hasAggregates)
+        val stableInputs = verifyLocalInputsUnchanged(resolvedConfig, sourceProviders, localInputs, redactor, diagnostics)
+        val observations = capabilityObservations(config, descriptors, diagnostics, hasAggregates, stableInputs)
         val runtime = runtimeSection(descriptors, extensionInspection)
         val sections = AgentSnapshotService().assemble(
             AgentSnapshotRequest(
@@ -341,7 +344,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                 reason = "Inputs cannot be normalized until project configuration is valid.",
             )
         }
-        var invalid = false
+        var invalid = localInputs == null
         val sourceDescriptors = descriptors.filter { it.kind == PipelineCapabilityKind.SOURCE }
         val inputs = sourceDescriptors.map { descriptor ->
             val provider = sourceProviders[descriptor.providerId]
@@ -451,6 +454,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         descriptors: List<PipelineCapabilityDescriptor>,
         diagnostics: List<AgentDiagnostic>,
         hasAggregates: Boolean,
+        stableInputs: Boolean,
     ): List<AgentCapabilityObservation> {
         if (config == null) {
             return descriptors.map { descriptor ->
@@ -509,6 +513,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             val relatedDiagnostics = diagnostics.filter { it.capabilityId == descriptor.capabilityId }
             val validation = when {
                 relatedDiagnostics.any { it.level == AgentDiagnosticLevel.ERROR } -> AgentValidationStatus.FAILED
+                descriptor.kind == PipelineCapabilityKind.ARTIFACT_ADDON && !stableInputs -> AgentValidationStatus.UNKNOWN
                 configured && applicable && descriptor.inputRequirements.none {
                     it.safety == PipelineInputSafety.LIVE_EXTERNAL
                 } -> AgentValidationStatus.VERIFIED
@@ -547,7 +552,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         appendPlanDiagnostics(report, diagnostics)
         val planFailureReason = report
             ?.takeIf { plan -> plan.outcome != PlanOutcome.SUCCEEDED }
-            ?.let { "Saved source plan records a failed planning outcome." }
+            ?.let { it.diagnostics?.outputConflict ?: "Saved source plan records a failed planning outcome." }
         if (planFailureReason != null) {
             diagnostics += diagnostic(
                 id = "source-plan-failed",
@@ -559,16 +564,8 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             )
         }
         val currentConfigurationIdentity = identity.configurationIdentity(taskConfig)
-        val currentLocalInputIdentity = localInputs
-            ?.ordinary
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { bytes -> identity.localInputIdentity(bytes) }
-        val freshness = AgentFreshnessEvaluator.evaluate(
-            evidence = report?.evidence,
-            currentConfigurationIdentity = currentConfigurationIdentity,
-            currentLocalInputIdentity = currentLocalInputIdentity,
-            containsLiveExternalInput = false,
-        )
+        val currentLocalInputIdentity = localInputs?.identity(identity)
+        val freshness = planFreshness(report, currentConfigurationIdentity, currentLocalInputIdentity, localInputs)
         val evidence = evidence(
             kind = "source-plan",
             file = planFile,
@@ -669,7 +666,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         val report = readPlanReport(planFile, redactor, diagnostics)
         val planFailureReason = report
             ?.takeIf { plan -> plan.outcome != PlanOutcome.SUCCEEDED }
-            ?.let { "Saved analysis plan records a failed planning outcome." }
+            ?.let { it.diagnostics?.outputConflict ?: "Saved analysis plan records a failed planning outcome." }
         if (planFailureReason != null) {
             diagnostics += diagnostic(
                 id = "analysis-plan-failed",
@@ -681,16 +678,8 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             )
         }
         val currentConfigurationIdentity = identity.configurationIdentity(taskConfig)
-        val currentLocalInputIdentity = localInputs
-            ?.analysis
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { bytes -> identity.localInputIdentity(bytes) }
-        val freshness = AgentFreshnessEvaluator.evaluate(
-            evidence = report?.evidence,
-            currentConfigurationIdentity = currentConfigurationIdentity,
-            currentLocalInputIdentity = currentLocalInputIdentity,
-            containsLiveExternalInput = false,
-        )
+        val currentLocalInputIdentity = localInputs?.identity(identity, localInputs.analysis)
+        val freshness = planFreshness(report, currentConfigurationIdentity, currentLocalInputIdentity, localInputs)
         val evidence = evidence(
             kind = "analysis-plan",
             file = planFile,
@@ -933,7 +922,13 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             val mapper = PipelineJson.newMapper(includeNulls = true)
             val document = mapper.readTree(file.readText(Charsets.UTF_8))
             validatePlanReport(document)
-            mapper.treeToValue(document, AgentPlanReport::class.java)
+            val report = mapper.treeToValue(document, AgentPlanReport::class.java)
+            try {
+                checkOutputOwnership(report.items.map { it.outputPath to "${it.generatorId} (${it.templateId})" })
+                report
+            } catch (conflict: OutputOwnershipConflict) {
+                report.copy(items = emptyList(), outcome = PlanOutcome.FAILED, diagnostics = conflict.diagnostics)
+            }
         } catch (failure: Exception) {
             diagnostics += diagnostic(
                 id = "plan-evidence-invalid-${stableSuffix(projectRelativePath(file))}",
@@ -1120,6 +1115,20 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         },
     )
 
+    private fun planFreshness(
+        report: AgentPlanReport?,
+        configurationIdentity: String,
+        inputIdentity: String?,
+        inputs: CollectedLocalInputs?,
+    ): AgentFreshnessResult = when {
+        inputs == null -> AgentFreshnessResult(AgentEvidenceFreshness.UNKNOWN, "Local input inspection failed.")
+        report?.outcome == PlanOutcome.FAILED ->
+            AgentFreshnessResult(AgentEvidenceFreshness.UNKNOWN, "The saved plan failed.")
+        else -> AgentFreshnessEvaluator.evaluate(
+            report?.evidence, configurationIdentity, inputIdentity, containsLiveExternalInput = false,
+        )
+    }
+
     private fun evidenceStatus(report: AgentPlanReport?, freshness: AgentEvidenceFreshness): AgentSnapshotStatus =
         if (report != null && report.outcome != PlanOutcome.SUCCEEDED) {
             AgentSnapshotStatus.INVALID
@@ -1162,9 +1171,9 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         baseline: CollectedLocalInputs?,
         redactor: AgentCredentialRedactor,
         diagnostics: MutableList<AgentDiagnostic>,
-    ) {
+    ): Boolean {
         if (config == null || baseline == null) {
-            return
+            return false
         }
         val current = try {
             collectLocalInputs(project, config, sourceProviders)
@@ -1178,7 +1187,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                 ),
                 hint = "Stop concurrent input edits and run keelAgentSnapshot again.",
             )
-            return
+            return false
         }
         if (!sameLocalInputState(baseline, current)) {
             diagnostics += diagnostic(
@@ -1188,7 +1197,9 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
                 message = "Local project inputs changed while the Agent API snapshot was being assembled.",
                 hint = "Stop concurrent input edits and run keelAgentSnapshot again.",
             )
+            return false
         }
+        return true
     }
 
     private fun displayPath(path: String): String = projectRelativePath(project.file(path))

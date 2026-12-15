@@ -64,6 +64,15 @@ interface ArtifactAddonProvider : PipelineContribution {
     fun plan(context: ArtifactAddonContext): List<ArtifactPlanItem>
 }
 
+/**
+ * Optional SPI v1 declaration. Return required, non-secret project-relative files
+ * using only contribution options. Like discovery this must be deterministic,
+ * with no I/O or planning. The runner supplies their bytes to this add-on only.
+ */
+interface LocalInputArtifactAddonProvider : ArtifactAddonProvider {
+    fun localInputPaths(options: Map<String, String>): List<String>
+}
+
 interface PipelineRunner {
     fun run(config: ProjectConfig): PipelineResult
 }
