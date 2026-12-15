@@ -1,0 +1,17 @@
+schema: comet.capability-association.v1
+status: explicit
+workflow: native
+capability: semantic-value-types
+current_spec: docs/comet/specs/semantic-value-types/spec.md
+current_hash: b3ed41773b367d9c8cb9437caf8e26175039b3ba005c10112e484f7847b048ab
+confidence: high
+query: 可以，你处理一下吧。Model
+  文件声明结构性信息到底什么时候是完备的，这个问题我还没想明白，需要你带我一起讨论一下。不能全由全无。领域设计是持久化无关的。同一份 Model
+  在不同工作阶段的状态，这个也没问题，一定要有辩证的思维，不能僵死。甚至到了后面，如果 AI
+  真的足够强大，我真的有信心进一步放权，生成器什么的也不再必要，模型文件反而可以保留。按已讨论的
+  define-keel-model-responsibility 决策型变更处理 PRD、#209 语义纠偏和后续议题，不实施生产代码。
+reason: 用户显式指定能力，已直接核对当前总 Spec 路径。
+historical_sources: []
+evidence:
+  - source: docs/comet/specs/semantic-value-types/spec.md
+    kind: native-spec

@@ -139,3 +139,13 @@ Given a semantic value type without a persistence projection, generation does no
 ## Deferred contract boundary
 
 - Queryable relational/embedded persistence for Value Objects is a known product concern explicitly deferred to a separate change.
+
+## Requirement: domain-value-qualification 领域值对象的资格与工程角色
+
+上文 reusable by more than one domain artifact 指在类型可见范围内可以被不同构件引用，不是实际使用次数、必须共享或必须跨聚合公开的要求。类型声明的稳定符号身份不等于实体的业务身份。
+
+领域值对象表达有名称的完整业务概念，无独立实体身份，以业务属性判等，通常不可变，可以承载不变量。聚合归属、实体字段、复用次数、持久化或 Converter 都不是资格条件。只在一次行为中使用的瞬时 RefundDecision 也可以是值对象；作为内部实现，不必因此登记到 Model。
+
+结构 IR 可由多种角色使用。VALUE_OBJECT 是领域角色之一，outcome 描述用途，两者可并存。String 可以按值使用；不可变、按值比较或引用值对象，都不会自动把 Command、Query 响应、事件或 Endpoint 消息变成领域值对象。不得仅凭 Kotlin 使用方式推断角色。
+
+持久化是独立的技术投影。省略投影的纯值对象不隐式生成数据库映射或 Converter；用于持久化状态时仍需满足目标映射的输入条件。此澄清不新增嵌入映射或类型绑定语法。
