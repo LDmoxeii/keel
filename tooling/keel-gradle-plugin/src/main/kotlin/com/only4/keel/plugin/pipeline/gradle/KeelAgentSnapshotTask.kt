@@ -552,7 +552,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         appendPlanDiagnostics(report, diagnostics)
         val planFailureReason = report
             ?.takeIf { plan -> plan.outcome != PlanOutcome.SUCCEEDED }
-            ?.let { it.diagnostics?.outputConflict ?: "Saved source plan records a failed planning outcome." }
+            ?.let { it.diagnostics?.outputConflict ?: it.diagnostics?.renderFailure ?: "Saved source plan records a failed planning outcome." }
         if (planFailureReason != null) {
             diagnostics += diagnostic(
                 id = "source-plan-failed",
@@ -666,7 +666,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         val report = readPlanReport(planFile, redactor, diagnostics)
         val planFailureReason = report
             ?.takeIf { plan -> plan.outcome != PlanOutcome.SUCCEEDED }
-            ?.let { it.diagnostics?.outputConflict ?: "Saved analysis plan records a failed planning outcome." }
+            ?.let { it.diagnostics?.outputConflict ?: it.diagnostics?.renderFailure ?: "Saved analysis plan records a failed planning outcome." }
         if (planFailureReason != null) {
             diagnostics += diagnostic(
                 id = "analysis-plan-failed",

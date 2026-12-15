@@ -5,12 +5,56 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
 
 class CliRenderTest {
+
+    @Test
+    fun preflightIncludesSchemaAndRetryMatchesCleanGeneration(@TempDir tempDir: Path) {
+        val project = CliTestSupport.copyParityFixture(tempDir.resolve("project"))
+        val out = tempDir.resolve("out")
+        val schema = out.resolve("build/keel/views/schema.sql")
+        fun render(dir: Path) = CliTestSupport.run("render", "--project", project.toString(), "--out", dir.toString())
+        Files.createDirectories(schema.parent.parent)
+        schema.parent.writeText("keep")
+        assertEquals(3, render(out).exit)
+        assertEquals("keep", schema.parent.readText())
+        assertEquals(1, CliTestSupport.fileCount(out))
+        Files.delete(schema.parent)
+        Files.createDirectories(schema)
+        val failure = render(out)
+        assertEquals(3, failure.exit)
+        assertTrue(failure.stderr.contains("schema.sql"), failure.stderr)
+        assertEquals(0, CliTestSupport.fileCount(out))
+        Files.delete(schema)
+        CliTestSupport.enableTemplateOverride(project)
+        assertEquals(0, render(out).exit)
+        val clean = tempDir.resolve("clean")
+        assertEquals(0, render(clean).exit)
+        assertEquals(CliTestSupport.parityHash(clean), CliTestSupport.parityHash(out))
+        assertFalse(out.resolve("keel.lock").exists())
+    }
+
+    @Test
+    fun verboseRenderDoesNotLeakTemplateAndRejectsMissingClassName(@TempDir tempDir: Path) {
+        val project = CliTestSupport.copyParityFixture(tempDir.resolve("project"))
+        CliTestSupport.enableTemplateOverride(project)
+        val out = tempDir.resolve("out")
+        for (body in listOf("{% if %}", "class {{ noSuchClassName }}")) {
+            project.resolve("codegen/templates/design/command.kt.peb").writeText("// PRIVATE_MARKER\n$body")
+            val result = CliTestSupport.run("render", "--project", project.toString(), "--out", out.toString(), "--verbose")
+            assertEquals(1, result.exit, result.stderr)
+            for (part in listOf("render", "command", "design/command.kt.peb", "application", "SubmitOrderCmd.kt")) {
+                assertTrue(result.stderr.contains(part), result.stderr)
+            }
+            assertFalse(result.stderr.contains("PRIVATE_MARKER") || result.stderr.contains(tempDir.toString()))
+            assertFalse(out.exists())
+        }
+    }
 
     @Test
     fun rendersFixtureToExpectedTree(@TempDir tempDir: Path) {

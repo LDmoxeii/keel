@@ -566,12 +566,12 @@ class PipelinePluginTest {
         sibling.parentFile.mkdirs()
         sibling.writeText("keep")
 
-        cleanGeneratedSourceOutputDirectories(rootProject, config)
+        publishSourceOutputs(rootProject, config, emptyList(), generatedSourcesOnly = false)
 
         assertFalse(generatedRoot.exists())
         assertTrue(sibling.exists())
 
-        ensureGeneratedSourceOutputDirectories(rootProject, config)
+        publishSourceOutputs(rootProject, config, emptyList(), generatedSourcesOnly = true)
         assertTrue(generatedRoot.isDirectory)
     }
 
@@ -596,12 +596,12 @@ class PipelinePluginTest {
         val adapterRoot = rootProjectDir.resolve("demo-adapter/build/generated/keel/main/kotlin")
         val staleEntity = domainRoot.resolve("com/acme/Entity.kt")
         val sibling = rootProjectDir.resolve("demo-domain/build/keep.txt")
+        publishSourceOutputs(rootProject, enabledConfig, emptyList(), generatedSourcesOnly = true)
         staleEntity.parentFile.mkdirs()
         staleEntity.writeText("stale")
         adapterRoot.mkdirs()
         sibling.parentFile.mkdirs()
         sibling.writeText("keep")
-        recordManagedGeneratedSourceOutputDirectories(rootProject, enabledConfig)
 
         // 关闭 aggregate 后 adapter 不再是生成落点，但历史记录仍然记得它。
         val removedConfig = projectConfig(
@@ -613,8 +613,7 @@ class PipelinePluginTest {
             generatedSourceManagedOutputDirectories(rootProject, removedConfig).map { it.canonicalFile }.toSet(),
         )
 
-        cleanGeneratedSourceOutputDirectories(rootProject, removedConfig)
-        recordManagedGeneratedSourceOutputDirectories(rootProject, removedConfig)
+        publishSourceOutputs(rootProject, removedConfig, emptyList(), generatedSourcesOnly = false)
 
         assertFalse(domainRoot.exists())
         assertFalse(adapterRoot.exists())

@@ -29,10 +29,7 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 class PipelinePlugin : Plugin<Project> {
@@ -326,22 +323,7 @@ internal fun generatedSourceManagedOutputDirectories(rootProject: Project, confi
     (generatedSourceOutputDirectories(rootProject, config) + readManagedGeneratedSourceOutputDirectories(rootProject))
         .distinctBy { directory -> directory.canonicalFile.path }
 
-internal fun cleanGeneratedSourceOutputDirectories(rootProject: Project, config: ProjectConfig) {
-    generatedSourceManagedOutputDirectories(rootProject, config).forEach { outputDirectory ->
-        validateGeneratedSourceCleanupTarget(rootProject, outputDirectory)
-        rootProject.delete(outputDirectory)
-    }
-}
-
-internal fun ensureGeneratedSourceOutputDirectories(rootProject: Project, config: ProjectConfig) {
-    generatedSourceOutputDirectories(rootProject, config).forEach { outputDirectory ->
-        require(outputDirectory.mkdirs() || outputDirectory.isDirectory) {
-            "Failed to create Keel generated Kotlin source root: ${outputDirectory.absolutePath}"
-        }
-    }
-}
-
-internal fun recordManagedGeneratedSourceOutputDirectories(rootProject: Project, config: ProjectConfig) {
+internal fun generatedSourceManagedRootsContent(rootProject: Project, config: ProjectConfig): String {
     val roots = buildMap {
         generatedSourceModuleRoles(config).sorted().forEach { role ->
             generatedKotlinSourceDirectory(rootProject, config, role)
@@ -352,25 +334,9 @@ internal fun recordManagedGeneratedSourceOutputDirectories(rootProject: Project,
                 ?.let { directory -> put("endpoint-client-resources", directory.toRootRelativeSlash(rootProject)) }
         }
     }
-    val stateFile = generatedSourceManagedRootsStateFile(rootProject)
-    require(stateFile.parentFile.mkdirs() || stateFile.parentFile.isDirectory) {
-        "Failed to create Keel generated source state directory: ${stateFile.parentFile.absolutePath}"
-    }
     val mapper = PipelineJson.newMapper()
-    val content = PipelineJson.prettyWriter(mapper)
+    return PipelineJson.prettyWriter(mapper)
         .writeValueAsString(GeneratedSourceManagedRootsState(roots = roots)) + "\n"
-    val temporaryFile = File(stateFile.parentFile, ".${stateFile.name}.tmp")
-    temporaryFile.writeText(content, Charsets.UTF_8)
-    try {
-        Files.move(
-            temporaryFile.toPath(),
-            stateFile.toPath(),
-            StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING,
-        )
-    } catch (_: AtomicMoveNotSupportedException) {
-        Files.move(temporaryFile.toPath(), stateFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
-    }
 }
 
 internal fun generatedSourceManagedRootsStateFile(rootProject: Project): File =
@@ -415,7 +381,7 @@ internal fun readManagedGeneratedSourceOutputRoots(rootProject: Project): Map<St
 private fun readManagedGeneratedSourceOutputDirectories(rootProject: Project): List<File> =
     readManagedGeneratedSourceOutputRoots(rootProject).values.map { path -> rootProject.file(path) }
 
-private fun validateGeneratedSourceCleanupTarget(rootProject: Project, outputDirectory: File) {
+internal fun validateGeneratedSourceCleanupTarget(rootProject: Project, outputDirectory: File) {
     val rootPath = rootProject.projectDir.canonicalFile.toPath().normalize()
     val normalized = outputDirectory.canonicalFile.toPath().normalize()
     require(normalized.startsWith(rootPath)) {

@@ -2,10 +2,12 @@ package com.only4.keel.regeneration
 
 import com.only4.keel.plugin.pipeline.api.ArtifactOwnership
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
+import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.api.RenderedArtifact
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.plugin.pipeline.core.OutputBatch
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -82,16 +84,14 @@ class KeelUpdateEngine(
         val theirs = planned.sources
         val (kept, writes) = theirs.keys.partition { Files.exists(projectDir.resolve(it)) }
         if (!dryRun) {
+            val batch = OutputBatch(projectDir)
             for (path in writes) {
-                val target = projectDir.resolve(path)
-                Files.createDirectories(target.parent)
-                Files.writeString(target, theirs.getValue(path).content)
+                batch.write(path, theirs.getValue(path).content, ConflictPolicy.FAIL)
             }
-            writeGeneratedArtifacts(planned.generated)
-            val outputs = theirs.keys.sorted().filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
-                .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-            Pending(projectDir).publish(null, identity, theirs.mapValues { it.value.content })
-            KeelLockCodec.write(lockPath, identity.copy(outputs = outputs))
+            planned.generated.forEach { batch.write(it.outputPath, it.content) }
+            Pending(projectDir).publish(null, identity, theirs.mapValues { it.value.content }, batch = batch) {
+                writeLock(lockPath, identity, theirs.keys, emptySet())
+            }
         }
         if (verbose || dryRun) {
             writes.forEach { path -> out.println("create $path") }
@@ -238,15 +238,15 @@ class KeelUpdateEngine(
             out.println("would write ${writes.size}, delete ${deletes.size}, skip ${skipped.size}; lock unchanged")
             return 0
         }
-        deletes.forEach { path -> Files.deleteIfExists(projectDir.resolve(path)) }
-        writes.forEach { (path, content) ->
-            val target = projectDir.resolve(path)
-            Files.createDirectories(target.parent)
-            Files.writeString(target, content)
+        val batch = OutputBatch(projectDir)
+        deletes.forEach(batch::remove)
+        writes.forEach { (path, content) -> batch.write(path, content) }
+        planned.generated.forEach { batch.write(it.outputPath, it.content) }
+        Pending(projectDir).publish(
+            lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty(), retainedOwned, batch,
+        ) {
+            if (conflicts.isEmpty()) writeLock(lockPath, identity, theirs.keys, suppressed)
         }
-        writeGeneratedArtifacts(planned.generated)
-
-        Pending(projectDir).publish(lock, identity, theirs.mapValues { it.value.content }, conflicts.isNotEmpty(), retainedOwned)
         if (conflicts.isNotEmpty()) {
             err.println("conflicts (${conflicts.size}):")
             conflicts.forEach { path -> err.println("  $path") }
@@ -254,10 +254,6 @@ class KeelUpdateEngine(
             return 3
         }
 
-        val outputs = theirs.keys.sorted()
-            .filter { path -> Files.isRegularFile(projectDir.resolve(path)) }
-            .map { path -> LockOutput(path, Digests.sha256File(projectDir.resolve(path))) }
-        KeelLockCodec.write(lockPath, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))
         out.println(
             "updated ${writes.size} files, deleted ${deletes.size}, suppressed ${suppressed.size}; wrote $lockPath; commit with inputs and sources",
         )
@@ -312,12 +308,11 @@ class KeelUpdateEngine(
         return PlannedOutputs(sources, generated)
     }
 
-    private fun writeGeneratedArtifacts(generatedArtifacts: List<RenderedArtifact>) {
-        generatedArtifacts.forEach { artifact ->
-            val target = projectDir.resolve(artifact.outputPath)
-            Files.createDirectories(target.parent)
-            Files.writeString(target, artifact.content)
-        }
+    private fun writeLock(path: Path, identity: KeelLock, sources: Set<String>, suppressed: Set<String>) {
+        val outputs = sources.sorted()
+            .filter { Files.isRegularFile(projectDir.resolve(it)) }
+            .map { LockOutput(it, Digests.sha256File(projectDir.resolve(it))) }
+        KeelLockCodec.write(path, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))
     }
 
     private fun generatorHome(config: ProjectConfig): Path =
