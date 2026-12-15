@@ -60,6 +60,7 @@ import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.SourceProvider
 import com.only4.keel.plugin.pipeline.json.PipelineJson
 import com.only4.keel.plugin.pipeline.core.KeelPipeline
+import com.only4.keel.plugin.pipeline.core.PipelineTaskScopes
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.FileCollection
@@ -110,7 +111,7 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         val identity = AgentIdentity(redactor)
         val diagnostics = mutableListOf<AgentDiagnostic>()
         val config = try {
-            keelProjectConfig(project)
+            keelProjectConfig(project).also(PipelineTaskScopes::validateGenerators)
         } catch (failure: Exception) {
             diagnostics += diagnostic(
                 id = "project-configuration-invalid",

@@ -4,6 +4,9 @@ import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.GeneratorConfig
 import com.only4.keel.plugin.pipeline.api.AnalysisConfig
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
+import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
+import com.only4.keel.plugin.pipeline.api.RenderedArtifact
 import com.only4.keel.plugin.pipeline.api.PIPELINE_EXTENSION_SPI_VERSION
 import com.only4.keel.plugin.pipeline.api.PipelineContribution
 import com.only4.keel.plugin.pipeline.api.PipelineContributionBinding
@@ -20,6 +23,7 @@ import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.TemplateConfig
 import com.only4.keel.plugin.pipeline.api.TypeRegistryConfig
 import com.only4.keel.plugin.pipeline.api.TypeRegistryEntry
+import com.only4.keel.plugin.pipeline.config.KeelConfigException
 import com.only4.keel.plugin.pipeline.core.CloseablePipelineRunner
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoadException
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
@@ -349,7 +353,7 @@ class PipelinePluginTest {
         assertTrue(
             shouldInferPipelineDependencies(
                 projectConfig(
-                    generators = mapOf("aggregate-projection" to GeneratorConfig()),
+                    generators = mapOf("endpoint" to GeneratorConfig()),
                 )
             )
         )
@@ -478,7 +482,7 @@ class PipelinePluginTest {
             generatedSourceModuleRoles(
                 projectConfig(
                     modules = mapOf("adapter" to "demo-adapter"),
-                    generators = mapOf("aggregate-projection" to GeneratorConfig()),
+                    generators = mapOf("endpoint" to GeneratorConfig()),
                 )
             )
         )
@@ -516,7 +520,7 @@ class PipelinePluginTest {
         val config = projectConfig(
             generators = mapOf(
                 "aggregate" to GeneratorConfig(),
-                "aggregate-projection" to GeneratorConfig(),
+                "endpoint-rpc" to GeneratorConfig(),
                 "types-value-object" to GeneratorConfig(),
                 "query" to GeneratorConfig(),
                 "query-handler" to GeneratorConfig(),
@@ -528,7 +532,7 @@ class PipelinePluginTest {
 
         val generatedConfig = generatedSourceTaskConfig(config)
 
-        assertEquals(setOf("aggregate", "aggregate-projection", "types-value-object"), generatedConfig.generators.keys)
+        assertEquals(setOf("aggregate", "endpoint-rpc", "types-value-object"), generatedConfig.generators.keys)
     }
 
     @Test
@@ -541,6 +545,16 @@ class PipelinePluginTest {
         val analysisConfig = analysisTaskConfig(config)
 
         assertEquals(expectedGenerators, analysisConfig.generators.keys)
+    }
+
+    private fun generatedSource(root: File, output: File): PipelineResult {
+        val path = output.relativeTo(root).invariantSeparatorsPath
+        val kind = ArtifactOutputKind.GENERATED_SOURCE
+        return PipelineResult(
+            planItems = listOf(ArtifactPlanItem("example", "domain", "example.kt.peb", path,
+                conflictPolicy = ConflictPolicy.OVERWRITE, outputKind = kind)),
+            renderedArtifacts = listOf(RenderedArtifact(path, "stale", ConflictPolicy.OVERWRITE, kind)),
+        )
     }
 
     @Test
@@ -561,17 +575,17 @@ class PipelinePluginTest {
         val generatedRoot = rootProjectDir.resolve("demo-domain/build/generated/keel/main/kotlin")
         val staleConverter = generatedRoot.resolve("com/acme/MoneyJsonAttributeConverter.kt")
         val sibling = rootProjectDir.resolve("demo-domain/build/keep.txt")
-        staleConverter.parentFile.mkdirs()
-        staleConverter.writeText("stale")
+        publishSourceOutputs(rootProject, config, generatedSource(rootProjectDir, staleConverter), generatedSourcesOnly = true)
+        assertEquals("stale", staleConverter.readText())
         sibling.parentFile.mkdirs()
         sibling.writeText("keep")
 
-        publishSourceOutputs(rootProject, config, emptyList(), generatedSourcesOnly = false)
+        publishSourceOutputs(rootProject, config, PipelineResult(), generatedSourcesOnly = false)
 
         assertFalse(generatedRoot.exists())
         assertTrue(sibling.exists())
 
-        publishSourceOutputs(rootProject, config, emptyList(), generatedSourcesOnly = true)
+        publishSourceOutputs(rootProject, config, PipelineResult(), generatedSourcesOnly = true)
         assertTrue(generatedRoot.isDirectory)
     }
 
@@ -596,10 +610,9 @@ class PipelinePluginTest {
         val adapterRoot = rootProjectDir.resolve("demo-adapter/build/generated/keel/main/kotlin")
         val staleEntity = domainRoot.resolve("com/acme/Entity.kt")
         val sibling = rootProjectDir.resolve("demo-domain/build/keep.txt")
-        publishSourceOutputs(rootProject, enabledConfig, emptyList(), generatedSourcesOnly = true)
-        staleEntity.parentFile.mkdirs()
-        staleEntity.writeText("stale")
-        adapterRoot.mkdirs()
+        publishSourceOutputs(rootProject, enabledConfig, generatedSource(rootProjectDir, staleEntity), generatedSourcesOnly = true)
+        assertEquals("stale", staleEntity.readText())
+        assertTrue(adapterRoot.isDirectory)
         sibling.parentFile.mkdirs()
         sibling.writeText("keep")
 
@@ -613,7 +626,7 @@ class PipelinePluginTest {
             generatedSourceManagedOutputDirectories(rootProject, removedConfig).map { it.canonicalFile }.toSet(),
         )
 
-        publishSourceOutputs(rootProject, removedConfig, emptyList(), generatedSourcesOnly = false)
+        publishSourceOutputs(rootProject, removedConfig, PipelineResult(), generatedSourcesOnly = false)
 
         assertFalse(domainRoot.exists())
         assertFalse(adapterRoot.exists())
@@ -677,31 +690,40 @@ class PipelinePluginTest {
             setOf(
                 domainProject.layout.buildDirectory.dir("generated/keel/main/kotlin").get().asFile.canonicalFile,
                 adapterProject.layout.buildDirectory.dir("generated/keel/main/kotlin").get().asFile.canonicalFile,
+                generatedSourceManagedRootsStateFile(rootProject).canonicalFile,
             ),
             task.outputs.files.files.map { it.canonicalFile }.toSet(),
         )
     }
 
     @Test
-    fun `keelGenerateSources declares adapter output directory when only aggregate projection is enabled`() {
+    fun `retired generator requests explain how to select an external addon before task filtering`() {
         val rootProjectDir = tempProjectDir("pipeline-plugin-aggregate-projection-generated-source-outputs")
         writeAggregateProjectionKeelYaml(rootProjectDir)
         val rootProject = ProjectBuilder.builder()
             .withProjectDir(rootProjectDir)
             .build()
-        val adapterProject = ProjectBuilder.builder()
-            .withName("demo-adapter")
-            .withParent(rootProject)
-            .withProjectDir(rootProjectDir.resolve("demo-adapter"))
-            .build()
-        rootProject.pluginManager.apply(PipelinePlugin::class.java)
+        val config = keelProjectConfig(rootProject)
+        for (scope in listOf(::sourceTaskConfig, ::generatedSourceTaskConfig, ::analysisTaskConfig)) {
+            val error = assertThrows(KeelConfigException::class.java) { scope(config) }
+            assertTrue(error.message!!.contains("generators.aggregate-projection"))
+            assertTrue(error.message!!.contains("keelPipeline"))
+        }
+    }
 
-        val task = rootProject.tasks.named("keelGenerateSources", KeelGenerateSourcesTask::class.java).get()
-
-        assertEquals(
-            setOf(adapterProject.layout.buildDirectory.dir("generated/keel/main/kotlin").get().asFile.canonicalFile),
-            task.outputs.files.files.map { it.canonicalFile }.toSet(),
-        )
+    @Test
+    fun `a reserved root alone does not establish ownership of stale files`() {
+        val dir = tempProjectDir("unowned-output")
+        val project = ProjectBuilder.builder().withProjectDir(dir).build()
+        val config = projectConfig(modules = mapOf("adapter" to ""), generators = mapOf("endpoint" to GeneratorConfig()))
+        val file = dir.resolve("build/generated/keel/main/kotlin/Handwritten.kt")
+        file.parentFile.mkdirs()
+        file.writeText("class Handwritten")
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            publishSourceOutputs(project, config, PipelineResult(), generatedSourcesOnly = true)
+        }
+        assertTrue(error.message!!.contains("Handwritten.kt"))
+        assertEquals("class Handwritten", file.readText())
     }
 
     @Test
@@ -774,7 +796,6 @@ class PipelinePluginTest {
                 "aggregate" to GeneratorConfig(
                     options = mapOf("unsupportedTablePolicy" to "FAIL"),
                 ),
-                "aggregate-projection" to GeneratorConfig(),
             ),
         ).copy(
             typeRegistry = TypeRegistryConfig(
@@ -785,7 +806,8 @@ class PipelinePluginTest {
         val snapshot = generatedSourceTaskInputSnapshot(rootProject, config)
 
         assertTrue(snapshot.contains("com.acme.Money"))
-        assertTrue(snapshot.contains("aggregateProjection"))
+        assertTrue(snapshot.contains("unsupportedTablePolicy"))
+        assertFalse(snapshot.contains("aggregateProjection"))
         assertTrue(snapshot.contains("demo-domain/build/generated/keel/main/kotlin"))
         assertFalse(snapshot.contains("\"enabled\""))
     }
@@ -950,35 +972,6 @@ class PipelinePluginTest {
             dependency.group == "jakarta.persistence" && dependency.name == "jakarta.persistence-api"
         }
         assertEquals(1, dependencyCount)
-    }
-
-    @Test
-    fun `aggregate projection generation wires jakarta persistence api into resolved adapter module`() {
-        val rootProjectDir = tempProjectDir("pipeline-plugin-aggregate-projection-adapter-dependency-root")
-        val rootProject = ProjectBuilder.builder()
-            .withProjectDir(rootProjectDir)
-            .build()
-        val adapterProject = ProjectBuilder.builder()
-            .withName("demo-adapter")
-            .withParent(rootProject)
-            .withProjectDir(rootProjectDir.resolve("demo-adapter"))
-            .build()
-        adapterProject.configurations.create("implementation")
-
-        ensureAggregateProjectionAdapterJpaDependency(
-            rootProject,
-            projectConfig(
-                modules = mapOf("adapter" to "demo-adapter"),
-                generators = mapOf("aggregate-projection" to GeneratorConfig()),
-            )
-        )
-
-        val implementationDependencies = adapterProject.configurations.getByName("implementation").dependencies
-        assertTrue(
-            implementationDependencies.any { dependency ->
-                dependency.group == "jakarta.persistence" && dependency.name == "jakarta.persistence-api"
-            }
-        )
     }
 
     @Test

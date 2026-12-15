@@ -2906,10 +2906,10 @@ class DefaultCanonicalAssemblerTest {
     }
 
     @Test
-    fun `aggregate projection consumes the same canonical identifier allocation`() {
+    fun `canonical identifier allocation is independent of generator selection`() {
         val result = assembleAggregate(
             config = baseAggregateConfig().copy(
-                generators = mapOf("aggregate-projection" to GeneratorConfig()),
+                generators = emptyMap(),
             ),
             tables = listOf(
                 table(

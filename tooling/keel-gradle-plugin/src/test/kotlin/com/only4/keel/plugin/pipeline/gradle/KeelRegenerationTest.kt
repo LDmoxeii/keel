@@ -1427,8 +1427,15 @@ class KeelRegenerationTest {
         assertTrue(conflict.contains("conflict markers found: [$path]; keel.lock unchanged"), conflict)
         assertEquals(accepted, Files.readString(lock))
         Files.writeString(order, valid)
+        // A manually moved historical source has no generated-file receipt. Even
+        // identical current checked-in content is not permission to delete it.
+        val protected = gradle("keelGenerateSources").buildAndFail()
+        assertTrue(protected.output.contains("Order.kt") && protected.output.contains("unknown owner"))
+        assertEquals(valid, Files.readString(stale))
+        assertEquals(accepted, Files.readString(lock))
+        Files.move(stale, tempDir.resolve("historical-Order.kt"))
         gradle("keelGenerateSources").build()
-        assertFalse(Files.exists(stale))
+        assertEquals(valid, Files.readString(tempDir.resolve("historical-Order.kt")))
         assertTrue(Files.exists(order))
         Files.delete(order)
         val result = update(dir)

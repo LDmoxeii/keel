@@ -69,6 +69,12 @@ dependencies {
 
 `keel.yaml` 的完整键集见 [keel.yaml reference](keel-yaml.md)。
 
+### 可选读模型
+
+普通 Query 的输入和结果在 application，QueryHandler 在 adapter，可直接复用仓储或组合读取。需要独立读模型时，由项目通过 `keelPipeline` 选择产物扩展，运行依赖仍由项目声明。不要为联表读取改变写聚合的引用和生命周期。
+
+`generators.aggregate-projection` 不再是内置选项。移除该项；若需独立生成，可让扩展从 `ArtifactAddonContext.model` 读取规范模型，在 adapter 中规划 `GENERATED_SOURCE`，模板放在 `keel/addons/<贡献 ID>/` 下。停用时移除对应依赖和扩展配置，重跑 `keelGenerateSources`、`keelPlan` 和 `keelAgentSnapshot`，按[产物归属](outputs.md#generated-source)检查旧文件。
+
 ### 扩展使用本地文件
 
 需要额外文件的产物扩展可在 SPI v1 实现 `LocalInputArtifactAddonProvider`。例如在贡献的 `options` 中配置 `file: rules/labels.txt`，用以下方法声明必需输入：

@@ -96,16 +96,13 @@ class PipelinePlugin : Plugin<Project> {
                 return@projectsEvaluated
             }
             ensureAggregateDomainJpaDependency(project, config)
-            ensureAggregateProjectionAdapterJpaDependency(project, config)
             val inferredSourceDependencies = inferSourceDependencies(project, config)
             if (inferredSourceDependencies.isNotEmpty()) {
                 planTask.configure { task -> task.dependsOn(inferredSourceDependencies) }
                 generateTask.configure { task -> task.dependsOn(inferredSourceDependencies) }
             }
-            val generatedSourceConfig = generatedSourceTaskConfig(config)
-            val inferredGeneratedSourceDependencies = inferSourceDependencies(project, generatedSourceConfig)
-            if (inferredGeneratedSourceDependencies.isNotEmpty()) {
-                generateSourcesTask.configure { task -> task.dependsOn(inferredGeneratedSourceDependencies) }
+            generateSourcesTask.configure { task ->
+                task.dependsOn(project.provider { inferSourceDependencies(project, generatedSourceTaskConfig(config)) })
             }
             registerGeneratedKotlinSourceSets(project.rootProject, config)
             wireGeneratedSourceCompilation(project.rootProject, config, generateSourcesTask)
@@ -182,13 +179,6 @@ internal fun ensureAggregateDomainJpaDependency(project: Project, config: Projec
     ensureJpaDependency(project, config, moduleRole = "domain")
     ensureJacksonAnnotationsDependency(project, config, moduleRole = "domain")
     ensureJacksonDatabindDependency(project, config, moduleRole = "domain")
-}
-
-internal fun ensureAggregateProjectionAdapterJpaDependency(project: Project, config: ProjectConfig) {
-    if ("aggregate-projection" !in config.generators) {
-        return
-    }
-    ensureJpaDependency(project, config, moduleRole = "adapter")
 }
 
 private fun ensureJpaDependency(project: Project, config: ProjectConfig, moduleRole: String) {
@@ -280,7 +270,7 @@ internal fun generatedSourceModuleRoles(config: ProjectConfig): Set<String> {
         roles += "domain"
         roles += "adapter"
     }
-    if ("aggregate-projection" in config.generators || "endpoint" in config.generators) {
+    if ("endpoint" in config.generators) {
         roles += "adapter"
     }
     // 只有带 json 持久化的值对象会产出 generated 转换器，该信息来自值对象清单。
@@ -319,11 +309,19 @@ internal fun generatedSourceOutputDirectories(rootProject: Project, config: Proj
     }
 }
 
-internal fun generatedSourceManagedOutputDirectories(rootProject: Project, config: ProjectConfig): List<File> =
-    (generatedSourceOutputDirectories(rootProject, config) + readManagedGeneratedSourceOutputDirectories(rootProject))
+internal fun generatedSourceManagedOutputDirectories(
+    rootProject: Project,
+    config: ProjectConfig,
+    previous: Map<String, String> = readManagedGeneratedSourceOutputRoots(rootProject),
+): List<File> =
+    (generatedSourceOutputDirectories(rootProject, config) + previous.values.map { rootProject.file(it) })
         .distinctBy { directory -> directory.canonicalFile.path }
 
-internal fun generatedSourceManagedRootsContent(rootProject: Project, config: ProjectConfig): String {
+internal fun generatedSourceManagedRootsContent(
+    rootProject: Project,
+    config: ProjectConfig,
+    files: Map<String, GeneratedFile>,
+): String {
     val roots = buildMap {
         generatedSourceModuleRoles(config).sorted().forEach { role ->
             generatedKotlinSourceDirectory(rootProject, config, role)
@@ -336,15 +334,18 @@ internal fun generatedSourceManagedRootsContent(rootProject: Project, config: Pr
     }
     val mapper = PipelineJson.newMapper()
     return PipelineJson.prettyWriter(mapper)
-        .writeValueAsString(GeneratedSourceManagedRootsState(roots = roots)) + "\n"
+        .writeValueAsString(GeneratedSourceManagedRootsState(roots = roots, files = files.toSortedMap())) + "\n"
 }
 
 internal fun generatedSourceManagedRootsStateFile(rootProject: Project): File =
     rootProject.layout.buildDirectory.file(GENERATED_SOURCE_MANAGED_ROOTS_STATE_PATH).get().asFile
 
-internal fun readManagedGeneratedSourceOutputRoots(rootProject: Project): Map<String, String> {
+internal fun readManagedGeneratedSourceOutputRoots(rootProject: Project): Map<String, String> =
+    readGeneratedSourceState(rootProject).roots
+
+internal fun readGeneratedSourceState(rootProject: Project): GeneratedSourceManagedRootsState {
     val stateFile = generatedSourceManagedRootsStateFile(rootProject)
-    if (!stateFile.isFile) return emptyMap()
+    if (!stateFile.isFile) return GeneratedSourceManagedRootsState(roots = emptyMap())
     val state = try {
         requireNotNull(
             PipelineJson.newMapper().readValue(
@@ -360,10 +361,7 @@ internal fun readManagedGeneratedSourceOutputRoots(rootProject: Project): Map<St
     require(state.version == GENERATED_SOURCE_MANAGED_ROOTS_STATE_VERSION) {
         "Unsupported Keel generated source managed-root state version ${state.version}: ${stateFile.absolutePath}"
     }
-    val roots = requireNotNull(state.roots) {
-        "Invalid Keel generated source managed-root state without roots: ${stateFile.absolutePath}"
-    }
-    return roots.toSortedMap().mapValues { (role, relativePath) ->
+    val roots = state.roots.toSortedMap().mapValues { (role, relativePath) ->
         require(role in GENERATED_SOURCE_MANAGED_ROLES) {
             "Invalid Keel generated source managed role $role in ${stateFile.absolutePath}"
         }
@@ -376,10 +374,8 @@ internal fun readManagedGeneratedSourceOutputRoots(rootProject: Project): Map<St
             validateGeneratedSourceCleanupTarget(rootProject, outputDirectory)
         }.toRootRelativeSlash(rootProject)
     }
+    return state.copy(roots = roots)
 }
-
-private fun readManagedGeneratedSourceOutputDirectories(rootProject: Project): List<File> =
-    readManagedGeneratedSourceOutputRoots(rootProject).values.map { path -> rootProject.file(path) }
 
 internal fun validateGeneratedSourceCleanupTarget(rootProject: Project, outputDirectory: File) {
     val rootPath = rootProject.projectDir.canonicalFile.toPath().normalize()
@@ -395,9 +391,12 @@ internal fun validateGeneratedSourceCleanupTarget(rootProject: Project, outputDi
     }
 }
 
-private data class GeneratedSourceManagedRootsState(
+internal data class GeneratedFile(val templateId: String, val sha256: String)
+
+internal data class GeneratedSourceManagedRootsState(
     val version: Int = GENERATED_SOURCE_MANAGED_ROOTS_STATE_VERSION,
-    val roots: Map<String, String>? = emptyMap(),
+    val roots: Map<String, String>,
+    val files: Map<String, GeneratedFile> = emptyMap(),
 )
 
 private fun generatedKotlinSourceDirectory(rootProject: Project, config: ProjectConfig, moduleRole: String): File? {
@@ -590,7 +589,6 @@ internal fun generatedSourceTaskInputSnapshot(rootProject: Project, config: Proj
                 ),
                 "generators" to linkedMapOf(
                     "aggregate" to sanitizedGeneratorSnapshot(config.generators["aggregate"]),
-                    "aggregateProjection" to sanitizedGeneratorSnapshot(config.generators["aggregate-projection"]),
                     "endpointRpc" to sanitizedGeneratorSnapshot(config.generators["endpoint-rpc"]),
                 ),
                 "artifactLayout" to config.artifactLayout,
