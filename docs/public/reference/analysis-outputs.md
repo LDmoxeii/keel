@@ -52,9 +52,13 @@ build/keel/views/flows/
 
 The root is fixed and is covered by the repository's `build/` ignore rule. These files are local generated evidence, not committed source or runtime configuration.
 
-`index.json` lists generated flows and skipped potential entries. A missing analysis graph still produces an index with `no-analysis-graph`; a detected entry with no command dispatch is reported as `not-a-command-entry`. Each flow's `detailCount` matches its detail JSON and architecture candidate pairs.
+Start with `index.json`. For each row in `flows`, match `entryId` and `entryType` to the analyzer node. Resolve `json` and `architecture` relative to the index. Compare `nodeCount`, `edgeCount`, and `detailCount` with the lengths of the main JSON's `nodes`, `edges`, and `details` arrays, not the raw graph. Compare the file paths with `items[].outputPath` in `build/keel/analysis-plan.json`.
+
+A valid graph with no eligible root can have empty `flows` and `skipped`. When the planner receives no graph, `skipped` records `no-analysis-graph`. A potential entry with outgoing relationships but no eligible command edge, such as a query-only binding, can appear with `entryId` and `not-a-command-entry`. This is not a list of every method omitted. Missing input files or dangling causal edges are evidence errors; check diagnostics before interpreting an empty result.
 
 The flow JSON is the deterministic data contract: it contains `entry`, `trigger`, `nodes`, `edges`, `details`, and `digest`. Candidate JSON uses archify's `architecture` schema. Hidden handler/entity-method chains are folded into a `role=detail` node, and the detail JSON retains the raw path nodes and edges. Candidate component IDs are safe archify identifiers; raw analyzer IDs remain in flow and detail JSON.
+
+Match the node's `detail` to `details[].id` and open `detail/<detailId>.json`. Its `entryId`, `from`, and `to` identify the entry and the two visible neighbors. Equivalent paths can share one detail. Check its own `digest` for changes. Each detail has one architecture candidate; its `meta.output` matches the main candidate's drilldown link. Render externally with the main and detail HTML files in the same directory.
 
 ## Flow Projection
 
@@ -66,9 +70,11 @@ A scheduled method appears as a temporal entry only when the analyzer graph cont
 
 Read flow counts using these rules:
 
-- Raw graph paths reached from one real entry remain in that entry's flow; no process stitching is inferred.
+- Select roots after folding: an eligible entry needs no incoming causal edge and at least one outgoing causal edge. Continuous causal paths from that entry stay in one flow, including reachable cycles. An isolated cycle creates no root.
 - Distinct root entries produce separate flows even when they share downstream Commands or Events.
 - `index.json`, stable entry identity, and shared visible nodes help compare flows; a shared suffix alone does not prove one business process.
+
+Reads inside a command are not guaranteed to be observed. Even when recorded, Query, Capability and validation dependencies are not default causal steps. A handler without a visible successor need not appear. Neither the main view nor its details prove execution order, a shared transaction, successful delivery, or the absence of side effects. No cross-service process is inferred.
 
 ## Analysis Metadata
 
