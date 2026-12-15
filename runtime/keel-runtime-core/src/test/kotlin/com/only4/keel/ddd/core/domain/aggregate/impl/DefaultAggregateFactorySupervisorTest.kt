@@ -28,6 +28,7 @@ class DefaultAggregateFactorySupervisorTest {
     @BeforeEach
     fun setup() {
         persistenceIntents = mockk(relaxed = true)
+        every { persistenceIntents.registerNew(any()) } returns true
     }
 
     @Test
@@ -66,6 +67,7 @@ class DefaultAggregateFactorySupervisorTest {
         }
         every { persistenceIntents.registerNew(any()) } answers {
             assertEquals("ROOT-1", firstArg<ReadyRoot>().id)
+            true
         }
         val supervisor = DefaultAggregateFactorySupervisor(
             factories = listOf(ReadyAggregateFactory()),

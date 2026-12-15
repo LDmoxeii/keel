@@ -6,7 +6,8 @@ package com.only4.keel.ddd.core.application
  * dirty checking and therefore have no persistence intent operation.
  */
 interface AggregatePersistenceIntentRecorder {
-    fun registerNew(root: Any)
+    /** True only for the first CREATE registration of this instance in the active write UoW. */
+    fun registerNew(root: Any): Boolean
 
     fun registerDelete(root: Any)
 }
