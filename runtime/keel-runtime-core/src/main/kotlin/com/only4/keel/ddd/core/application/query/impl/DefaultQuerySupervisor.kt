@@ -14,6 +14,7 @@ import com.only4.keel.ddd.core.application.query.QueryInterceptor
 import com.only4.keel.ddd.core.application.query.QueryExecution
 import com.only4.keel.ddd.core.application.query.QuerySupervisor
 import com.only4.keel.ddd.core.domain.event.impl.EventRuntimeContext
+import com.only4.keel.ddd.core.domain.event.impl.EventRuntimeScopeType
 import jakarta.validation.Validator
 import java.util.concurrent.CompletionStage
 
@@ -78,7 +79,14 @@ open class DefaultQuerySupervisor(
         return try {
             EventRuntimeContext.withCausalFrame("Query:${query.javaClass.name}") {
                 queryExecutionProvider().execute {
-                    scope.complete { dispatcher.dispatch(query) }
+                    val outer = EventRuntimeContext.currentOrNull()
+                    val read = EventRuntimeContext.push(EventRuntimeScopeType.QUERY)
+                    outer?.captureListenerMetadata()?.let(read::restoreListenerMetadata)
+                    try {
+                        scope.complete { dispatcher.dispatch(query) }
+                    } finally {
+                        EventRuntimeContext.restoreTo(outer)
+                    }
                 }
             }
         } finally {

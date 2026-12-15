@@ -94,6 +94,29 @@ class DefaultRepositorySupervisorTest {
     }
 
     @Test
+    fun `query loads cannot enroll a child or a root into the command observation baseline`() {
+        val observed = mutableListOf<Any>()
+        val intents = object : AggregatePersistenceIntentRecorder by persistenceIntents, JpaRepositoryObservationRecorder {
+            override fun observeRepositoryLoad(root: Any) {
+                observed += root
+            }
+        }
+        val runtime = DefaultRepositorySupervisor(listOf(repository, childRepository), intents, scopes, aggregateRoots)
+        val root = TestEntity(1)
+        val child = AnotherEntity("child")
+        every { repository.findOne(any()) } returns root
+        every { childRepository.findOne(any()) } returns child
+
+        inScope(InvocationKind.QUERY) {
+            assertEquals(child, runtime.findOne(AnotherPredicate()))
+            assertEquals(root, runtime.findOne(TestPredicate()))
+        }
+        assertEquals(emptyList<Any>(), observed)
+        inScope(InvocationKind.COMMAND) { runtime.findOne(TestPredicate()) }
+        assertEquals(listOf(root), observed)
+    }
+
+    @Test
     fun `query may read an owned child repository`() {
         val predicate = AnotherPredicate()
         val child = AnotherEntity("child-1")

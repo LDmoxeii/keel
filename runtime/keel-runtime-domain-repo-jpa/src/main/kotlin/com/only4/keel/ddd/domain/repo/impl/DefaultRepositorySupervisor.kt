@@ -26,9 +26,18 @@ class DefaultRepositorySupervisor(
     private val persistenceIntents: AggregatePersistenceIntentRecorder,
     private val invocationScopeAccessor: InvocationScopeAccessor,
     private val aggregateRootCatalog: AggregateRootCatalog,
-    private val observationRecorder: JpaRepositoryObservationRecorder? =
+    observationRecorder: JpaRepositoryObservationRecorder? =
         persistenceIntents as? JpaRepositoryObservationRecorder,
 ) : RepositorySupervisor {
+
+    // A separate observer can see all reads. The write coordinator must only
+    // enroll Command roots: a Query may also load a child as its own result.
+    private val observationRecorder = observationRecorder
+        get() = if (field === persistenceIntents && invocationScopeAccessor.current() != InvocationKind.COMMAND) {
+            null
+        } else {
+            field
+        }
 
     private data class ResolvedRepository(
         val index: Int,
@@ -125,7 +134,8 @@ class DefaultRepositorySupervisor(
     }
 
     private fun <ENTITY : Any> observeLoaded(entities: Iterable<ENTITY>) {
-        entities.forEach { observationRecorder?.observeRepositoryLoad(it) }
+        val recorder = observationRecorder ?: return
+        entities.forEach(recorder::observeRepositoryLoad)
     }
 
     private fun requireReadScope(): InvocationKind {
