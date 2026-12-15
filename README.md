@@ -16,7 +16,7 @@ Keel 是面向人机协作的工程开发框架。以 Kotlin/JVM、Spring Web、
 ./generator/examples/first-web-jpa/check.ps1
 ```
 
-[这个示例](generator/examples/first-web-jpa/check.ps1)使用当前源码构建命令行工具和本地制品，在 `build/` 下新建独立工程，不需要相邻仓库。它把商品编码的长度上限从 64 改为 65，再次生成源码并运行真实 HTTP 请求。
+[这个示例](generator/examples/first-web-jpa/check.ps1)从当前源码构建 CLI 和本地候选制品，用 `keel new` 在 `build/first-web-jpa/<随机目录>/first-slice/` 创建独立工程。脚本把商品编码的长度上限从 64 改为 65，再次生成源码并运行真实 HTTP 请求。它不需要相邻仓库，也不验证从 Maven Central 下载正式制品的流程。
 
 - **改设计**：编辑[模型中的商品字段](generator/examples/first-web-jpa/catalog.model.yaml)。未更新时，证据应显示 `model-drift`，锁定的生成基线仍不变。
 - **更新源码**：`keel update` 合并已有实现。实体与工厂列入受管路径，手写扩展仍由项目维护。成功后模型摘要与锁定摘要一致。
@@ -30,7 +30,7 @@ Keel 是面向人机协作的工程开发框架。以 Kotlin/JVM、Spring Web、
 
 ## Gradle 入口
 
-构建脚本应用插件 `io.github.ldmoxeii.keel.pipeline`。插件和命令行工具都读取项目根目录的 `keel.yaml`。
+`keel new` 已在根构建脚本应用插件 `io.github.ldmoxeii.keel.pipeline`。插件与 CLI 共用项目根目录的 `keel.yaml`。使用正式制品时，先核对生成的 `gradle/libs.versions.toml` 中的 Keel 版本是否已发布；源码构建的 CLI 可能写入开发版本。
 
 <!-- CAPABILITY_CONTRACT:PUBLIC_TASKS -->
 常用任务：
