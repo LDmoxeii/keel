@@ -1,6 +1,7 @@
 package com.only4.keel.plugin.pipeline.generator.types
 
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
+import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
@@ -80,6 +81,7 @@ class ValueObjectArtifactPlanner : GeneratorProvider {
                         context = renderModel.toContextMap(),
                         conflictPolicy = config.templates.conflictPolicy,
                         outputKind = ArtifactOutputKind.CHECKED_IN_SOURCE,
+                        origin = valueObject.modelElementId?.let { ArtifactOrigin.ModelElement(it) },
                         resolvedOutputRoot = artifactLayout.kotlinSourceRoot(domainRoot),
                     )
                 )
@@ -132,6 +134,7 @@ class ValueObjectArtifactPlanner : GeneratorProvider {
             ),
             conflictPolicy = ConflictPolicy.OVERWRITE,
             outputKind = ArtifactOutputKind.GENERATED_SOURCE,
+            origin = valueObject.modelElementId?.let { ArtifactOrigin.ModelElement(it) },
             resolvedOutputRoot = artifactLayout.generatedKotlinSourceRoot(domainRoot),
         )
     }

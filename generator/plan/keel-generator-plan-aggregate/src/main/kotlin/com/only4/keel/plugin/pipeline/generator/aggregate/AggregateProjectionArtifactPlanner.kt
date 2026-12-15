@@ -53,12 +53,13 @@ class AggregateProjectionArtifactPlanner : GeneratorProvider {
                 relations = model.aggregateRelations,
             )
             val relationFields = projectionRelationFields(config, entity.packageName, relationPlan.relationFields)
+            val qualified = model.qualifiedValues(entity.fields)
             val scalarFields = entity.fields.map { field ->
                 val jpa = requireNotNull(scalarJpaByField[field.name]) {
                     "missing aggregate JPA metadata for ${entity.packageName}.${entity.name}.${field.name}"
                 }
                 val fieldType = enumPlanning.resolveFieldType(entity.packageName, field)
-                val renderedType = aggregateRenderedTypeWithModelImports(model, fieldType)
+                val renderedType = aggregateRenderedTypeWithModelImports(model, fieldType, qualified)
                 mapOf(
                     "fieldName" to field.name,
                     "fieldType" to fieldType,
@@ -78,6 +79,7 @@ class AggregateProjectionArtifactPlanner : GeneratorProvider {
                     "columnName" to jpa.columnName,
                     "isId" to jpa.isId,
                     "converterTypeRef" to jpa.converterTypeFqn,
+                    "qualifiedConverter" to (fieldType in qualified),
                     "converterClassRef" to jpa.converterClassFqn,
                     "insertable" to null,
                     "updatable" to null,

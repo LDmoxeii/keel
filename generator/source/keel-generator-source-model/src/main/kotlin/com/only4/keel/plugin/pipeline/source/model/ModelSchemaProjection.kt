@@ -8,6 +8,7 @@ import com.only4.keel.model.loader.TypeKind
 import com.only4.keel.plugin.pipeline.api.DbColumnSnapshot
 import com.only4.keel.plugin.pipeline.api.DbSchemaSnapshot
 import com.only4.keel.plugin.pipeline.api.DbTableSnapshot
+import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.UniqueConstraintModel
 import java.util.Locale
 
@@ -19,15 +20,18 @@ import java.util.Locale
  */
 object ModelSchemaProjection {
 
-    fun project(model: KeelModel): DbSchemaSnapshot = DbSchemaSnapshot(
-        id = "model",
-        tables = model.aggregates.values.map { aggregate -> table(model, aggregate) },
-    )
+    fun project(model: KeelModel, config: ProjectConfig = ProjectConfig()): DbSchemaSnapshot {
+        val values = ModelValueTypes(model, config)
+        return DbSchemaSnapshot(
+            id = "model",
+            tables = model.aggregates.values.map { aggregate -> table(model, aggregate, values) },
+        )
+    }
 
-    private fun table(model: KeelModel, aggregate: AggregateSpec): DbTableSnapshot {
+    private fun table(model: KeelModel, aggregate: AggregateSpec, values: ModelValueTypes): DbTableSnapshot {
         val tableName = aggregate.table
             ?: throw IllegalArgumentException("aggregate ${aggregate.name} is missing its table name")
-        val columns = aggregate.fields.values.map { field -> column(model, aggregate, field) }
+        val columns = aggregate.fields.values.map { field -> column(model, aggregate, field, values) }
         val primaryKey = aggregate.fields.values
             .filter { it.name == "id" }
             .map { physicalName(it) }
@@ -53,8 +57,8 @@ object ModelSchemaProjection {
         )
     }
 
-    private fun column(model: KeelModel, aggregate: AggregateSpec, field: FieldSpec): DbColumnSnapshot {
-        val type = scalar(model, field, aggregate)
+    private fun column(model: KeelModel, aggregate: AggregateSpec, field: FieldSpec, values: ModelValueTypes): DbColumnSnapshot {
+        val type = scalar(model, field, aggregate, values)
         return DbColumnSnapshot(
             name = physicalName(field),
             fieldName = field.name,
@@ -84,7 +88,7 @@ object ModelSchemaProjection {
         val jdbcType: Int? = null,
     )
 
-    private fun scalar(model: KeelModel, field: FieldSpec, aggregate: AggregateSpec): ScalarShape {
+    private fun scalar(model: KeelModel, field: FieldSpec, aggregate: AggregateSpec, values: ModelValueTypes): ScalarShape {
         val type = field.type
         if (type is FieldType.ListOf || type is FieldType.MapOf) {
             throw IllegalArgumentException(
@@ -109,7 +113,7 @@ object ModelSchemaProjection {
             "date" -> ScalarShape("DATE", "java.time.LocalDate", null, null, 91)
             "datetime" -> ScalarShape("TIMESTAMP", "java.time.LocalDateTime", null, null, 93)
             "json" -> ScalarShape("VARCHAR", "String", "json", field.max ?: 1_000_000, 12)
-            else -> declaredType(model, named, field, aggregate)
+            else -> declaredType(model, named, field, aggregate, values)
         }
     }
 
@@ -118,6 +122,7 @@ object ModelSchemaProjection {
         name: String,
         field: FieldSpec,
         aggregate: AggregateSpec,
+        values: ModelValueTypes,
     ): ScalarShape {
         val declared = model.types[name]
             ?: throw IllegalArgumentException(
@@ -130,7 +135,11 @@ object ModelSchemaProjection {
                 com.only4.keel.model.loader.EnumStorage.STRING ->
                     ScalarShape("VARCHAR", name, name, 30, 12)
             }
-            TypeKind.VALUE_OBJECT -> ScalarShape("VARCHAR", name, name, 4000, 12)
+            TypeKind.VALUE_OBJECT -> {
+                val storage = model.storageFor(aggregate, field, declared)
+                val fqn = values.identities.getValue(name).fqn
+                ScalarShape("VARCHAR", fqn, fqn, storage.columnLength, 12)
+            }
             TypeKind.READ_MODEL -> throw IllegalArgumentException(
                 "aggregate ${aggregate.name} field ${field.name}: read-model $name is not a physical column",
             )

@@ -7,9 +7,8 @@ sealed interface FieldType {
 
     val text: String
 
-    data class Named(val name: String) : FieldType {
-        override val text: String get() = name
-    }
+    /** name 是解析后的声明键；显式共享引用在规范化重放时仍须消歧。 */
+    data class Named(val name: String, override val text: String = name) : FieldType
 
     data class AggregateId(val aggregate: String) : FieldType {
         override val text: String get() = "id<$aggregate>"

@@ -15,8 +15,16 @@ class KeelModel(
     val types: Map<String, TypeSpec>,
     val sources: List<Path>,
     val extensions: List<ModelExtension> = emptyList(),
+    val persistence: Map<String, ValueStorage> = emptyMap(),
 ) {
     fun canonicalYaml(): String = CanonicalYaml.render(this)
+
+    fun storageFor(aggregate: AggregateSpec, field: FieldSpec, type: TypeSpec): ValueStorage =
+        persistence[type.name] ?: throw ModelException(
+            ErrorCode.UNRESOLVED_REFERENCE, field.sourceFile ?: "assembled",
+            "aggregates.${aggregate.name}.fields.${field.name}.type",
+            "值对象 ${type.name} 缺少持久化映射 persistence.${type.name}（kind: json）",
+        )
 }
 
 /** The contribution owns the entire object or list below its key. */
