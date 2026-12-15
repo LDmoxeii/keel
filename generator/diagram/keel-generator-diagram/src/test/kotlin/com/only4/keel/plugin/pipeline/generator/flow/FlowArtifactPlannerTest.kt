@@ -364,6 +364,48 @@ class FlowArtifactPlannerTest {
     }
 
     @Test
+    fun `visible cycle needs a real root and survives a hidden loop and duplicate edges`() {
+        val cycle = AnalysisGraphModel(
+            inputDirs = listOf("app/build/cap4k-code-analysis"),
+            nodes = listOf(
+                node("Book", "command"),
+                node("book", "entitymethod"),
+                node("save", "entitymethod"),
+                node("Booked", "domainevent"),
+                node("Retry", "domaineventhandler"),
+            ),
+            edges = listOf(
+                edge("Book", "book", "CommandToEntityMethod"),
+                edge("book", "save", "EntityMethodToEntityMethod"),
+                edge("save", "book", "EntityMethodToEntityMethod"),
+                edge("save", "Booked", "EntityMethodToDomainEvent"),
+                edge("Booked", "Retry", "DomainEventToHandler"),
+                edge("Retry", "Book", "DomainEventHandlerToCommand"),
+            ),
+        )
+        val empty = jsonMapper.readTree(buildPlannedFlows(cycle).indexJsonContent)
+        assertEquals(0, empty.get("flows").size())
+        assertEquals(0, empty.get("skipped").size())
+
+        val rooted = cycle.copy(
+            nodes = cycle.nodes + node("Submit", "controllermethod"),
+            edges = cycle.edges + edge("Submit", "Book", "ControllerMethodToCommand"),
+        )
+        val plan = buildPlannedFlows(rooted)
+        val entry = plan.entries.single()
+        assertEquals("Submit", entry.indexEntry.entryId)
+        assertEquals(5, entry.indexEntry.edgeCount)
+        assertEquals(setOf("Book" to "Booked", "Booked" to "Book"), entry.details.map {
+            val detail = jsonMapper.readTree(it.jsonContent)
+            detail.get("from").asText() to detail.get("to").asText()
+        }.toSet())
+        assertEquals(plan, buildPlannedFlows(rooted.copy(
+            nodes = rooted.nodes.reversed(),
+            edges = rooted.edges.reversed() + rooted.edges,
+        )))
+    }
+
+    @Test
     fun `fails clearly when a causal relationship endpoint is missing`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             projectCausalGraph(
