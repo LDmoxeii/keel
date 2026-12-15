@@ -20,7 +20,6 @@ import com.only4.keel.plugin.pipeline.api.PipelineInputRequirement
 import com.only4.keel.plugin.pipeline.api.PipelinePublicTasks
 import com.only4.keel.plugin.pipeline.api.JsonValuePersistenceProjection
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
-import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.SemanticArrayTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticBuiltinType
 import com.only4.keel.plugin.pipeline.api.SemanticBuiltinTypeRef
@@ -31,8 +30,6 @@ import com.only4.keel.plugin.pipeline.api.SemanticSetTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticValueField
 import com.only4.keel.plugin.pipeline.api.ValueObjectModel
-import java.nio.file.InvalidPathException
-import java.nio.file.Path
 
 class ValueObjectArtifactPlanner : GeneratorProvider {
     override val id: String = "types-value-object"
@@ -63,7 +60,7 @@ class ValueObjectArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val domainRoot = requireRelativeModuleRoot(config, "domain")
+        val domainRoot = config.requireModuleRoot("domain")
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return model.valueObjects.flatMap { valueObject ->
@@ -367,27 +364,3 @@ private data class RenderedSemanticType(
 )
 
 private fun String.toKotlinTypeName(): String = lowercase().replaceFirstChar { it.uppercase() }
-
-private fun requireRelativeModuleRoot(config: ProjectConfig, role: String): String {
-    val moduleRoot = config.moduleRootOrNull(role)
-        ?: throw IllegalArgumentException("$role module is required")
-    if (moduleRoot.isBlank()) {
-        if (config.layout == ProjectLayout.SINGLE_MODULE) {
-            return ""
-        }
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot")
-    }
-    if (moduleRoot.startsWith(":")) {
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot")
-    }
-    val path = try {
-        Path.of(moduleRoot)
-    } catch (ex: InvalidPathException) {
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot", ex)
-    }
-    val normalized = path.normalize()
-    if (path.isAbsolute || path.root != null || (normalized.nameCount > 0 && normalized.getName(0).toString() == "..")) {
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot")
-    }
-    return moduleRoot
-}

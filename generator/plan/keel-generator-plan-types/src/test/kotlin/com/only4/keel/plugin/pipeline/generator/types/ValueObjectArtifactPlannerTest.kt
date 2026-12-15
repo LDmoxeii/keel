@@ -273,6 +273,24 @@ class ValueObjectArtifactPlannerTest {
         assertEquals("domain module is required", moduleError.message)
     }
 
+    @Test
+    fun `module validation preserves value paths and rejects nonportable roots only on demand`() {
+        val planner = ValueObjectArtifactPlanner()
+        val model = CanonicalModel(valueObjects = listOf(valueObject()))
+        val single = planner.plan(config(emptyMap()).copy(layout = ProjectLayout.SINGLE_MODULE), model).single()
+        val nested = planner.plan(config(mapOf("domain" to "libs/domain")), model).single()
+        assertEquals("domain", single.moduleRole)
+        assertEquals("src/main/kotlin/com/acme/demo/domain/shared/values/Money.kt", single.outputPath)
+        assertEquals("libs/domain/${single.outputPath}", nested.outputPath)
+        assertEquals(single.ownership, nested.ownership)
+        for (root in listOf("", ":domain", "/absolute", "D:/absolute", "D:drive", "../out", "a\\..\\..\\out")) {
+            val config = config(mapOf("domain" to root))
+            assertEquals(emptyList<Any>(), planner.plan(config, CanonicalModel()))
+            val error = assertThrows<IllegalArgumentException> { planner.plan(config, model) }
+            assertEquals("domain module must be a valid relative filesystem path: $root", error.message)
+        }
+    }
+
     private fun valueObject(
         fields: List<SemanticValueField> = listOf(
             SemanticValueField("amount", SemanticBuiltinTypeRef(SemanticBuiltinType.LONG))

@@ -5,6 +5,7 @@ import com.only4.keel.model.loader.ModelException
 import com.only4.keel.model.view.ddl.DdlRenderer
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
+import com.only4.keel.plugin.pipeline.api.ModuleBoundaryException
 import com.only4.keel.plugin.pipeline.api.RenderedArtifact
 import com.only4.keel.plugin.pipeline.api.TemplateRenderException
 import com.only4.keel.plugin.pipeline.config.KeelConfigException
@@ -56,6 +57,9 @@ fun runCli(args: Array<String>, out: PrintStream, err: PrintStream): Int =
     try {
         execute(args, out, err)
     } catch (failure: KeelConfigException) {
+        err.println(failure.message)
+        EXIT_CONFIG_ERROR
+    } catch (failure: ModuleBoundaryException) {
         err.println(failure.message)
         EXIT_CONFIG_ERROR
     } catch (failure: ModelException) {

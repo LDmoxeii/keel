@@ -27,7 +27,9 @@ class DesignEndpointHandlerArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val adapterRoot = requireRelativeModuleRoot(config, "adapter")
+        val adapterRoot = config.requireModuleRoot("adapter") {
+            blocks.map { "${it.name}Handler" }.sorted().joinToString()
+        }
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return blocks.map { block ->

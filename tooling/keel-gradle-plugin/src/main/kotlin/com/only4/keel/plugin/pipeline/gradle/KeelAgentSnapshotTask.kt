@@ -514,6 +514,9 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
             val relatedDiagnostics = diagnostics.filter { it.capabilityId == descriptor.capabilityId }
             val validation = when {
                 relatedDiagnostics.any { it.level == AgentDiagnosticLevel.ERROR } -> AgentValidationStatus.FAILED
+                // Generation applicability cannot establish an independent contract dependency graph.
+                descriptor.kind == PipelineCapabilityKind.GENERATOR &&
+                    descriptor.providerId in setOf("endpoint", "integration-event") -> AgentValidationStatus.UNKNOWN
                 descriptor.kind == PipelineCapabilityKind.ARTIFACT_ADDON && !stableInputs -> AgentValidationStatus.UNKNOWN
                 configured && applicable && descriptor.inputRequirements.none {
                     it.safety == PipelineInputSafety.LIVE_EXTERNAL
@@ -553,7 +556,8 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         appendPlanDiagnostics(report, diagnostics)
         val planFailureReason = report
             ?.takeIf { plan -> plan.outcome != PlanOutcome.SUCCEEDED }
-            ?.let { it.diagnostics?.outputConflict ?: it.diagnostics?.renderFailure ?: "Saved source plan records a failed planning outcome." }
+            ?.let { it.diagnostics?.outputConflict ?: it.diagnostics?.renderFailure ?: it.diagnostics?.moduleFailure
+                ?: "Saved source plan records a failed planning outcome." }
         if (planFailureReason != null) {
             diagnostics += diagnostic(
                 id = "source-plan-failed",
@@ -567,6 +571,17 @@ abstract class KeelAgentSnapshotTask : DefaultTask() {
         val currentConfigurationIdentity = identity.configurationIdentity(taskConfig)
         val currentLocalInputIdentity = localInputs?.identity(identity)
         val freshness = planFreshness(report, currentConfigurationIdentity, currentLocalInputIdentity, localInputs)
+        if (freshness.freshness == AgentEvidenceFreshness.FRESH) {
+            report?.diagnostics?.contractLayout?.let { layout ->
+                diagnostics += diagnostic(
+                    id = "contract-consumption-unverified",
+                    level = if (layout.sharedRoles.isEmpty()) AgentDiagnosticLevel.INFO else AgentDiagnosticLevel.WARNING,
+                    stage = "plan",
+                    message = redactor.redact(layout.diagnostic()),
+                    proves = "Source placement only; no Gradle or consumer compilation evidence.",
+                )
+            }
+        }
         val evidence = evidence(
             kind = "source-plan",
             file = planFile,

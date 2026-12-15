@@ -22,7 +22,7 @@ class DesignDomainServiceArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val domainRoot = requireRelativeModuleRoot(config, "domain")
+        val domainRoot = config.requireModuleRoot("domain")
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return blocks.map { block ->

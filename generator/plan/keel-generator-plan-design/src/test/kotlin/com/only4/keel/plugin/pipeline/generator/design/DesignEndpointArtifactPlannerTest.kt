@@ -131,7 +131,7 @@ class DesignEndpointArtifactPlannerTest {
 
     @Test
     fun `fails with stable contract module diagnostic`() {
-        val error = assertThrows(IllegalStateException::class.java) {
+        val error = assertThrows(IllegalArgumentException::class.java) {
             DesignEndpointArtifactPlanner().plan(
                 config = config(modules = emptyMap()),
                 model = CanonicalModel(
@@ -149,7 +149,7 @@ class DesignEndpointArtifactPlannerTest {
             )
         }
 
-        assertEquals("contract module is required", error.message)
+        assertEquals("contract module is required; modules.contract required by CreateBookingEndpoint", error.message)
     }
 
     @Test

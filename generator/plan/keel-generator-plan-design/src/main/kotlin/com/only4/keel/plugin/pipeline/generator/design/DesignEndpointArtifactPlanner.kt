@@ -31,7 +31,9 @@ class DesignEndpointArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val contractRoot = requireRelativeModuleRoot(config, "contract")
+        val contractRoot = config.requireModuleRoot("contract") {
+            blocks.map { it.endpointTypeName() }.sorted().joinToString()
+        }
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         val bindings = blocks.mapNotNull { block ->
@@ -39,7 +41,7 @@ class DesignEndpointArtifactPlanner : GeneratorProvider {
             require(route.method in setOf("GET", "POST", "PUT", "PATCH", "DELETE")) {
                 "Unsupported Endpoint HTTP method '${route.method}' for ${block.operationName}"
             }
-            val adapter = requireRelativeModuleRoot(config, "adapter")
+            val adapter = config.requireModuleRoot("adapter") { "${block.endpointTypeName()}HttpBinding" }
             val pkg = artifactLayout.designEndpointHandlerPackage(block.packageName)
             val type = block.endpointTypeName()
             val owner = "${artifactLayout.designEndpointPackage(block.packageName)}.$type"

@@ -45,6 +45,7 @@ internal fun exportSourcePlan(
     val result = buildSourceRunner(
         project, config, exportEnabled = false, generatedSourcesOnly = generatedSourcesOnly, model = model,
     ).run(config)
+    result.diagnostics?.contractLayout?.let { project.logger.warn(it.diagnostic()) }
     val managedConfig = KeelPipeline.modelConfig(config, !model?.aggregates.isNullOrEmpty())
     publishSourceOutputs(project, managedConfig, result, generatedSourcesOnly)
 }
