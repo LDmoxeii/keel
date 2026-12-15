@@ -127,13 +127,14 @@ A process MUST still have at most one applicable Endpoint Handler for a concrete
 
 ## Contract module role
 
-The Gradle project DSL MUST expose `project.contractModulePath`. The assembled `ProjectConfig.modules` MUST project it as role `contract` with a repository-relative module path.
+### 生成、装配和独立交付是三个不同判断
 
-The role is conditionally required:
+CLI 与 Gradle 都以项目的 `keel.yaml` 为输入。默认脚手架具有独立的 `contract` 模块。角色表达产物归属，不是第五个业务层。不得根据目录名推断依赖方向。
 
-- when no selected planner owns a contract artifact, `contractModulePath` MAY be absent;
-- when an Endpoint or Integration Event payload artifact is selected, absence MUST fail with a stable diagnostic naming the required role/property and selected artifact;
-- setting only `basePackage` plus `contractModulePath` MUST count as an explicitly configured project layout when the selected operation can be planned without other roles.
+- 未选择 Endpoint 契约或已发布集成事件载荷等契约产物时，不为它们追加模块要求。单模块项目允许本地生成；角色仍是 `contract`，实际根是本工程，不自动具有独立消费资格。
+- 多模块选择契约产物时，从 `modules.contract` 解析模块根。缺少必要角色或路径非法，规划时拒绝并标明角色及受影响产物。满足其他必要输入时，不因未选择的规划器缺少模块而失败。
+- 多模块将契约与实现角色映射到同一模块时，普通规划和生成须指出混用、实际模块、相关产物与分离建议，不仅因此阻止本地使用。明确要求独立契约验收时，混用、缺少独立模块或反向依赖提供方实现均不能通过。
+- 模块独立性按实际 Gradle 依赖和独立消费工程验证，允许轻量契约 API。普通渲染和目录检查本身不证明可发布。缺少依赖证据时标明未验证，不能把它报告成通过；要求证明可独立消费时，证据不足须说明缺口。AgentFacts 只投影已经取得的事实与检查范围。
 
 All Endpoint primary artifacts and Integration Event payload artifacts MUST plan with:
 
@@ -146,7 +147,7 @@ The framework MUST NOT add a new public generation task and MUST NOT route these
 
 ## Package and layout ownership
 
-The DSL MUST expose a dedicated Endpoint contract package layout and a published Integration Event contract package layout. Defaults MUST be deterministic and MUST not place published payloads under application or adapter package roots.
+Endpoint 契约和已发布集成事件载荷有各自的包布局。默认布局必须确定，不得把已发布的载荷默认放进 application 或 adapter 的实现包。
 
 Output path, canonical FQN, template identity and ownership metadata MUST remain stable for equal canonical input. Collision detection MUST run before rendering/writing.
 
@@ -209,7 +210,7 @@ Runtime, Generator, Analyzer, AgentFacts, Public Docs and Skill impact MUST each
 
 Focused and functional evidence MUST demonstrate:
 
-1. conditional `contractModulePath` projection and diagnostics;
+1. 按需解析契约角色并校验诊断；对照单模块、多模块独立、混用角色、无契约产物、缺失必要角色、反向依赖及无可用依赖证据；
 2. first-class canonical Endpoint identity and dedicated semantic roles;
 3. deterministic checked-in contract planning and rendering;
 4. compile-valid generated Request/Response using `EndpointRequest` from a leaf contract module;

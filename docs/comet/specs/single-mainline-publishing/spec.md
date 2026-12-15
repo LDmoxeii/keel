@@ -7,7 +7,7 @@ Keel 以 `master` 作为唯一长期源码分支。源码协作、制品发布�
 - 工作分支通过 PR 进入 `master`；
 - Maven Central 正式制品由 `master` 中的稳定版本 tag 发布；
 - 本机同时开发 Keel 与 consumer 时使用 Gradle Composite Build；
-- 公开 consumer 和官方 Template 默认只消费 Maven Central 正式制品。
+- 公开消费工程和 `keel new` 生成的工程默认只消费 Maven Central 正式制品。
 
 不再提供 Aliyun、Central Snapshot 或其他远程 Snapshot 通道。长期发布分支不得再保存与 `master` 不同的 group、version、fixture、workflow 或 build logic。
 
@@ -67,7 +67,7 @@ Keel 以 `master` 作为唯一长期源码分支。源码协作、制品发布�
 - repository 位于 workspace 受控目录，而不是全局 Maven cache；
 - consumer 在 `pluginManagement` 和 `dependencyResolutionManagement` 中通过显式 local property 同时启用；
 - repository 包含 pipeline marker、plugin implementation、三个默认 runtime modules 及其本地传递依赖；
-- 公开 Template 和普通 consumer 默认不启用该 repository；
+- `keel new` 生成的工程和普通消费工程默认不启用该仓库；
 - `mavenLocal()` 仍不是官方方案。
 
 ## 旧发布分支迁移

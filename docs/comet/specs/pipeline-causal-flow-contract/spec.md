@@ -52,7 +52,7 @@ Temporal Trigger 使用实际 scheduled method identity，node type 为 `tempora
 
 默认 Flow 只处理生产 Analyzer 明确识别的 causal relationship，以及从实际入口节点到 Command 的可验证显式 `*ToCommand` trigger relationship。当前显式入口关系包括 `ControllerMethodToCommand`、`EndpointHttpBindingToCommand`、`EndpointRpcProviderBindingToCommand` 与 `TemporalTriggerMethodToCommand`；Inbound Integration Event 通过 `IntegrationEventToHandler` / `IntegrationEventHandlerToCommand` 进入因果链。`EndpointHttpBindingToQuery`与`EndpointRpcProviderBindingToQuery`保留在raw Graph但不是causal Flow edge。relationship名称以`ToCommand`结尾不是入口资格的充分条件；source node role必须与该relationship匹配，generic sender fallback不存在。
 
-当两个可见节点之间存在 raw causal path，且内部节点全部属于隐藏集合时，建立一条直接投影边。隐藏路径长度不设固定上限。
+当两个可见节点之间存在原始因果路径，且内部节点全部属于隐藏集合时，在因果投影中建立一条逻辑边。隐藏路径长度不设固定上限。最终视图用可下钻的明细节点保留被折叠的路径；下文箭头表示逻辑可达性，不要求输出中省略明细节点。
 
 例如：
 
@@ -93,7 +93,7 @@ Command 和 Event 是可见边界，因此路径在这些节点处分段压缩�
 
 路径压缩只穿过已知隐藏因果角色。遇到既不可见、也不属于隐藏集合的未知 Graph 节点时，不把它自动视为透明中间节点。新增可压缩技术角色属于 Analyzer contract 变化，必须由生产代码、测试和 capability propagation 明确声明。
 
-分叉、汇合和共享后缀必须保留。raw edge 与 projected edge 使用稳定 identity 去重，不依赖输入目录或遍历顺序。投影实现保留至少一条对应 raw path evidence 供诊断和测试使用；是否扩展为多路径 evidence 或公开 wire 字段属于独立合同变化，不在本合同中隐式增加。
+分叉、汇合和共享后缀必须保留。原始边与投影边使用稳定身份去重，不依赖输入目录或遍历顺序。等价投影边合并后的明细须保留各条原始因果路径涉及的节点和边，不丢失不同处理器的证据。原始图中的查询、校验和普通读取不是默认因果边。
 
 ## Root 与 Flow 数量
 
@@ -119,33 +119,19 @@ Command 和 Event 是可见边界，因此路径在这些节点处分段压缩�
 
 ## 公开输出合同
 
-每个真实 root 生成：
+`keelAnalysisGenerate` 将以下派生物写到固定的 `build/keel/views/flows/`，不作为入库源码或运行配置。主图、明细与索引必须相互一致。
 
-```text
-flows/<entry-slug>.json
-flows/<entry-slug>.mmd
-```
+| 产物 | 内容 |
+| --- | --- |
+| `<slug>.json` | 每个满足条件的入口一份。包含 `entry`（id、label）、`trigger`、`nodes`、`edges`、`details`、`digest`。不新增 entryFamily。 |
+| `<slug>.architecture.json` | 主图对应的 Archify 候选，使用渲染工具可接受的标识，保留下钻关系。 |
+| `detail/<detailId>.json` | 折叠路径的明细，含 id、entryId、from、to、nodes、edges 和 digest；能回到该入口投影中的具体关系。 |
+| `detail/<detailId>.architecture.json` | 与明细一一对应的 Archify 候选。 |
+| `index.json` | `flows` 逐项记录 entryId、entryType、json、architecture、nodeCount、edgeCount、detailCount；`skipped` 记录原因及可获得的入口标识。不得以漏报代替诊断。 |
 
-并统一生成：
-
-```text
-flows/index.json
-```
-
-Entry JSON 至少包含：
-
-- `entryId`；
-- `entryType`；
-- 不新增 `entryFamily`；Actor / Event / Time 是合同解释，不是新的 wire 字段；
-- `nodeCount`；
-- `edgeCount`；
-- projected nodes；
-- projected edges。
-
-Index 至少包含 input identities、entry type summary、node/edge summary、`flowCount` 和每张 Flow 的 JSON/Mermaid reference。
-
-每个 `flows/<entry-slug>.mmd` MUST 是语法有效、可由 Mermaid flowchart parser 读取的文本。所有节点统一使用 quoted label 形式 `N["..."]`；节点名称中的方括号、花括号、路径分隔符、引号、反斜杠、换行和 HTML-sensitive 字符不得逃逸节点声明。Kotlin generator MUST 对 label 内容执行确定性转义，且不得通过修改 Analyzer display name、Flow JSON identity 或图拓扑来规避呈现语法。
-本合同不改变既有 JSON、Mermaid、index wire shape、output root、slug 规则或 `flow` identity。连续链修正与回归证据不得通过增加 process artifact、process index 或第二个 generator id 实现。
+- 主图的 `role=detail` 节点关联明细 ID；无后续可见因果节点的空处理器不独立形成业务步骤。不得从缺边推断代码没有执行副作用。
+- 保留原始分析标识及标签语义；区分 JSON 序列化转义与修改源标签。相同证据的重复输出、路径和摘要必须稳定。HTML 渲染由外部工具负责，不恢复 Mermaid、Drawing Board、第二套导出或内置浏览器。
+- 合法的零入口、整体缺失图及不完整或错误的关系证据必须可区分。无图时索引提供 `no-analysis-graph`，不符合命令入口的已识别候选记录 `not-a-command-entry`；不把损坏的图冒充成功。
 
 ## Issue #55 收口规则
 
@@ -159,10 +145,9 @@ Issue #55 观察到旧项目中“外部事实到达 follow-up Command 后，后
 
 ## 算法、模板与用户定制边界
 
-- causal edge 选择、节点角色、入口资格、路径压缩、root、循环、去重、Mermaid graph topology、node label assembly 与转义由 Kotlin 生产代码拥有。
-- Generator planner 把已计算结果规划为 JSON、Mermaid 和 index artifacts。
-- Pebble 模板只负责写出 planner 提供的内容，不决定节点、边、入口、路径压缩或 Flow 数量。
-- 项目用户可以启用或禁用 `flow`、配置 output root，并按模板合同调整呈现；不能注入自定义遍历、root 或 stitching 算法。
+- Kotlin 生产代码负责入口、关系选择、压缩、循环、去重、标签、明细和索引，规划器负责文件配对与输出路径。
+- 使用模板时，模板只写出规划器提供的内容，不决定节点、边、入口和 Flow 数量。
+- 项目按现有配置选择 `flow`。输出根固定，不接受 artifactLayout 重定向；不允许模板注入遍历、入口或自动拼接算法。
 - 本合同不新增 topology DSL、arbitrary user projection 或 process profile。
 - 需要不同图的高级消费者可以读取 raw Graph 并在 Keel 产品边界之外生成自有视图。若未来多个项目形成稳定共同需求，应创建独立 Change，设计由插件拥有、命名明确、合同固定的 projection profile，而不是在模板中实现图语义。
 
@@ -191,13 +176,13 @@ Focused tests 必须覆盖：
 - 两个真实入口和共享下游保持两张 Flow；
 - fan-out、merge、visible cycle、纯循环、稳定去重和 source evidence；
 - 合法零 Flow 与无效 Graph evidence 的区别；
-- 含 `operation [METHOD /path/{id}]`、引号、反斜杠、换行与 HTML-sensitive 字符的节点名称生成单个语法有效的 quoted Mermaid label，并保持 JSON identity、节点/边数量和 relationship 不变。
+- 用包含方括号、引号、反斜杠、换行和路径的标签验证 JSON 可解析、标签无损，候选标识及下钻引用可解析；不改图身份、节点与关系来适配呈现。
 
 Gradle functional fixture 必须实际执行 `keelAnalysisPlan` 和 `keelAnalysisGenerate`，并核对：
 
-- entry JSON、Mermaid、index 均实际生成；
-- `entryId`、entry type、Controller/Endpoint HTTP/Endpoint RPC Provider/Temporal Trigger relationship、节点/边计数和 `flowCount` 一致；
-- Handler 与 Entity Method 不进入公开 Flow；
+- 实际生成入口 JSON、索引、主图候选及适用的明细文件对，不生成 Mermaid 或 Drawing Board；
+- 核对各类入口、关系、节点与边计数、明细计数、跳过原因和索引所指文件；合并路径仍保留原始证据；
+- Handler 与 Entity Method 不作为主图独立业务节点；存在折叠路径时可在明细中定位；
 - 不生成 process artifact、第二套 Flow output 或已退役 task。
 
 Change Verify 还必须运行完整 Gradle `check`、capability facts export/validate/test、Skill validator、current Runtime facts validator、PR workflow tests 和 `git diff --check`。自动化证据与真实项目证据分别记录；未运行长期漂移的 downstream 项目必须明确声明，不得形成兼容性结论。
@@ -208,7 +193,7 @@ Change Verify 还必须运行完整 Gradle `check`、capability facts export/val
 - 跨服务或跨 bounded context 的业务过程推断；
 - Runtime trace、事务或消息顺序重建；
 - 普通 Validator raw Graph observation 的退役；
-- raw path evidence 的公开 wire 扩展或多路径 evidence redesign；
+- 在已定义的明细子图之外新增通用技术图、历史浏览器或任意路径分析协议；
 - 用户注入自定义图算法；
 - 恢复 standalone flow-export。
 - scheduler/Job runtime、Job generator、cron/misfire/retry/provider 管理。
