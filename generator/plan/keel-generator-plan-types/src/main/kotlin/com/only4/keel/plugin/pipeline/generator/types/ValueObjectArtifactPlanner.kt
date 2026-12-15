@@ -4,6 +4,8 @@ import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
+import com.only4.keel.plugin.pipeline.api.CanonicalTypeIdentity
+import com.only4.keel.plugin.pipeline.api.CanonicalTypeKind
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
 import com.only4.keel.plugin.pipeline.api.PipelineBoundaryAuthorities
@@ -19,6 +21,7 @@ import com.only4.keel.plugin.pipeline.api.JsonValuePersistenceProjection
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.SemanticArrayTypeRef
+import com.only4.keel.plugin.pipeline.api.SemanticBuiltinType
 import com.only4.keel.plugin.pipeline.api.SemanticBuiltinTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticListTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticMapTypeRef
@@ -201,6 +204,15 @@ private data class ValueObjectFieldRenderModel(
 }
 
 private object ValueObjectRenderModelFactory {
+    private val bigDecimal = CanonicalTypeIdentity("java.math", listOf("BigDecimal"), CanonicalTypeKind.EXTERNAL)
+
+    private fun SemanticTypeRef.kotlinType(): SemanticTypeRef =
+        if (this is SemanticBuiltinTypeRef && kind == SemanticBuiltinType.BIG_DECIMAL) {
+            SemanticNamedTypeRef(bigDecimal, nullable = nullable)
+        } else {
+            this
+        }
+
     fun create(valueObject: ValueObjectModel): ValueObjectRenderModel {
         val nestedDefinitions = flattenNestedDefinitions(valueObject.definition)
         nestedDefinitions
@@ -263,7 +275,7 @@ private object ValueObjectRenderModelFactory {
         localNestedTypeFqns: Set<String>,
         collidingNamedTypeFqns: Set<String>,
     ): RenderedSemanticType {
-        val rendered = when (type) {
+        val rendered = when (val type = type.kotlinType()) {
             is SemanticBuiltinTypeRef -> RenderedSemanticType(type.kind.name.toKotlinTypeName())
             is SemanticNamedTypeRef -> {
                 val fqn = type.symbol.fqn
@@ -331,7 +343,7 @@ private object ValueObjectRenderModelFactory {
         )
     }
 
-    private fun collectNamedTypeFqns(type: SemanticTypeRef): List<String> = when (type) {
+    private fun collectNamedTypeFqns(type: SemanticTypeRef): List<String> = when (val type = type.kotlinType()) {
         is SemanticBuiltinTypeRef -> emptyList()
         is SemanticNamedTypeRef -> listOf(type.symbol.fqn)
         is SemanticArrayTypeRef -> collectNamedTypeFqns(type.elementType)
