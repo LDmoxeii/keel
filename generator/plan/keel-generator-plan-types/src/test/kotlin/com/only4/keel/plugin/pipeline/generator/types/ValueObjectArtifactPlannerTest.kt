@@ -25,6 +25,36 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class ValueObjectArtifactPlannerTest {
+    @Test
+    fun `decimal imports once and preserves nullability`() {
+        val money = valueObject(fields = listOf(
+            SemanticValueField("amount", SemanticBuiltinTypeRef(SemanticBuiltinType.BIG_DECIMAL)),
+            SemanticValueField("discount", SemanticBuiltinTypeRef(SemanticBuiltinType.BIG_DECIMAL, nullable = true)),
+        ))
+        val plan = ValueObjectArtifactPlanner().plan(config(), CanonicalModel(valueObjects = listOf(money))).single()
+
+        assertEquals(listOf("java.math.BigDecimal"), plan.context["imports"])
+        val fields = plan.context["fields"] as List<*>
+        assertEquals(listOf("BigDecimal", "BigDecimal?"), fields.map { (it as Map<*, *>)["renderedType"] })
+    }
+
+    @Test
+    fun `decimal in a collection and unrelated BigDecimal stay unambiguous`() {
+        val decimal = SemanticBuiltinTypeRef(SemanticBuiltinType.BIG_DECIMAL, nullable = true)
+        val money = valueObject(fields = listOf(
+            SemanticValueField("other", named("com.external", "BigDecimal")),
+            SemanticValueField("amounts", SemanticListTypeRef(decimal)),
+        ))
+        val plan = ValueObjectArtifactPlanner().plan(config(), CanonicalModel(valueObjects = listOf(money))).single()
+
+        assertEquals(emptyList<String>(), plan.context["imports"])
+        val fields = plan.context["fields"] as List<*>
+        assertEquals(
+            listOf("com.external.BigDecimal", "List<java.math.BigDecimal?>"),
+            fields.map { (it as Map<*, *>)["renderedType"] },
+        )
+    }
+
 
     @Test
     fun `empty model returns empty without requiring domain module`() {
