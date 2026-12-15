@@ -2,6 +2,8 @@ package com.only4.keel.regeneration
 
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
+import com.only4.keel.plugin.pipeline.core.declaredAddonInputs
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -41,7 +43,14 @@ internal class BaselineRenderer(
             val inputs = listOf(relative.toString().replace('\\', '/').ifEmpty { "." }, "codegen")
             extract(workspace, inputs.distinct().filter(::exists), checkout)
             val dirs = loaded.config.templates.overrideDirs
-            val candidates = overrideCandidates(workspace, dirs, lock.templateIds).flatten().distinct()
+            val addonFiles = if (extensionJars.isEmpty()) emptyList() else {
+                val parent = PipelineExtensionLoader::class.java.classLoader
+                PipelineExtensionLoader.classLoader(extensionJars.map(Path::toFile), parent).use { loader ->
+                    val addons = PipelineExtensionLoader.load(loader).artifactAddons
+                    declaredAddonInputs(loaded.config, addons).map { it.path }
+                }
+            }
+            val candidates = (overrideCandidates(workspace, dirs, lock.templateIds).flatten() + addonFiles).distinct()
             for (batch in candidates.chunked(64)) {
                 val files = Git.run(
                     projectDir, "--literal-pathspecs", "ls-tree", "-z", "--name-only", head, "--", *batch.toTypedArray(),

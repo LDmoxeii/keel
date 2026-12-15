@@ -38,6 +38,10 @@ abstract class KeelGenerateSourcesTask : DefaultTask() {
     val pipelineExtensionClasspath: FileCollection
         get() = pipelineExtensionClasspath(project)
 
+    @get:Input
+    val addonInputHashes: Map<String, String>
+        get() = addonInputHashes(project, config)
+
     @get:OutputDirectories
     val outputDirectories: FileCollection
         get() = project.files(
@@ -53,9 +57,6 @@ abstract class KeelGenerateSourcesTask : DefaultTask() {
 
     @TaskAction
     fun generateSources() {
-        cleanGeneratedSourceOutputDirectories(project.rootProject, config)
-        buildSourceRunner(project, config, exportEnabled = true, generatedSourcesOnly = true, model = authoring.model).run(config)
-        ensureGeneratedSourceOutputDirectories(project.rootProject, config)
-        recordManagedGeneratedSourceOutputDirectories(project.rootProject, config)
+        exportSourcePlan(project, config, authoring.model, generatedSourcesOnly = true)
     }
 }

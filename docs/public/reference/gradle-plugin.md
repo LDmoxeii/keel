@@ -57,7 +57,7 @@ regeneration:
   lockFile: keel.lock
 ```
 
-`sources` 已从 `keel.yaml` 移除：模型是唯一生成输入，写 `sources` 会得到 `CONFIG` 错误。
+`sources` 已从 `keel.yaml` 移除：模型是唯一结构声明来源，写 `sources` 会得到 `CONFIG` 错误。
 
 同一份 `keel.yaml` 也是 CLI `keel render` 的输入。构建期扩展 jar 通过 `keelPipeline` 配置声明：
 
@@ -68,6 +68,18 @@ dependencies {
 ```
 
 `keel.yaml` 的完整键集见 [keel.yaml reference](keel-yaml.md)。
+
+### 扩展使用本地文件
+
+需要额外文件的产物扩展可在 SPI v1 实现 `LocalInputArtifactAddonProvider`。例如在贡献的 `options` 中配置 `file: rules/labels.txt`，用以下方法声明必需输入：
+
+```kotlin
+override fun localInputPaths(options: Map<String, String>) = listOf(options.getValue("file"))
+```
+
+路径相对于项目根，以 `/` 分隔；使用可入库、非敏感的普通文件。声明只根据选项返回路径，不做 I/O。规划时用 `context.localInputs.getValue(context.options.getValue("file") as String)` 读取该贡献的字节。发现与 Agent 检查不调用扩展的 `plan`，也不连接在线服务。
+
+只改文件内容也会触发 `keelGenerateSources` 重算，使旧计划证据过期；缺文件时按诊断中的扩展、贡献和路径恢复。未声明的文件访问不在跟踪范围内。扩展和贡献按各自 ID 排序，不改变模板覆盖目录等显式顺序。同一规范化输出路径只能有一个声明者，`OVERWRITE` 只决定如何处理磁盘上的已有文件。
 
 ## 任务边界
 

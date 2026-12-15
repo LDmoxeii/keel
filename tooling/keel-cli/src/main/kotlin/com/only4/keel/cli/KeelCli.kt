@@ -5,7 +5,9 @@ import com.only4.keel.model.loader.ModelException
 import com.only4.keel.model.view.ddl.DdlRenderer
 import com.only4.keel.plugin.pipeline.config.KeelConfigException
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.plugin.pipeline.core.DDL_VIEW_PATH
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
+import com.only4.keel.plugin.pipeline.core.OutputOwnershipConflict
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoadException
 import com.only4.keel.regeneration.KeelAcceptEngine
 import com.only4.keel.regeneration.KeelConflictException
@@ -56,6 +58,9 @@ fun runCli(args: Array<String>, out: PrintStream, err: PrintStream): Int =
     } catch (failure: PipelineExtensionLoadException) {
         err.println("[keel --plugin] ${failure.message}")
         EXIT_CONFIG_ERROR
+    } catch (failure: OutputOwnershipConflict) {
+        err.println(failure.message)
+        EXIT_CONFLICT
     } catch (failure: KeelConflictException) {
         err.println(failure.message)
         EXIT_CONFLICT
@@ -159,10 +164,9 @@ private fun render(arguments: List<String>, out: PrintStream, err: PrintStream):
     val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
     val ddl = DdlRenderer.render(model)
 
-    Files.createDirectories(outDir)
     val result = KeelRenderer(projectDir, model).render(loaded.config, parsed.pluginJars, outDir)
     result.warnings.forEach(err::println)
-    val schema = outDir.resolve("build/keel/views/schema.sql")
+    val schema = outDir.resolve(DDL_VIEW_PATH)
     Files.createDirectories(schema.parent)
     Files.writeString(schema, ddl)
 
