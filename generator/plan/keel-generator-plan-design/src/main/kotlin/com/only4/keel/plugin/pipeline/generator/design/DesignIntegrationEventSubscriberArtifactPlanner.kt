@@ -22,7 +22,9 @@ class DesignIntegrationEventSubscriberArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val applicationRoot = requireRelativeModuleRoot(config, "application")
+        val applicationRoot = config.requireModuleRoot("application") {
+            blocks.map { "${it.integrationEventTypeName()}Subscriber" }.sorted().joinToString()
+        }
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return blocks

@@ -39,6 +39,7 @@ class KeelUpdateEngine(
         val lockPath = projectDir.resolve(config.regeneration.lockFile)
         val working = KeelLockCodec.read(lockPath)
         val plan = inputs.plan
+        plan.diagnostics?.contractLayout?.let { err.println(it.diagnostic()) }
         val outputs = plannedOutputs(plan)
         val theirs = outputs.sources
         theirs.entries.firstOrNull { ConflictMarkerScanner.hasMarkers(it.value.content) }?.let {

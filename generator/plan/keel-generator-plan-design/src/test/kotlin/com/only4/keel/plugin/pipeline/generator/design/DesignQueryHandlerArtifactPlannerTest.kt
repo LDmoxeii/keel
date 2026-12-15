@@ -246,7 +246,7 @@ class DesignQueryHandlerArtifactPlannerTest {
     fun `fails when adapter module is missing`() {
         val planner = DesignQueryHandlerArtifactPlanner()
 
-        val error = assertThrows(IllegalStateException::class.java) {
+        val error = assertThrows(IllegalArgumentException::class.java) {
             planner.plan(
                 config = projectConfig(modules = mapOf("application" to "demo-application")),
                 model = CanonicalModel(

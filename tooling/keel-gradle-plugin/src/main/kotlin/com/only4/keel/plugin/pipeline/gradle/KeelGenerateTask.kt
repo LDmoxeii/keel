@@ -43,6 +43,7 @@ internal fun exportSourcePlan(
     val result = buildSourceRunner(
         project, config, exportEnabled = false, generatedSourcesOnly = generatedSourcesOnly, model = model,
     ).run(config)
+    result.diagnostics?.contractLayout?.let { project.logger.warn(it.diagnostic()) }
     publishSourceOutputs(project, config, result.renderedArtifacts, generatedSourcesOnly)
 }
 

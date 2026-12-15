@@ -295,9 +295,7 @@ internal fun generatedSourceModuleRoles(config: ProjectConfig): Set<String> {
 }
 
 internal fun generatedKotlinSourceRoot(config: ProjectConfig, moduleRole: String): String {
-    val moduleRoot = requireNotNull(config.moduleRootOrNull(moduleRole)) {
-        "$moduleRole module is required"
-    }
+    val moduleRoot = config.requireModuleRoot(moduleRole)
     return ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
         .generatedKotlinSourceRoot(moduleRoot)
 }

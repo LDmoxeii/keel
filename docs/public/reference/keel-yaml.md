@@ -78,6 +78,17 @@ artifactLayout: {}                  # 只写需要覆盖的键，其余取默认
 - 模块值是仓库相对路径，统一用 `/`；不允许绝对路径（含盘符相对路径 `C:outside`）、`..` 和空段。
 - 当前生成器认识的模块角色是 `contract`、`domain`、`application`、`adapter`、`start`、`project`、`endpoint-client`；其它角色原样保存但不参与生成。
 
+#### 契约源码与独立消费
+
+默认脚手架把 Endpoint 和集成事件载荷放在独立的 `contract` 模块。它是产物角色，不是新的业务层。多模块只在规划这些产物时要求 `modules.contract`。与实现角色共用模块会提示具体路径和分离建议，但不阻止本地生成。单模块仍在项目根生成。
+
+独立交付需要两类证据：
+
+1. 在提供方运行 `./gradlew keelPlan --check-contract-dependencies`。按模块目录定位实际 Gradle 子项目，从消费方解析 JVM API 和运行时依赖图，检查轻量 `keel-contract-api` 是否暴露，拒绝反向依赖本构建的实现项目或 Keel Runtime。单模块、混用或无法解析必要证据时检查失败。无契约产物时不执行这项检查。
+2. 在独立工程只依赖实际契约制品，编译使用其请求、响应或事件的代码，并核对 `compileClasspath` 与 `runtimeClasspath` 没有引入提供方实现。第一步不是任意第三方依赖的纯度分析，也不替代这一步。
+
+普通 `keel render`、`keelPlan`、`keelGenerate` 和 Agent 快照只说明源码归属，不证明可独立消费。
+
 ### types
 
 - `types.registry.<name>` 的类型名是简单名，不得覆盖 Kotlin 内建类型。

@@ -1,5 +1,8 @@
 package com.only4.keel.plugin.pipeline.api
 
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
+
 data class ProjectConfig(
     val basePackage: String = "",
     val layout: ProjectLayout = ProjectLayout.SINGLE_MODULE,
@@ -25,6 +28,28 @@ data class ProjectConfig(
      */
     fun moduleRootOrNull(role: String): String? =
         modules[role] ?: if (layout == ProjectLayout.SINGLE_MODULE) "" else null
+
+    /** Validate only selected roles. Preserve the configured spelling for output paths and ownership. */
+    fun requireModuleRoot(role: String, artifacts: (() -> String)? = null): String {
+        fun invalid(reason: String, cause: Throwable? = null): Nothing {
+            val message = reason + (artifacts?.let { "; modules.$role required by ${it()}" } ?: "")
+            throw ModuleBoundaryException(message, cause)
+        }
+        val root = moduleRootOrNull(role) ?: invalid("$role module is required")
+        if (root.isBlank() && layout == ProjectLayout.SINGLE_MODULE) return ""
+        val reason = "$role module must be a valid relative filesystem path: $root"
+        val portable = root.replace('\\', '/')
+        if (root.isBlank() || portable.startsWith(':') || Regex("^[A-Za-z]:").containsMatchIn(portable)) {
+            invalid(reason)
+        }
+        val path = try {
+            Path.of(portable)
+        } catch (ex: InvalidPathException) {
+            invalid(reason, ex)
+        }
+        if (path.root != null || path.normalize().startsWith("..")) invalid(reason)
+        return root
+    }
 }
 
 data class TypeRegistryConfig(

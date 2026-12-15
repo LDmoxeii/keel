@@ -23,7 +23,7 @@ class DesignDomainEventHandlerArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val applicationRoot = requireRelativeModuleRoot(config, "application")
+        val applicationRoot = config.requireModuleRoot("application")
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return blocks.map { block ->

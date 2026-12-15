@@ -14,6 +14,57 @@ import kotlin.io.path.writeText
 class CliRenderTest {
 
     @Test
+    fun contractPlacementDoesNotCertifyPublication(@TempDir project: Path) {
+        val config = project.resolve("keel.yaml")
+        val model = Files.createDirectories(project.resolve("model")).resolve("booking.model.yaml")
+        model.writeText("""
+            project:
+              name: booking
+            contexts:
+              booking:
+                description: Booking
+            endpoints:
+              CreateBooking:
+                transport: http
+                context: booking
+                method: POST
+                path: /bookings
+                operationId: booking.create
+                description: Create booking
+                input:
+                  name: { type: string, required: true }
+                output:
+                  id: { type: string, required: true }
+        """.trimIndent())
+        fun render(root: String?): CliRun {
+            val layout = if (root == null) "single-module" else "multi-module"
+            val modules = if (root == null) "" else "modules:\n  adapter: web\n  application: app\n$root"
+            config.writeText("project:\n  basePackage: com.acme\n  layout: $layout\nmodel:\n  dir: model\n$modules")
+            return CliTestSupport.run("render", "--project", project.toString())
+        }
+        val missing = render("")
+        assertEquals(2, missing.exit, missing.stderr)
+        assertTrue("modules.contract" in missing.stderr && "CreateBookingEndpoint" in missing.stderr, missing.stderr)
+        for (invalid in listOf("/outside", "../outside", "D:/outside")) {
+            val result = render("  contract: $invalid")
+            assertEquals(2, result.exit, result.stderr)
+            assertTrue("modules.contract" in result.stderr && "Endpoint" in result.stderr, result.stderr)
+        }
+        for ((root, path) in listOf(null to "", "  contract: app" to "app/", "  contract: libs/api" to "libs/api/")) {
+            val result = render(root)
+            assertEquals(0, result.exit, result.stderr)
+            assertTrue("Independent consumption not verified" in result.stderr, result.stderr)
+            val endpoint = "${path}src/main/kotlin/com/acme/contract/endpoints/booking/CreateBookingEndpoint.kt"
+            assertTrue(project.resolve(endpoint).exists(), result.stderr)
+            assertTrue(endpoint in result.stderr, result.stderr)
+            if (path == "app/") {
+                assertTrue("shares 'app' with application" in result.stderr, result.stderr)
+                assertTrue("Separate modules.contract" in result.stderr)
+            }
+        }
+    }
+
+    @Test
     fun preflightIncludesSchemaAndRetryMatchesCleanGeneration(@TempDir tempDir: Path) {
         val project = CliTestSupport.copyParityFixture(tempDir.resolve("project"))
         val out = tempDir.resolve("out")

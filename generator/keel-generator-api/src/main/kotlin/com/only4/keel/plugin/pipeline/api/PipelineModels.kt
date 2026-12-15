@@ -603,10 +603,35 @@ data class PipelineDiagnostics(
     val aggregate: AggregateDiagnostics? = null,
     val outputConflict: String? = null,
     val renderFailure: String? = null,
+    val moduleFailure: String? = null,
+    val contractLayout: ContractLayout? = null,
 )
+
+/** Only the role mapping is known during planning, not Gradle's resolved graph. */
+data class ContractLayout(
+    val root: String,
+    val sharedRoles: List<String>,
+    val artifacts: List<String>,
+) {
+    fun diagnostic(): String {
+        val placement = when {
+            root.isEmpty() -> "contract uses the single-module project root"
+            sharedRoles.isNotEmpty() -> "modules.contract shares '$root' with ${sharedRoles.joinToString()}"
+            else -> "modules.contract = '$root'"
+        }
+        val remedy = if (root.isEmpty() || sharedRoles.isNotEmpty()) {
+            " Separate modules.contract from implementation roles before publishing."
+        } else ""
+        return "$placement: ${artifacts.joinToString()}.$remedy Independent consumption not verified by planning; " +
+            "check Gradle dependencies and compile a separate consumer."
+    }
+}
 
 class TemplateRenderException(message: String) :
     PipelineDiagnosticsException(message, PipelineDiagnostics(renderFailure = message))
+
+class ModuleBoundaryException(message: String, cause: Throwable? = null) :
+    PipelineDiagnosticsException(message, PipelineDiagnostics(moduleFailure = message), cause)
 
 open class PipelineDiagnosticsException(
     message: String,

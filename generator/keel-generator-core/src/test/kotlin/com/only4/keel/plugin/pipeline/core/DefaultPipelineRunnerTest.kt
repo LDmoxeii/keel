@@ -1,12 +1,14 @@
 package com.only4.keel.plugin.pipeline.core
 
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
+import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonContext
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonProvider
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
 import com.only4.keel.plugin.pipeline.api.CanonicalAssemblyResult
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
+import com.only4.keel.plugin.pipeline.api.ContractLayout
 import com.only4.keel.plugin.pipeline.api.DesignSpecSnapshot
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.model.loader.ModelPaths
@@ -38,6 +40,31 @@ import java.nio.file.Path
 import java.sql.Types
 
 class DefaultPipelineRunnerTest {
+
+    @Test
+    fun `contract diagnostics compare the same portable roots as artifact layout without YAML`() {
+        fun plan(contract: String, application: String): ContractLayout {
+            val config = configuredConfig(mapOf("integration-event" to GeneratorConfig())).copy(
+                layout = ProjectLayout.MULTI_MODULE,
+                modules = mapOf("contract" to contract, "application" to application),
+            )
+            val output = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
+                .kotlinSourcePath(config.requireModuleRoot("contract"), "events", "Booked")
+            val item = ArtifactPlanItem(
+                "integration-event", "contract", "design/integration_event.kt.peb", output,
+                conflictPolicy = ConflictPolicy.SKIP,
+            )
+            val result = runWithCapturedPlanItems(listOf(item), config).pipelineResult
+            return requireNotNull(result.diagnostics?.contractLayout)
+        }
+        val mixed = plan("nested\\api", "nested/api")
+        assertEquals("nested/api", mixed.root)
+        assertEquals(listOf("nested/api/src/main/kotlin/events/Booked.kt"), mixed.artifacts)
+        assertEquals(listOf("application"), mixed.sharedRoles)
+        assertEquals(mixed, plan("nested/api", "nested\\api"))
+        assertEquals(mixed, plan("nested/api", "nested/./api"))
+        assertTrue(plan("nested\\api", "nested/api2").sharedRoles.isEmpty())
+    }
 
     @Test
     fun `collects every registered source provider without source config`() {

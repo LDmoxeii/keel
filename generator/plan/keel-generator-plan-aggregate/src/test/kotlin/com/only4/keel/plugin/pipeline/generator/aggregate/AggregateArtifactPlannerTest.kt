@@ -4673,8 +4673,8 @@ class AggregateArtifactPlannerTest {
     fun `rejects missing required module`() {
         val config = aggregateConfig(domainModule = null)
 
-        val ex = assertThrows(IllegalStateException::class.java) {
-            requireRelativeModule(config, "domain")
+        val ex = assertThrows(IllegalArgumentException::class.java) {
+            config.requireModuleRoot("domain")
         }
 
         assertEquals("domain module is required", ex.message)
@@ -4692,7 +4692,7 @@ class AggregateArtifactPlannerTest {
             val config = aggregateConfig(domainModule = modulePath)
 
             val ex = assertThrows(IllegalArgumentException::class.java) {
-                requireRelativeModule(config, "domain")
+                config.requireModuleRoot("domain")
             }
 
             assertEquals(message, ex.message)
@@ -4702,7 +4702,7 @@ class AggregateArtifactPlannerTest {
         val absoluteConfig = aggregateConfig(domainModule = absolutePath)
 
         val absoluteEx = assertThrows(IllegalArgumentException::class.java) {
-            requireRelativeModule(absoluteConfig, "domain")
+            absoluteConfig.requireModuleRoot("domain")
         }
 
         assertEquals("domain module must be a valid relative filesystem path: $absolutePath", absoluteEx.message)
@@ -4713,7 +4713,7 @@ class AggregateArtifactPlannerTest {
             val rootedConfig = aggregateConfig(domainModule = rootedPath)
 
             val rootedEx = assertThrows(IllegalArgumentException::class.java) {
-                requireRelativeModule(rootedConfig, "domain")
+                rootedConfig.requireModuleRoot("domain")
             }
 
             assertEquals("domain module must be a valid relative filesystem path: $rootedPath", rootedEx.message)
