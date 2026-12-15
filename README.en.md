@@ -18,10 +18,16 @@ From the Keel repository root, run the [Web/JPA example](generator/examples/firs
 ./generator/examples/first-web-jpa/check.ps1
 ```
 
-It builds local artifacts and creates a separate application under `build/`. It changes the maximum item code length from 64 to 65, checks for model drift, then regenerates the sources. The CLI verifies the managed declarations. A [Spring test](generator/examples/first-web-jpa/FirstSliceTest.kt) submits an HTTP request and checks that the hand-written callback still stores `created:probe`.
+The script builds the CLI and candidate artifacts from this checkout, then runs `keel new` under `build/first-web-jpa/<unique-id>/first-slice/`. It does not test resolution of released artifacts from Maven Central.
+
+It changes the maximum item code length from 64 to 65, checks for model drift, then regenerates the sources. The CLI verifies the managed declarations. A [Spring test](generator/examples/first-web-jpa/FirstSliceTest.kt) submits an HTTP request and checks that the hand-written callback still stores `created:probe`.
 
 ## Start a project
 
 Create a project with [`keel new`](docs/public/commands/new.md). Describe managed structure in [model files](docs/public/reference/model-input.md); keep business decisions in native code. Review [ownership](docs/public/reference/outputs.md) before updating, and run application tests after structural verification.
+
+The root build already applies the [Gradle plugin](docs/public/reference/gradle-plugin.md) `io.github.ldmoxeii.keel.pipeline`. It reads the same [keel.yaml](docs/public/reference/keel-yaml.md) as the CLI. For a release build, check that the Keel version in `gradle/libs.versions.toml` is available on Maven Central. A CLI built from source may select an unpublished development version.
+
+Run `sh ./gradlew keelPlan` (Windows: `.\gradlew.bat keelPlan`) in the application root to review `build/keel/plan.json`. An empty `items` list is expected before you add business elements.
 
 [Command guide](docs/public/commands/index.md) · [Reference by task](docs/public/index.md) · [MIT license](LICENSE)

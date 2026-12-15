@@ -1,14 +1,14 @@
 # Gradle Plugin
 
-pipeline plugin id：
+新工程用 [`keel new`](../commands/new.md) 创建。Gradle 插件不提供初始化任务。生成的根 `build.gradle.kts` 已通过版本目录应用插件，不要重复声明：
 
 ```kotlin
 plugins {
-    id("io.github.ldmoxeii.keel.pipeline")
+    alias(libs.plugins.keel.pipeline)
 }
 ```
 
-如果项目通过 version catalog 管理 plugin，也可以用别名；公开合同仍是 plugin id `io.github.ldmoxeii.keel.pipeline`。
+别名对应 `gradle/libs.versions.toml` 中的 `keel-pipeline`，插件 ID 为 `io.github.ldmoxeii.keel.pipeline`。接入已有项目时，在 `settings.gradle.kts` 的插件仓库（`pluginManagement.repositories`）和依赖仓库中都加入 `mavenCentral()`，并为插件和运行时指定同一已发布版本。
 
 <!-- CAPABILITY_CONTRACT:PUBLIC_TASKS -->
 ## 公开任务
@@ -29,33 +29,33 @@ plugins {
 
 ## 最小 Source Generation 入口
 
-构建脚本只声明 plugin，配置全部来自项目根的 `keel.yaml`：
-
-```kotlin
-plugins {
-    id("io.github.ldmoxeii.keel.pipeline")
-}
-```
+以 `keel new --project shop-api` 为例，根目录的 `keel.yaml` 如下。插件和 CLI 都从这里读取配置：
 
 ```yaml
 project:
-  basePackage: com.acme.demo
+  basePackage: com.shop_api
   layout: multi-module
+
 modules:
-  domain: demo-domain
-  application: demo-application
-  adapter: demo-adapter
-types:
-  enumManifests: [design/enums.json]
-  valueObjectManifests: [design/value-objects.json]
+  contract: contract
+  domain: domain
+  application: application
+  adapter: adapter
+  start: start
+
 model:
   dir: model
   include: ["*.model.yaml"]
-analysis:
-  inputDirs: [build/cap4k-code-analysis]
+
 regeneration:
   lockFile: keel.lock
+
+templates:
+  preset: ddd-default
+  conflictPolicy: skip
 ```
+
+在业务工程根目录执行 `.\gradlew.bat keelPlan`（Unix：`sh ./gradlew keelPlan`），检查 [`build/keel/plan.json`](plan-json.md) 中的目标路径和归属。分析任务另从 `analysis.inputDirs` 读取[编译器产物](analysis-outputs.md)，多模块工程按模块填写，例如 `domain/build/cap4k-code-analysis`。
 
 `sources` 已从 `keel.yaml` 移除：模型是唯一结构声明来源，写 `sources` 会得到 `CONFIG` 错误。
 
@@ -96,5 +96,3 @@ override fun localInputPaths(options: Map<String, String>) = listOf(options.getV
 | `keelGenerateSources` | 输出 `GENERATED_SOURCE` 与 `GENERATED_RESOURCE`，roots 分别在 `<module>/build/generated/keel/main/kotlin` 与 `<module>/build/generated/keel/main/resources`。 |
 | `keelUpdate` / `keelAccept` | 再生成与显式确认：按 lock 重渲染后三方合并 `SHARED`、核对 `ANNOTATED` 消息结构和 `OWNED` 文件，冲突解决后由 `keelAccept` 推进 lock。 |
 | `keelAnalysisPlan` / `keelAnalysisGenerate` | analysis/observation path，使用 source id `ir-analysis` 和 generator id `flow`；输出固定在 `build/keel/views/flows/`。 |
-
-新项目结构由官方 GitHub Template 或团队自己的模板/人工流程建立；pipeline plugin 不提供项目初始化 task。

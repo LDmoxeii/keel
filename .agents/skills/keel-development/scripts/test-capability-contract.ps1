@@ -51,7 +51,9 @@ try {
         'docs/public', 'docs/superpowers/capability-matrix.md', 'skill/keel-authoring',
         'model/examples', 'generator/examples/first-web-jpa/check.ps1',
         'generator/examples/first-web-jpa/catalog.model.yaml', 'generator/examples/first-web-jpa/FirstSliceTest.kt',
-        'generator/examples/native-persistence/check.ps1'
+        'generator/examples/native-persistence/check.ps1',
+        'generator/examples/value-binding/billing.model.yaml', 'generator/examples/value-binding/storage.model.yaml',
+        'generator/examples/value-binding/check.ps1'
     )) {
         $source = Join-Path $repoRoot $relativePath
         $destination = Join-Path $tempRoot $relativePath
