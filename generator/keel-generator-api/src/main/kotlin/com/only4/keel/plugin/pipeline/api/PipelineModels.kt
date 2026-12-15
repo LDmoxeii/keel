@@ -601,7 +601,11 @@ data class AggregateDiagnostics(
 data class PipelineDiagnostics(
     val aggregate: AggregateDiagnostics? = null,
     val outputConflict: String? = null,
+    val renderFailure: String? = null,
 )
+
+class TemplateRenderException(message: String) :
+    PipelineDiagnosticsException(message, PipelineDiagnostics(renderFailure = message))
 
 open class PipelineDiagnosticsException(
     message: String,

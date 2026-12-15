@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarEntry
@@ -128,16 +129,13 @@ class AddonInputOwnershipFunctionalTest(@param:TempDir private val project: Path
         assertEquals("fresh", freshness())
     }
 
-    @Test
-    fun historicalReplayUsesCommittedAddonFileOutsideCodegen() {
-        setup()
+    private fun commitInputs() {
         fun git(vararg args: String) {
             val process = ProcessBuilder("git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args)
                 .directory(project.toFile()).redirectErrorStream(true).start()
             val text = process.inputStream.bufferedReader().readText()
             assertEquals(0, process.waitFor(), text)
         }
-        fun update() = KeelUpdateEngine(project, listOf(jar), "1", false, false, System.out, System.err).run()
         git("init")
         git("config", "core.autocrlf", "false")
         git("add", ".")
@@ -145,6 +143,14 @@ class AddonInputOwnershipFunctionalTest(@param:TempDir private val project: Path
         assertEquals(0, update())
         git("add", "keel.lock")
         git("commit", "-m", "baseline")
+    }
+
+    private fun update() = KeelUpdateEngine(project, listOf(jar), "1", false, false, System.out, System.err).run()
+
+    @Test
+    fun historicalReplayUsesCommittedAddonFileOutsideCodegen() {
+        setup()
+        commitInputs()
         Files.delete(project.resolve("build/keel/regeneration/pending/current"))
         Files.writeString(input, "Two")
         assertThrows(KeelPreconditionException::class.java) {
@@ -152,6 +158,58 @@ class AddonInputOwnershipFunctionalTest(@param:TempDir private val project: Path
         }
         assertEquals(0, update())
         assertEquals("class Two", Files.readString(output).trim())
+    }
+
+    @Test
+    fun addonFailurePreservesGenerationAndRetryRefreshesEvidence() {
+        setup()
+        commitInputs()
+        runner("keelGenerateSources", "keelPlan", "keelAgentSnapshot").build()
+        val manifest = project.resolve("build/keel/generated-source-managed-roots.json")
+        val pointer = project.resolve("build/keel/regeneration/pending/current")
+        val lock = project.resolve("keel.lock")
+        val before = listOf(output, manifest, pointer, lock).associateWith(Files::readString)
+        fun unchanged() = before.forEach { (path, text) -> assertEquals(text, Files.readString(path), path.toString()) }
+        Files.writeString(input, "NoPlan")
+        runner("keelGenerateSources").buildAndFail()
+        unchanged()
+        Files.writeString(input, "Two")
+        val template = project.resolve("templates/addons/alpha/class.peb")
+        val valid = Files.readString(template)
+        Files.writeString(template, "PRIVATE_BODY\n{% if %}")
+        val errors = listOf(cli(1), runner("keelGenerateSources").buildAndFail().output, runner("keelPlan").buildAndFail().output)
+        runner("keelAgentSnapshot").buildAndFail()
+        assertEquals("unknown", freshness())
+        for (error in errors + report("agent/diagnostics").toString()) {
+            for (part in listOf("parse", "first/alpha", "addons/alpha/class.peb", "domain", "alpha.kt")) {
+                assertTrue(error.contains(part), error)
+            }
+            assertFalse(error.contains("PRIVATE_BODY"), error)
+        }
+        unchanged()
+        Files.writeString(template, valid)
+
+        // Windows lets us fail the actual last rename, after the artifact writes.
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            FileChannel.open(manifest, com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE).use {
+                val failed = runner("keelGenerateSources").buildAndFail().output
+                assertTrue(failed.contains("rolled back") && failed.contains("managed-roots.json"), failed)
+            }
+            unchanged()
+            FileChannel.open(lock, com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE).use {
+                val failed = assertThrows(KeelPreconditionException::class.java) { update() }
+                assertTrue(failed.message!!.contains("rolled back") && failed.message!!.contains("lock unchanged"))
+            }
+            unchanged()
+        }
+        cli(0)
+        runner("keelGenerateSources", "keelPlan", "keelAgentSnapshot").build()
+        assertEquals("fresh", freshness())
+        assertEquals("class Two", Files.readString(output).trim())
+        assertEquals(Files.readString(project.resolve("out").resolve(project.relativize(output))), Files.readString(output))
+        assertEquals(before[lock], Files.readString(lock))
+        assertEquals(0, update())
+        assertNotEquals(before[lock], Files.readString(lock))
     }
 
     @Test

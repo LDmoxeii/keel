@@ -125,6 +125,7 @@ endpoints:
 - `overrideDirs` 在构造配置时解析成绝对路径，模板解析器不依赖进程工作目录。
 - `conflictPolicy` 与 `templateConflictPolicies` 的值是 `skip | overwrite | fail`。
 - 预设模板从 `presets/<preset>/` 读取；扩展 jar 的模板从 `keel/<templateId>` 读取。
+- 模板必填值用 `{{ required(value, "value") }}` 拒绝缺失或空白，可选值用条件或 `default`。Kotlin 类型声明中单独作为名称的插值也不能缺失。显式导入仍用 `use("java.time.Instant")`。排错时按 `phase` 区分模板查找、解析、导入收集和最终求值；结合生成器或扩展、模板、模块角色及相对产物路径定位，不依赖回显模板内容。
 
 ### artifactLayout
 

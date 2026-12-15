@@ -1,11 +1,12 @@
 package com.only4.keel.regeneration
 
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
+import com.only4.keel.plugin.pipeline.core.OutputBatch
+import com.only4.keel.plugin.pipeline.core.OutputWriteException
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.Base64
 
 internal data class Snapshot(
@@ -23,7 +24,7 @@ internal data class Snapshot(
 
 // Windows cannot atomically replace a populated directory. Publish an immutable
 // directory by switching its small, checksummed reference in one atomic move.
-internal class Pending(project: Path) {
+internal class Pending(private val project: Path) {
     private val root = project.resolve("build/keel/regeneration")
     private val pending = root.resolve("pending")
     private val pointer = pending.resolve("current")
@@ -78,6 +79,8 @@ internal class Pending(project: Path) {
         tree: Map<String, String>,
         conflict: Boolean = false,
         retainedOwned: Set<String> = emptySet(),
+        batch: OutputBatch = OutputBatch(project),
+        finish: () -> Unit,
     ) {
         try {
             Files.createDirectories(pending)
@@ -100,15 +103,23 @@ internal class Pending(project: Path) {
             load(stage, checksum, identity.fingerprint)
             val destination = pending.resolve(stage.fileName)
             Files.move(stage, destination, ATOMIC_MOVE)
-            val ref = Files.createTempFile(root, "current-", ".tmp")
-            Files.write(ref, listOf(stage.fileName.toString(), checksum))
-            Files.move(ref, pointer, ATOMIC_MOVE, REPLACE_EXISTING)
+            // Publish the pointer with the sources; a failed lock replacement must
+            // restore the previous pointer before its immutable snapshot is retired.
+            batch.write(project.relativize(pointer).toString(), "${stage.fileName}\n$checksum\n")
+            try {
+                batch.commit(finish)
+            } catch (failure: OutputWriteException) {
+                if (Files.notExists(pointer) || Files.readAllLines(pointer).firstOrNull() != stage.fileName.toString()) {
+                    destination.toFile().deleteRecursively()
+                }
+                throw KeelPreconditionException("${failure.message}; lock unchanged")
+            }
             if (previous != null && name.matches(previous) && previous != stage.fileName.toString()) {
                 val old = pending.resolve(previous)
                 if (!Files.isSymbolicLink(old)) old.toFile().deleteRecursively()
             }
         } catch (failure: IOException) {
-            throw KeelPreconditionException("pending: ${failure.message}; sources may have changed; lock unchanged. Fix storage and rerun keel update")
+            throw KeelPreconditionException("pending: ${failure.javaClass.simpleName}; lock unchanged. Fix storage and retry")
         }
     }
 }

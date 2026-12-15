@@ -122,7 +122,8 @@ object KeelRunnerAssembly {
                 preset = resolvedConfig.templates.preset,
                 overrideDirs = resolvedConfig.templates.overrideDirs,
                 addonTemplateClassLoaders = runtime.addonTemplateClassLoaders,
-            )
+            ),
+            addonOwners = runtime.artifactAddons.associate { it.contribution.id to it.extensionId },
         )
         val exporter = if (exportEnabled) {
             val filesystemExporter = FilesystemArtifactExporter(outDir)
