@@ -93,7 +93,12 @@ internal object EventRuntimeContext {
         return null
     }
 
-    fun attachmentScope(): EventRuntimeScope = currentUnitOfWorkOrNull() ?: currentOrCreateAmbient()
+    fun attachmentScope(): EventRuntimeScope {
+        check(scopes.get()?.any { it.type == EventRuntimeScopeType.QUERY } != true) {
+            "Read-only Query cannot change event attachments"
+        }
+        return currentUnitOfWorkOrNull() ?: currentOrCreateAmbient()
+    }
 
     fun beginUnitOfWork() {
         check(currentUnitOfWorkOrNull() == null) { "A Unit of Work event scope is already active" }

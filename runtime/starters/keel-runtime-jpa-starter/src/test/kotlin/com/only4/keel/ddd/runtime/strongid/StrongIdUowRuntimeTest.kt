@@ -292,7 +292,7 @@ class StrongIdUowRuntimeTest {
     }
 
     @Test
-    fun `query transaction supports lazy navigation and discards accidental mutation`() {
+    fun `query transaction supports lazy navigation and reports root child and collection mutations`() {
         val content = StrongContent.unassigned("query-read-only").also {
             it.items += StrongContentItem.unassigned("query-lazy-child")
         }
@@ -306,17 +306,54 @@ class StrongIdUowRuntimeTest {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
             val loaded = repository.findById(content.id).orElseThrow()
             assertFalse(Hibernate.isInitialized(loaded.items))
-            loaded.rename("query-accidental-mutation")
             loaded.items.map { it.label }
         }
 
         assertEquals(listOf("query-lazy-child"), labels)
+        val mutations = listOf<(StrongContent) -> Unit>(
+            { it.rename("query-accidental-mutation") },
+            { it.items.single().relabel("child-mutation") },
+            { it.items.clear() },
+        )
+        mutations.forEach { mutate ->
+            val error = assertThrows(IllegalStateException::class.java) {
+                queryExecution.execute { mutate(repository.findById(content.id).orElseThrow()) }
+            }
+            assertTrue(error.message.orEmpty().contains("Read-only Query"), error.message)
+            assertFalse(queryExecution.active)
+        }
+        assertEquals(labels, queryExecution.execute {
+            repository.findById(content.id).orElseThrow().items.map { it.label }
+        })
         assertFalse(queryExecution.active)
         entityManager.clear()
         assertEquals(
             "query-read-only",
             repository.findById(content.id).orElseThrow().title,
         )
+    }
+
+    @Test
+    fun `query distinguishes an existing pending removal from another edit to that collection`() {
+        val content = StrongContent.unassigned("query-pending").apply {
+            items += StrongContentItem.unassigned("first")
+            items += StrongContentItem.unassigned("second")
+        }
+        unitOfWork.execute {
+            admitGraph(content)
+            unitOfWork.registerNew(content)
+        }
+        val error = assertThrows(IllegalStateException::class.java) {
+            unitOfWork.execute {
+                val root = repository.findById(content.id).orElseThrow()
+                unitOfWork.observeRepositoryLoad(root)
+                root.items.removeAt(0)
+                assertEquals(1, queryExecution.execute { root.items.size })
+                queryExecution.execute { root.items.clear() }
+            }
+        }
+        assertTrue(error.message.orEmpty().contains("Read-only Query modified collection"), error.message)
+        assertEquals(2, queryExecution.execute { repository.findById(content.id).orElseThrow().items.size })
     }
 
     @Test
