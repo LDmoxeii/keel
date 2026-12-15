@@ -198,6 +198,7 @@ data class ValueObjectModel(
     val aggregates: List<String> = emptyList(),
     val persistence: ValuePersistenceProjection? = null,
     val description: String? = null,
+    val modelElementId: String? = null,
 ) {
     val name: String
         get() = definition.identity.simpleName

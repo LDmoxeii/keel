@@ -20,7 +20,16 @@
     "operations": { "$ref": "#/definitions/operations" },
     "events": { "$ref": "#/definitions/events" },
     "endpoints": { "$ref": "#/definitions/endpoints" },
-    "types": { "$ref": "#/definitions/types" }
+    "types": { "$ref": "#/definitions/types" },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind"],
+        "properties": { "kind": { "const": "json" } }
+      }
+    }
   },
   "definitions": {
     "logicalName": {
@@ -246,7 +255,7 @@
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
-        "^[A-Za-z_][A-Za-z0-9_.-]*$": { "$ref": "#/definitions/type" }
+        "^[A-Za-z_][A-Za-z0-9_.-]*(::[A-Za-z_][A-Za-z0-9_]*)?$": { "$ref": "#/definitions/type" }
       }
     }
   }

@@ -14,6 +14,7 @@ import com.only4.keel.plugin.pipeline.api.ArtifactSelectionModel
 import com.only4.keel.plugin.pipeline.api.DesignSpecEntry
 import com.only4.keel.plugin.pipeline.api.DesignSpecSnapshot
 import com.only4.keel.plugin.pipeline.api.EndpointHttpRoute
+import com.only4.keel.plugin.pipeline.api.ProjectConfig
 import com.only4.keel.plugin.pipeline.api.SemanticFieldSnapshot
 
 /**
@@ -25,7 +26,10 @@ import com.only4.keel.plugin.pipeline.api.SemanticFieldSnapshot
  */
 object ModelDesignProjection {
 
-    fun project(model: KeelModel): DesignSpecSnapshot = DesignSpecSnapshot(
+    fun project(model: KeelModel, config: ProjectConfig = ProjectConfig()): DesignSpecSnapshot =
+        project(model, ModelValueTypes(model, config))
+
+    private fun project(model: KeelModel, values: ModelValueTypes): DesignSpecSnapshot = DesignSpecSnapshot(
         id = "model",
         entries = model.operations.values
             .sortedBy { it.name }
@@ -38,8 +42,8 @@ object ModelDesignProjection {
                     description = operation.description.orEmpty(),
                     aggregates = emptyList(),
                     artifacts = artifacts(operation.kind, operation.paging),
-                    fields = valueFields(model, operation.input, "operations.${operation.name}.input"),
-                    resultFields = valueFields(model, operation.output, "operations.${operation.name}.output"),
+                    fields = valueFields(model, values, operation.input, "operations.${operation.name}.input"),
+                    resultFields = valueFields(model, values, operation.output, "operations.${operation.name}.output"),
                 )
             } + model.endpoints.values
             .sortedBy { it.name }
@@ -68,14 +72,14 @@ object ModelDesignProjection {
                             ArtifactSelectionModel("endpoint-handler"),
                         )
                     },
-                    fields = valueFields(model, endpoint.input).map { field ->
+                    fields = valueFields(model, values, endpoint.input).map { field ->
                         if (endpoint.pageElement == null) field else when (field.name) {
                             "pageNum" -> field.copy(defaultValue = "1")
                             "pageSize" -> field.copy(defaultValue = "10")
                             else -> field
                         }
                     },
-                    resultFields = valueFields(model, endpoint.output),
+                    resultFields = valueFields(model, values, endpoint.output),
                 )
             } + model.events.values
             .sortedBy { it.name }
@@ -88,7 +92,7 @@ object ModelDesignProjection {
                     description = event.description.orEmpty(),
                     aggregates = listOf(event.aggregate),
                     artifacts = eventArtifacts(event.kind),
-                    fields = valueFields(model, event.fields),
+                    fields = valueFields(model, values, event.fields),
                     eventName = event.eventName ?: event.name,
                 )
             },
@@ -140,6 +144,7 @@ object ModelDesignProjection {
 
     private fun valueFields(
         model: KeelModel,
+        values: ModelValueTypes,
         fields: Map<String, ValueFieldSpec>,
         operationPath: String? = null,
     ): List<SemanticFieldSnapshot> = fields.values.flatMap { field ->
@@ -153,7 +158,7 @@ object ModelDesignProjection {
                     description = field.description,
                 ),
             ) + readModel.fields.values.flatMap { nested ->
-                valueFields(model, mapOf(nested.name to nested)).map { snapshot ->
+                valueFields(model, values, mapOf(nested.name to nested)).map { snapshot ->
                     snapshot.copy(
                         name = "${field.name}[].${snapshot.name}",
                         sourcePath = "${field.name}[].${snapshot.sourcePath}",
@@ -164,7 +169,7 @@ object ModelDesignProjection {
             listOf(
                 SemanticFieldSnapshot(
                     name = field.name,
-                    typeExpression = modelValueTypeExpression(field.type).withModelNullability(field.required),
+                    typeExpression = values.expression(field.type, field.name).withModelNullability(field.required),
                     sourcePath = field.name,
                     description = field.description,
                     aggregateIdReference = (field.type as? FieldType.AggregateId)?.let { target ->

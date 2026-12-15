@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.AggregateNaming
 import com.only4.keel.model.loader.ErrorCode
 import com.only4.keel.model.loader.ModelException
 import com.only4.keel.plugin.pipeline.api.AnalysisEdgeModel
@@ -1600,6 +1601,7 @@ class DefaultCanonicalAssembler : CanonicalAssembler {
             aggregates = aggregates,
             persistence = persistenceProjection,
             description = description,
+            modelElementId = modelElementId,
         )
     }
 

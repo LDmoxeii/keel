@@ -47,6 +47,7 @@ internal object CanonicalYaml {
             }!!
         },
         "operations" to mapNode(model.operations) { operationNode(it) },
+        "persistence" to mapNode(model.persistence) { obj("kind" to text(it.wire)) },
         "project" to projectNode(model.project),
         "types" to mapNode(model.types) { typeNode(it) },
     )

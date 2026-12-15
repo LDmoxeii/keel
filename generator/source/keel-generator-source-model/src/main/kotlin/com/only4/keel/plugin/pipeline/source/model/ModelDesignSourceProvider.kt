@@ -9,5 +9,5 @@ class ModelDesignSourceProvider(model: KeelModel) : ModelSourceProvider(model, C
     companion object : Factory("model-design", ::ModelDesignSourceProvider)
 
     override fun collect(config: ProjectConfig): SourceSnapshot =
-        ModelDesignProjection.project(model)
+        ModelDesignProjection.project(model, config)
 }

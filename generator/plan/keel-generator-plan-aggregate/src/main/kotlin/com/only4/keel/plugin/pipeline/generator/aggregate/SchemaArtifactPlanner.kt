@@ -40,9 +40,10 @@ internal class SchemaArtifactPlanner : AggregateArtifactFamilyPlanner {
             }
             val entityTypeFqn = derivedTypeReferences.entityFqn(entity)
             val ownerPackage = entity.packageName
+            val qualified = model.qualifiedValues(schema.fields)
             val fields = schema.fields.map { field ->
                 val fieldType = planning.resolveFieldType(ownerPackage, field)
-                val renderedType = aggregateRenderedTypeWithModelImports(model, fieldType)
+                val renderedType = aggregateRenderedTypeWithModelImports(model, fieldType, qualified)
                 mapOf(
                     "name" to field.name,
                     "fieldName" to field.name,

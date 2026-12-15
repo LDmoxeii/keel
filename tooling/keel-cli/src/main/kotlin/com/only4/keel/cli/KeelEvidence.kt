@@ -5,6 +5,7 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.only4.keel.model.loader.FieldType
 import com.only4.keel.model.loader.KeelModel
 import com.only4.keel.model.loader.KeelModelLoader
+import com.only4.keel.model.loader.TypeKind
 import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
@@ -147,24 +148,48 @@ private data class EvidenceItem(
 private fun evidenceItems(model: KeelModel, project: Path): List<EvidenceItem> {
     val locations = evidenceLocations(project, model.sources)
     val result = mutableListOf<EvidenceItem>()
+    fun references(type: FieldType): List<String> = when (type) {
+        is FieldType.Named -> when {
+            model.types[type.name]?.kind == TypeKind.VALUE_OBJECT -> listOf("types.${type.name}")
+            '.' in type.name && type.name !in model.types -> listOf(type.name)
+            else -> emptyList()
+        }
+        is FieldType.AggregateId -> listOf(type.aggregate)
+        is FieldType.ListOf -> references(type.element)
+        is FieldType.MapOf -> references(type.key) + references(type.value)
+    }
+    model.types.filterValues { it.kind == TypeKind.VALUE_OBJECT }.forEach { (id, type) ->
+        result += modelItem(
+            id, "type", type.simpleName, type.owner?.let { model.aggregates.getValue(it).context },
+            type.fields.keys, type.fields.values.flatMap { references(it.type) }, locations,
+        )
+    }
     model.aggregates.forEach { (id, value) ->
         result += modelItem(
             id, "aggregate", value.name, value.context, value.fields.keys,
-            value.fields.values.mapNotNull { it.references }, locations,
+            value.fields.values.flatMap { listOfNotNull(it.references) + references(it.type) }, locations,
             ArtifactOrigin.AggregateTable(checkNotNull(value.table)),
         )
     }
     model.operations.forEach { (id, value) ->
-        val referencedAggregates = (value.input.values.asSequence() + value.output.values.asSequence())
-            .mapNotNull { (it.type as? FieldType.AggregateId)?.aggregate }
-            .toList()
+        val referencedTypes = (value.input.values + value.output.values).flatMap { references(it.type) }
         result += modelItem(
             id, "operation", value.name, value.context,
-            value.input.keys + value.output.keys, referencedAggregates, locations,
+            value.input.keys + value.output.keys, referencedTypes, locations,
         )
     }
-    model.endpoints.forEach { (id, value) -> result += modelItem(id, "endpoint", value.name, value.context, value.input.keys + value.output.keys, listOfNotNull(value.event), locations) }
-    model.events.forEach { (id, value) -> result += modelItem(id, "event", value.name, model.aggregates[value.aggregate]?.context, value.fields.keys, listOf(value.aggregate), locations) }
+    model.endpoints.forEach { (id, value) ->
+        result += modelItem(
+            id, "endpoint", value.name, value.context, value.input.keys + value.output.keys,
+            listOfNotNull(value.event) + (value.input.values + value.output.values).flatMap { references(it.type) }, locations,
+        )
+    }
+    model.events.forEach { (id, value) ->
+        result += modelItem(
+            id, "event", value.name, model.aggregates[value.aggregate]?.context, value.fields.keys,
+            listOf(value.aggregate) + value.fields.values.flatMap { references(it.type) }, locations,
+        )
+    }
     return result.sortedBy(EvidenceItem::id)
 }
 
@@ -190,7 +215,7 @@ private fun modelItem(
 
 private fun evidenceLocations(project: Path, sources: List<Path>): Map<Pair<String, String>, Pair<String, Int>> {
     val factory = YAMLFactory()
-    val sections = setOf("aggregates", "operations", "endpoints", "events")
+    val sections = setOf("aggregates", "operations", "endpoints", "events", "types")
     return buildMap {
         for (source in sources.sorted()) {
             val path = project.relativize(source).invariantSeparatorsPathString

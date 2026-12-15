@@ -1,8 +1,8 @@
-package com.only4.keel.plugin.pipeline.core
+package com.only4.keel.plugin.pipeline.api
 
 import java.util.Locale
 
-internal object AggregateNaming {
+object AggregateNaming {
     fun entityName(tableName: String): String =
         tableName.split("_")
             .filter { it.isNotBlank() }

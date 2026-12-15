@@ -10,10 +10,12 @@ keel evidence --project <dir> --layer l2 --element <id> [--plugin <jar>] [--stdo
 ```
 
 - `l0`：模型摘要、`modelDigest`、`generationFingerprint` 与四类元素计数，最大 8 KiB。
-- `l1`：聚合、操作、入口、事件的域索引，每条记录包含 `id`、`type`、`name`、`path`、`context`、`line`，最大 64 KiB。
+- `l1`：聚合、操作、入口、事件与模型值对象的索引，每条记录包含 `id`、`type`、`name`、`path`、`context`、`line`，最大 64 KiB。
 - `l2`：指定元素的字段、引用、生成物路径与核验状态，最大 8 KiB。路径来自当前生成计划中归属于该元素、且出现在 `keel.lock.outputs` 的产物；如生成计划依赖扩展，请传入与 `keel update` 相同的 `--plugin <jar>`。
 
 `id` 是模型里的键路径。例如 `operations.SubmitOrder` 与 `endpoints.SubmitOrder` 是两个不同元素，查询 `l2` 时直接使用 `l1` 返回的完整 ID。超过体积上限的列表按固定顺序裁剪，并标明 `truncated` 和 `omitted`。
+
+局部值对象 `types.Bill::Money` 与共享的 `types.Money` 有各自的路径。引用使用解析后的声明键或外部类型全限定名。构建目录的 JSON 转换器可查 `keelPlan`，不计入锁定源码路径。
 
 三层的 `modelDigest` 表示当前模型，`lockedModelDigest` 和 `generationFingerprint` 来自上次锁定的生成基线。修改模型但尚未更新时，L2 的 `verification` 为 `model-drift`，仍可读取新字段；列出的路径不证明源码已同步。摘要一致时为 `lock-backed`，仅表示模型与锁一致，不能替代 [keel verify](verify.md) 对实际源码的核验。
 
