@@ -1,0 +1,175 @@
+schema: comet.native.v4
+name: value-binding
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/value-binding
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A10
+    source: brief.md
+    text: 聚合值对象：保持 Bill.total 为 Money，显式选择独立的 JSON 持久化映射，单一领域定义贯通生成、编译、JPA 存取、DDL
+      视图与再生成。无映射时纯值对象仍可用；需要存储时准确指出缺少映射的使用位置，不能默认 JSON、退化为标量或覆盖手写行为。
+    result: passed
+    reason:
+      text: 核对 Bill::Money、Refund::Money、shared::Money
+        分离，手写与库类型按全名引用；切片换序和生成物对照一致，非法越域、重复、歧义和错绑同名类型分别诊断。
+      truncated: false
+  - id: A9
+    source: brief.md
+    text: 类型作用域：两个聚合分别拥有同名
+      Money，显式共享单一定义，已有手写或库类型可按确定身份引用且不被接管。验证装配和生成换序确定、歧义、越域和重复定义定位；计划、实际输出与证据一致。
+    result: passed
+    reason:
+      text: 真实消费样例分离 storage 切片，缺映射定位到 Bill.total，不默认 JSON。DDL 建表、Hibernate
+        验证、跨事务读回和带手写行为再生成均通过。
+      truncated: false
+builder_handoff:
+  candidate_id: 2405363337a448927cf0926868bf49664b2d6c42
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a2a-474d-7233-b2d7-fdf95237732b
+  iteration: 1
+  summary:
+    text: "C6 #248/#247：装配聚合限定值对象、共享引用和原生 FQN；单一定义按声明键显式绑定独立 JSON
+      投影，贯通实体、工厂、查询模型、转换器、DDL 和证据。补充作用域与映射反例、文档及可供 A17 扩展的独立 Kotlin/JPA 工程
+      generator/examples/value-binding。未执行父级集成或全量验收。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A10
+    - A9
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-15T23:22:35+08:00
+blockers: []
+verification:
+  candidate_id: 2405363337a448927cf0926868bf49664b2d6c42
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: 受影响模块回归
+        truncated: false
+      result: passed
+      note:
+        text: 子树根目录：./gradlew.bat --max-workers=2 --offline --no-configuration-cache
+          :model:keel-model-schema:test :model:keel-model-loader:test
+          :model:keel-model-view:test
+          :generator:source:keel-generator-source-model:test
+          :generator:keel-generator-core:test
+          :generator:plan:keel-generator-plan-types:test :tooling:keel-cli:test
+          --tests '*KeelEvidenceTest' --tests '*KeelVerificationIrTest'
+          :generator:plan:keel-generator-plan-aggregate:test
+          :generator:keel-generator-renderer-pebble:test
+          :generator:keel-generator-api:test
+          :generator:keel-generator-agent:test --tests '*AgentSnapshotCodecTest'
+          --tests '*AgentSnapshotServiceTest' --tests
+          '*AgentHashingIdentityTest'
+          :analyzer:keel-analyzer-verification:test。BUILD SUCCESSFUL；12 模块
+          build/test-results/test/*.xml 共 604 项，失败、错误、跳过均为
+          0。TypeScopeTest、ModelValueBindingTest 覆盖换序与重放、歧义及来源、越域、重复定义与路径冲突、FQN
+          冒用、映射缺失与旧共享声明。日志 build/final-tests.log。
+        truncated: false
+      acceptance_ids:
+        - A9
+        - A10
+    - name:
+        text: 独立消费工程：同名类型、计划和源码核验
+        truncated: false
+      result: passed
+      note:
+        text: 子树根目录：pwsh -File generator/examples/value-binding/check.ps1。两个局部 Money
+          与一份共享 Money 同时使用；切片互换后 CLI 路径及字节一致，Gradle keelPlan 与实物、CLI L2 证据对照；原生
+          Discount 与 Instant 仅引用。keel verify 无漂移；故意将 Quote.price 改用另一同名 Money，退出
+          5 并明确报告两个 FQN，随后还原。日志 build/billing.log；本次样例 build/billing-a83ec021，计划
+          build/billing-a83ec021/build/keel/plan.json。
+        truncated: false
+      acceptance_ids:
+        - A9
+    - name:
+        text: 独立消费工程：显式 JSON、再生成和 JPA 存取
+        truncated: false
+      result: passed
+      note:
+        text: 同一脚本 generator/examples/value-binding/check.ps1 以 billing.model.yaml 和
+          storage.model.yaml 分离声明和绑定。缺映射 render 退出 2，定位
+          aggregates.Bill.fields.total.type 与 persistence.Bill::Money；纯 Quote
+          无转换器。增加 memo 后保留手写 Money.label 和 Discount，重复更新稳定。独立工程执行 keelPlan
+          :domain:test --tests '*BillingTest'，Kotlin 编译成功，使用 CLI DDL 建 H2
+          表，Hibernate validate，写入后检查 JSON 列并跨事务重读
+          BigDecimal、共享值及可空字段。build/billing-a83ec021/domain/build/test-results/test/TEST-example.billing.BillingTest.xml：1
+          项通过。仅验证显式 JSON 和 H2；相邻行竞争修改仍需显式处理合并冲突。
+        truncated: false
+      acceptance_ids:
+        - A10
+    - name:
+        text: 影响核查与差异检查
+        truncated: false
+      result: passed
+      note:
+        text: 子树根目录：git diff --cached --name-status >
+          build/c6-files.txt；./.agents/skills/keel-development/scripts/analyze.ps1
+          -ChangedFilesFile build/c6-files.txt。直接影响 Generator、Public
+          Docs、Skill，复核 Analyzer 和 AgentFacts，见 build/c6-impact.json。git diff
+          --check 21a8920d50d747baa9ecbdf81f5ab926031ac102 HEAD 通过，子分支工作区干净。
+        truncated: false
+      acceptance_ids:
+        - A9
+        - A10
+    - name:
+        text: 候选 24053633 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 核对类型解析、证据与映射调用链及 604 项回归，git diff --check 通过。独立演进试验从 Long 经冲突处理变为
+          BigDecimal，再显式选择 JSON 映射 Money，手写 ledgerRef 保留，实际 Spring/H2 另开事务读回 CNY
+          17.99，verify 无漂移。
+        truncated: false
+      acceptance_ids:
+        - A10
+        - A9
+  summary:
+    text: 作用域、领域值与显式技术映射已贯通生成、持久化和受管结构核验。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-15T23:22:35+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-15T23:22:35+08:00
