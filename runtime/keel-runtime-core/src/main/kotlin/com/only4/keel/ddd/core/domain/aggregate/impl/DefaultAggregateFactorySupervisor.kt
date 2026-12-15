@@ -48,8 +48,9 @@ class DefaultAggregateFactorySupervisor(
         val instance = (factory as AggregateFactory<ENTITY_PAYLOAD, ENTITY>).create(entityPayload)
 
         identityAdmissionCoordinator.admit(instance, IdentityAdmissionKind.AGGREGATE_ROOT)
-        persistenceIntents.registerNew(instance)
-        lifecycleInvoker.onCreate(instance)
+        if (persistenceIntents.registerNew(instance)) {
+            lifecycleInvoker.onCreate(instance)
+        }
         return instance
     }
 }

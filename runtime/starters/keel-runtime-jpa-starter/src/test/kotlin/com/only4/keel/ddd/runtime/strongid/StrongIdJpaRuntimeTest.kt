@@ -336,6 +336,16 @@ class StrongContentItemId protected constructor() : StrongId<String>, Serializab
 @Entity
 @Table(name = "`strong_content`")
 open class StrongContent protected constructor() {
+    @field:jakarta.persistence.Transient
+    var creationCount = 0
+        private set
+
+    fun onCreate() {
+        check(hasAssignedId())
+        creationCount++
+        check(title.isNotBlank()) { "Blank content title" }
+    }
+
     @EmbeddedId
     @AttributeOverride(name = "value", column = Column(name = "`id`", nullable = false, updatable = false, length = 36))
     open lateinit var id: StrongContentId

@@ -60,17 +60,14 @@ private class InsertionOrderedIdentitySet<E : Any> : AbstractMutableSet<E>() {
 private class PendingEntrySet {
     private val entries = LinkedHashMap<ObjectIdentityKey, UnitOfWorkEntry>()
 
-    fun registerNew(entity: Any): UnitOfWorkEntry {
+    fun registerNew(entity: Any) {
         val key = ObjectIdentityKey(entity)
-        val current = entries[key]
-        val merged = when (current?.kind) {
-            null -> UnitOfWorkEntry(entity, UnitOfWorkEntryKind.CREATE)
-            UnitOfWorkEntryKind.CREATE -> UnitOfWorkEntry(entity, UnitOfWorkEntryKind.CREATE)
+        when (entries[key]?.kind) {
+            null -> entries[key] = UnitOfWorkEntry(entity, UnitOfWorkEntryKind.CREATE)
+            UnitOfWorkEntryKind.CREATE -> Unit
             UnitOfWorkEntryKind.REMOVE ->
                 error("UoW intent conflict: REMOVE cannot become CREATE for the same instance")
         }
-        entries[key] = merged
-        return merged
     }
 
     fun remove(entity: Any): Boolean {
@@ -123,6 +120,8 @@ private enum class JpaUnitOfWorkPhase {
 private class JpaUnitOfWorkContext(val executionContext: ExecutionContextSnapshot) {
     val pendingEntries = PendingEntrySet()
     val trackedRoots = InsertionOrderedIdentitySet<Any>()
+    // A cancellation or synchronization drains pending intent, not lifecycle history.
+    val admittedRoots = InsertionOrderedIdentitySet<Any>()
     val deletedLifecycleRoots = InsertionOrderedIdentitySet<Any>()
     val repositoryObservationBaseline = JpaRepositoryObservationBaseline()
     var phase: JpaUnitOfWorkPhase = JpaUnitOfWorkPhase.HANDLER
@@ -346,12 +345,13 @@ open class JpaUnitOfWork(
         }
     }
 
-    override fun registerNew(root: Any) {
+    override fun registerNew(root: Any): Boolean {
         ensureApplicationMutationPhase("registerNew")
         validateStandaloneEnrollmentTarget(root, "registerNew")
         val context = currentContext()
         context.pendingEntries.registerNew(root)
         context.trackedRoots.add(root)
+        return context.admittedRoots.add(root)
     }
 
     override fun registerDelete(root: Any) {
