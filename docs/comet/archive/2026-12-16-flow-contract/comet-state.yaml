@@ -1,0 +1,143 @@
+schema: comet.native.v4
+name: flow-contract
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/flow-contract
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A14
+    source: brief.md
+    text: Flow：以生产计划、实际文件与现有入口测试对齐现行规格、图设计和下游说明。核对 HTTP、RPC、定时、事件与纯查询反例，主图和明细
+      JSON、索引、Archify 候选配对、隐藏路径、循环及缺失证据。说明读取可见性和静态关系的局限，不恢复 Mermaid、Drawing
+      Board 或自动跨服务拼接。
+    result: passed
+    reason:
+      text: HTTP、RPC、定时、事件及纯查询反例、重复边、可达环与无入口纯环均有检查。功能夹具实际比对 2 主图、3 明细、5 Archify 候选、1
+        索引，共 11 文件。37 项测试无跳过。
+      truncated: false
+builder_handoff:
+  candidate_id: e2157927b37f574b439519b896f0690c5668b2fb
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a6c-9177-7031-9e77-6f525d1b228a
+  iteration: 1
+  summary:
+    text: "C9
+      #42：按批准目标和生产计划对齐图设计、公开说明及下游技能，补充循环与实际文件配对测试。静态图不保证读取可见性、执行顺序、共同事务或成功投递。未改\
+      生产、正式规格和归档；未运行外部渲染、下游工程或父级全量。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A14
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-16T00:08:56+08:00
+blockers: []
+verification:
+  candidate_id: e2157927b37f574b439519b896f0690c5668b2fb
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: Flow projection
+        truncated: false
+      result: passed
+      note:
+        text: 子树根 gradlew.bat --max-workers=2
+          :generator:diagram:keel-generator-diagram:test --tests "*Flow*Test"；22
+          项通过，含纯环与可达环、隐藏路径、去重、缺图和缺失端点。
+        truncated: false
+      acceptance_ids:
+        - A14
+    - name:
+        text: Entry analysis
+        truncated: false
+      result: passed
+      note:
+        text: 子树根 gradlew.bat --max-workers=2 :analyzer:keel-analyzer-compiler:test
+          --tests "*TemporalTriggerAnalysisTest" --tests
+          "*EndpointRpcAnalysisTest"；11 项通过。
+        truncated: false
+      acceptance_ids:
+        - A14
+    - name:
+        text: Plan and generated files
+        truncated: false
+      result: passed
+      note:
+        text: 子树根 gradlew.bat --max-workers=2 :tooling:keel-gradle-plugin:test --tests
+          "*FlowFunctionalTest"；三个类 4 项通过，HTTP、定时、非入口；CausalFlowFunctionalTest
+          固定事件和 RPC 图输入执行 keelAnalysisPlan/keelAnalysisGenerate，核对 11
+          个文件、合并路径、计数、跳过原因和下钻。报告见各模块 build/test-results/test/。
+        truncated: false
+      acceptance_ids:
+        - A14
+    - name:
+        text: Downstream projections
+        truncated: false
+      result: passed
+      note:
+        text: 子树根 .agents/skills/keel-development/scripts/analyze.ps1 -ChangedFilesFile
+          build/flow-impact.tsv 直接影响 Public
+          Docs、Skill；validate-capability-contract.ps1 和
+          skill/scripts/validate-keel-skills.ps1 使用
+          build/keel/capability-contract-facts.json 通过。git diff --check HEAD^
+          HEAD 通过。
+        truncated: false
+      acceptance_ids:
+        - A14
+    - name:
+        text: 候选 e2157927 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 复核 e2157927 的图文档、下游技能和生产计划/实际文件双向比对、索引计数与下钻引用。未引入旧渲染器，未把静态边解释为事务保证；git
+          diff --check 通过。
+        truncated: false
+      acceptance_ids:
+        - A14
+  summary:
+    text: Flow 有独立真实入口、下钻证据与静态解释边界。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-16T00:08:56+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-16T00:08:56+08:00
