@@ -15,11 +15,11 @@ if ($LASTEXITCODE) { throw 'Lean did not certify the exported impact graph' }
 $bad = [IO.Path]::GetTempFileName()
 try {
     $facts = Get-Content -LiteralPath $FactsFile -Raw | ConvertFrom-Json -AsHashtable
-    $seed = 'surface.generator'
+    $seed = 'surface.regeneration'
     $targets = $facts.propagationClosure[$seed]
     foreach ($case in 'missing','extra') {
         $facts.propagationClosure[$seed] = if ($case -eq 'missing') {
-            @($targets | Select-Object -Skip 1)
+            @($targets | Where-Object { $_ -ne 'tooling.cli' })
         } else {
             @($targets) + 'projection.unreachable-fixture'
         }

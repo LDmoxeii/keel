@@ -72,6 +72,16 @@ theorem exact_if_valid (es : List Edge) (s : String) (ys : List String)
       | step he _ ih => exact closed _ he ih
     exact (List.mem_cons.mp (member x hx)).resolve_left ne
 
+-- 每项变化使用自己的闭包。即使目标也在直接修改集合里，该来源到它的关系仍应列出。
+def obligations (direct : List String) (rows : String → List String) : List (String × String) :=
+  direct.flatMap fun s => (rows s).map fun t => (s, t)
+
+theorem keeps_changed_consumer (es : List Edge) (direct : List String) (rows : String → List String)
+    (s t : String) (hs : s ∈ direct) (ok : valid es s (rows s) = true)
+    (reach : Reach es s t) (ne : t ≠ s) : (s, t) ∈ obligations direct rows := by
+  exact List.mem_flatMap.mpr ⟨s, hs, List.mem_map.mpr
+    ⟨t, (exact_if_valid es s (rows s) ok t).mpr ⟨reach, ne⟩, rfl⟩⟩
+
 def main (args : List String) : IO Unit := do
   let [file] := args | throw (IO.userError "expected exported capability facts file")
   let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile file))

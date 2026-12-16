@@ -212,6 +212,10 @@ try {
     $templatePath = $templateInfo.Path
     $templateDisplay = $templateInfo.Display
 
+    # 自动分析读取当前检出；不能代替另一个分支的事实与差异。
+    if (-not $factsPath -and $Head -cne $currentBranch) {
+        throw "A different Head requires FactsFile and ChangedFilesFile for impact validation."
+    }
     Invoke-ValidationScript -TemplatePath $templatePath -ResolvedBodyFile $bodyPath -BaseBranch $Base -ResolvedFactsFile $factsPath -ResolvedChangedFilesFile $changedFilesPath | Out-Null
 
     if ($DryRun) {

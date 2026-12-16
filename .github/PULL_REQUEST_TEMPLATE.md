@@ -28,16 +28,12 @@ Use acceptance IDs from the Parent/Child Issue or spec. If none apply, write `N/
 
 ## Capability Impact
 
-| Surface | Result | Evidence |
-| --- | --- | --- |
-| Runtime | verified-no-change | Explain the contract check or changed files. |
-| Generator | verified-no-change | Explain the descriptor, canonical model, planner, template, or artifact check. |
-| Analyzer | verified-no-change | Explain the input, observation, output, or compatibility check. |
-| AgentFacts | verified-no-change | Explain the section/schema/facts check. |
-| Public Docs | verified-no-change | Link changed pages or explain why current wording remains correct. |
-| Skill | verified-no-change | Link changed routes/rules or explain why current behavior remains correct. |
+<!-- 引用确认时的 brief；未留原判写 none - 原因，不能按最终差异倒填。 -->
+- Forecast:
 
-Allowed results: `modified`, `verified-no-change`, `not-applicable`. Every row requires concrete evidence or a reason.
+<!-- 只填实际涉及或原先预计会改的职责。预计 modified / unchanged / unplanned；没有原判用 unknown。 -->
+| Responsibility | Expected | Actual | Evidence | Reason |
+| --- | --- | --- | --- | --- |
 
 ## Shared Contracts
 
@@ -45,8 +41,10 @@ Allowed results: `modified`, `verified-no-change`, `not-applicable`. Every row r
 
 ## Propagation Closure
 
-- Changed contract nodes: N/A - replace with comma-separated code-derived node IDs such as `surface.generator`, or keep a reasoned N/A when the diff has no capability-contract seed.
-- Closure evidence: State how direct and transitive dependency edges were checked. Include the generated capability facts or focused compatibility evidence.
+<!-- 逐来源核查 analyze.ps1 的 Relations，结论和证据相同的消费者可用逗号合并。 -->
+<!-- 实际 modified / verified-no-change / not-run。注明具体变化和依据；预判有出入时说明原因。 -->
+| Source | Consumers | Expected | Actual | Evidence | Reason |
+| --- | --- | --- | --- | --- | --- |
 
 ## Composition Evidence
 

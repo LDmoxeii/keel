@@ -71,15 +71,9 @@ function New-ValidPrBody {
         [string] $Parent = '#123',
         [string] $Direct = '#124',
         [string] $Closing = 'Closes #124',
-        [hashtable] $Statuses = @{
-            Runtime = 'verified-no-change'
-            Generator = 'modified'
-            Analyzer = 'verified-no-change'
-            AgentFacts = 'verified-no-change'
-            'Public Docs' = 'verified-no-change'
-            Skill = 'verified-no-change'
-        },
-        [string] $ChangedNodes = '`surface.generator`'
+        [string] $Owners = '| Generator | modified | modified | 描述符变更 | |',
+        [string] $Checks = '| Generator | AgentFacts, Analyzer, CLI, Gradle, Public Docs, Regeneration, Skill | unchanged | verified-no-change | 入口契约测试通过 | |',
+        [string] $Forecast = 'brief.md'
     )
     return @"
 ## Summary
@@ -109,14 +103,11 @@ function New-ValidPrBody {
 
 ## Capability Impact
 
-| Surface | Result | Evidence |
-| --- | --- | --- |
-| Runtime | $($Statuses['Runtime']) | Runtime contract and facts guard were checked. |
-| Generator | $($Statuses['Generator']) | Descriptor projection and task registration tests pass. |
-| Analyzer | $($Statuses['Analyzer']) | Analysis metadata compatibility was checked against the propagation closure. |
-| AgentFacts | $($Statuses['AgentFacts']) | Agent section facts were checked against the shared catalog. |
-| Public Docs | $($Statuses['Public Docs']) | Contract-marked reference tables were checked against generated facts. |
-| Skill | $($Statuses['Skill']) | Routing sections were checked against generated facts. |
+- Forecast: $Forecast
+
+| Responsibility | Expected | Actual | Evidence | Reason |
+| --- | --- | --- | --- | --- |
+$Owners
 
 ## Shared Contracts
 
@@ -124,8 +115,9 @@ function New-ValidPrBody {
 
 ## Propagation Closure
 
-- Changed contract nodes: $ChangedNodes
-- Closure evidence: Generated capability facts prove direct and transitive closure from the declared seeds.
+| Source | Consumers | Expected | Actual | Evidence | Reason |
+| --- | --- | --- | --- | --- | --- |
+$Checks
 
 ## Composition Evidence
 
@@ -223,19 +215,20 @@ try {
     [IO.File]::WriteAllText($missingDirectBody, (New-ValidPrBody -Parent '#123' -Direct 'N/A - no child linked' -Closing 'N/A - intermediate PR'))
     [IO.File]::WriteAllText($wrongClosingBody, (New-ValidPrBody -Parent '#123' -Direct '#124' -Closing 'Closes #125'))
     [IO.File]::WriteAllText($bareNaBody, (New-ValidPrBody -Parent 'N/A' -Direct 'N/A' -Closing 'N/A'))
-    [IO.File]::WriteAllText($missingSurfaceBody, ($valid -replace '(?m)^\| Skill \|.*\r?\n', ''))
-    [IO.File]::WriteAllText($placeholderEvidenceBody, ($valid -replace '\| Runtime \| verified-no-change \| Runtime contract and facts guard were checked\. \|', '| Runtime | verified-no-change | Explain the check. |'))
+    [IO.File]::WriteAllText($missingSurfaceBody, (New-ValidPrBody -Owners ''))
+    [IO.File]::WriteAllText($placeholderEvidenceBody, $valid.Replace('描述符变更', 'Explain the check.'))
     [IO.File]::WriteAllText($wrongTargetBody, $valid.Replace("- [x] $markdownMaster", "- [ ] $markdownMaster"))
     [IO.File]::WriteAllText($wrongCaseTargetBody, $valid.Replace($markdownMaster, (([string][char]96) + 'Master' + ([string][char]96))))
     [IO.File]::WriteAllText($customTemplate, "## Summary`n`n-`n`n## Verification`n`n-`n")
     [IO.File]::WriteAllText($customBody, "## Summary`n`n- Custom validation.`n`n## Verification`n`n- Static test.`n")
 
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $validBody, '-Base', 'master', '-RequireChangeType') 0 'capability-governance evidence'
+    $pair = @('-FactsFile',$factsFile,'-ChangedFilesFile',$generatorChanges)
+    Invoke-ScriptProcess $validateScript (@('-BodyFile', $validBody, '-Base', 'master', '-RequireChangeType') + $pair) 0 'capability-governance evidence'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $sameIssueBody, '-Base', 'master', '-RequireChangeType') 1 'Parent and Direct issue must reference different issues'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $missingDirectBody, '-Base', 'master', '-RequireChangeType') 1 'must identify its direct Child issue'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $wrongClosingBody, '-Base', 'master', '-RequireChangeType') 1 'must close the Direct issue'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $bareNaBody, '-Base', 'master', '-RequireChangeType') 1 'N/A - <reason>'
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $missingSurfaceBody, '-Base', 'master', '-RequireChangeType') 1 'Missing: Skill'
+    Invoke-ScriptProcess $validateScript (@('-BodyFile',$missingSurfaceBody,'-Base','master','-RequireChangeType') + $pair) 1 'Missing direct responsibility: Generator'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $placeholderEvidenceBody, '-Base', 'master', '-RequireChangeType') 1 'requires concrete evidence'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $wrongTargetBody, '-Base', 'master', '-RequireChangeType') 1 'check exactly base branch'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $wrongCaseTargetBody, '-Base', 'master', '-RequireChangeType') 1 'preserve tracked template option'
@@ -272,67 +265,136 @@ try {
     Invoke-ScriptProcess $validateScript @('-BodyFile', $arbitraryAgentReviewBody, '-Base', 'master', '-RequireChangeType') 1 'preserve tracked template option'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $issuePlaceholderBody, '-Base', 'master', '-RequireChangeType') 1 'unresolved author placeholder'
 
-
-    $diffArgs = @('-BodyFile', $validBody, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $generatorChanges)
-    Invoke-ScriptProcess $validateScript $diffArgs 0 'capability-governance evidence'
-
-    $generatorNotModified = Join-Path $tempRoot 'generator-not-modified.md'
-    $generatorStatuses = @{ Runtime='verified-no-change'; Generator='verified-no-change'; Analyzer='verified-no-change'; AgentFacts='verified-no-change'; 'Public Docs'='verified-no-change'; Skill='verified-no-change' }
-    [IO.File]::WriteAllText($generatorNotModified, (New-ValidPrBody -Statuses $generatorStatuses))
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $generatorNotModified, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $generatorChanges) 1 'Generator.*must be modified'
-
-    $analyzerNa = Join-Path $tempRoot 'analyzer-na.md'
-    $analyzerNaStatuses = @{ Runtime='verified-no-change'; Generator='modified'; Analyzer='not-applicable'; AgentFacts='verified-no-change'; 'Public Docs'='verified-no-change'; Skill='verified-no-change' }
-    [IO.File]::WriteAllText($analyzerNa, (New-ValidPrBody -Statuses $analyzerNaStatuses))
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $analyzerNa, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $generatorChanges) 1 'Analyzer.*cannot be not-applicable'
-
-    $wrongNodes = Join-Path $tempRoot 'wrong-nodes.md'
-    [IO.File]::WriteAllText($wrongNodes, (New-ValidPrBody -ChangedNodes '`projection.skill`'))
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $wrongNodes, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $generatorChanges) 1 'Changed contract nodes do not match'
-
-    $docsBody = Join-Path $tempRoot 'docs-only.md'
-    $docsStatuses = @{ Runtime='verified-no-change'; Generator='verified-no-change'; Analyzer='verified-no-change'; AgentFacts='verified-no-change'; 'Public Docs'='modified'; Skill='verified-no-change' }
-    [IO.File]::WriteAllText($docsBody, (New-ValidPrBody -Statuses $docsStatuses -ChangedNodes '`projection.public-docs`'))
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $docsBody, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $publicDocsChanges) 0 'capability-governance evidence'
-
-    $governanceBody = Join-Path $tempRoot 'governance.md'
-    $governanceStatuses = @{ Runtime='verified-no-change'; Generator='verified-no-change'; Analyzer='verified-no-change'; AgentFacts='verified-no-change'; 'Public Docs'='verified-no-change'; Skill='verified-no-change' }
-    [IO.File]::WriteAllText($governanceBody, (New-ValidPrBody -Statuses $governanceStatuses -ChangedNodes 'N/A - governance files do not seed product capability surfaces'))
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $governanceBody, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $governanceChanges) 0 'capability-governance evidence'
-
-    # 每次只传入一个路径，通过实际 PR 校验器验证首条匹配规则生效。
-    $routeDiff = Join-Path $tempRoot 'route.diff'
-    $routeBody = Join-Path $tempRoot 'route.md'
-    $facts = [IO.File]::ReadAllText($factsFile) | ConvertFrom-Json
-    foreach ($route in @(
-        @{ Path='tooling/keel-gradle-plugin/README.md'; Nodes='`projection.public-docs`' }
-        @{ Path='model/keel-model-schema/src/main/kotlin/Specs.kt'; Nodes='`surface.generator`' }
-        @{ Path='contract/keel-contract-api/src/main/kotlin/EndpointRequest.kt'; Nodes='`surface.runtime`' }
-        @{ Path='tooling/keel-cli/src/main/resources/archetypes/minimal/start/src/test/kotlin/ApplicationContextTest.kt.template'; Nodes='`surface.generator`' }
-        @{ Path='analyzer/keel-analyzer-verification/src/main/kotlin/com/only4/keel/analyzer/verification/EntityMappingContract.kt'; Nodes='`surface.analyzer`' }
-        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelCli.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
-        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/ProjectArguments.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
-        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelAnalysisCommands.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
-        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelVerificationIr.kt'; Nodes='`surface.generator`, `surface.analyzer`' }
-        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelEvidence.kt'; Nodes='`surface.generator`' }
-        @{ Path='tooling/keel-gradle-plugin/src/main/kotlin/com/only4/keel/plugin/pipeline/gradle/KeelAgentSnapshotTask.kt'; Nodes='`surface.generator`, `projection.agent-facts`' }
-        @{ Path='regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/KeelUpdateEngine.kt'; Nodes='`surface.generator`' }
-        @{ Path='generator/plan/keel-generator-plan-design/src/test/kotlin/TypeSymbolRegistryTest.kt'; Nodes='N/A - module test' }
-    )) {
-        $statuses = $governanceStatuses.Clone()
-        foreach ($surface in $facts.surfaces) {
-            if ($route.Nodes.Contains($surface.nodeId)) { $statuses[$surface.name] = 'modified' }
-        }
-        [IO.File]::WriteAllText($routeBody, (New-ValidPrBody -Statuses $statuses -ChangedNodes $route.Nodes))
-        [IO.File]::WriteAllText($routeDiff, "M`t$($route.Path)`n")
-        Invoke-ScriptProcess $validateScript @('-BodyFile', $routeBody, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $routeDiff) 0 'capability-governance evidence'
+    # 本地分析器与 CI 正文校验使用相同输入。预期职责独立列举，不从被测结果倒推。
+    function Get-TestImpact([string] $Diff) {
+        & (Join-Path $PSScriptRoot 'analyze.ps1') -FactsFile $factsFile -ChangedFilesFile $Diff | ConvertFrom-Json
     }
+    function Assert-ImpactBody([string] $Diff, [string] $Body, [string] $Failure) {
+        $bodyPath = Join-Path $tempRoot 'impact.md'
+        [IO.File]::WriteAllText($bodyPath, $Body)
+        $options = @('-BodyFile',$bodyPath,'-Base','master','-RequireChangeType','-FactsFile',$factsFile,'-ChangedFilesFile',$Diff)
+        if ($Failure) { Invoke-ScriptProcess $validateScript $options 1 $Failure }
+        else { Invoke-ScriptProcess $validateScript $options 0 'capability-governance evidence' }
+    }
+    function New-UnforecastBody($Impact) {
+        $owners = foreach ($owner in $Impact.Responsibilities) {
+            "| $owner | unknown | modified | $owner 路径归属回归样本 | |"
+        }
+        $checks = foreach ($relation in $Impact.Relations) {
+            foreach ($target in $relation.Consumers) {
+                "| $($relation.Source) | $target | unknown | not-run | 历史差异仅检验 $target 的传播记录 | 未重跑业务验证 |"
+            }
+        }
+        New-ValidPrBody -Owners ($owners -join "`n") -Checks ($checks -join "`n") -Forecast 'none - 历史样本未留预判'
+    }
+
+    Assert-ImpactBody $generatorChanges ($valid.Replace('modified | modified','modified | verified-no-change')) 'Generator.*must be modified'
+    Assert-ImpactBody $generatorChanges (New-ValidPrBody -Checks '| Generator | Analyzer | unchanged | not-applicable | 未查分析器 | |') 'Generator -> Analyzer requires Actual'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('Generator | modified','Skill | modified')) 'No changed path.*Skill'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('Generator | AgentFacts','Runtime | AgentFacts')) 'Missing consumer check: Generator'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('modified | modified','unchanged | modified')) 'Generator requires a reason'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('unchanged | verified-no-change','unplanned | verified-no-change')) 'requires a reason'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('unchanged | verified-no-change','modified | verified-no-change')) 'requires a reason'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('入口契约测试通过','未运行入口契约测试')) 'unexecuted check'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('入口契约测试通过','N/A')) 'requires concrete evidence'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('入口契约测试通过','<!-- 证据 -->')) 'requires concrete evidence'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('brief.md','none - 历史无预判')) 'must use unknown'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('brief.md','')) 'Forecast must reference'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('brief.md','none - 原因')) 'Forecast: none requires a concrete reason'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('AgentFacts, Analyzer','AgentFacts, AgentFacts, Analyzer')) 'Duplicate relation: Generator -> AgentFacts'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('| --- | --- | --- | --- | --- | --- |','')) 'Missing separator'
+    $skipped = ($valid -replace '(?m)^- \[x\] (Focused tests|Capability contract validation|Static validation):', '- [ ] $1:').Replace('- [ ] Not run because:', '- [x] Not run because: 仅准备样例')
+    Assert-ImpactBody $generatorChanges $skipped 'unexecuted check'
+    Assert-ImpactBody $generatorChanges ($valid.Replace('unchanged | verified-no-change | 入口契约测试通过 | |', 'modified | verified-no-change | 入口契约测试通过 | 复用现有入口，无需改动 |'))
+    Assert-ImpactBody $generatorChanges ($valid.Replace('modified | modified | 描述符变更 | |', 'unplanned | modified | 描述符变更 | 补齐缺失的注册 |'))
+    Assert-ImpactBody $generatorChanges ($valid.Replace('modified | modified | 描述符变更 | |', "modified | modified | 描述符变更 | |`n| CLI | modified | verified-no-change | 入口契约测试通过 | 原实现已覆盖 |"))
+    Assert-ImpactBody $publicDocsChanges (New-ValidPrBody -Owners '| Public Docs | modified | modified | agent-api.md | |' -Checks '')
+    Assert-ImpactBody $governanceChanges (New-ValidPrBody -Owners '| Governance | modified | modified | PR 模板 | |' -Checks '')
+    Assert-ImpactBody $renameChanges $valid 'Missing direct responsibility: Governance'
+    Assert-ImpactBody $renameChanges ($valid.Replace('描述符变更 | |', "描述符变更 | |`n| Governance | unplanned | modified | docs/superpowers/OldContract.kt | 移入历史资料 |"))
+
+    $routeDiff = Join-Path $tempRoot 'route.diff'
+    foreach ($route in @(
+        @{ Path='tooling/keel-gradle-plugin/README.md'; Owners='Public Docs' }
+        @{ Path='model/keel-model-schema/src/main/kotlin/Specs.kt'; Owners='Model' }
+        @{ Path='contract/keel-contract-api/src/main/kotlin/EndpointRequest.kt'; Owners='Contract' }
+        @{ Path='tooling/keel-cli/src/main/resources/archetypes/minimal/start/src/test/kotlin/ApplicationContextTest.kt.template'; Owners='CLI' }
+        @{ Path='analyzer/keel-analyzer-verification/src/main/kotlin/com/only4/keel/analyzer/verification/EntityMappingContract.kt'; Owners='Analyzer' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelCli.kt'; Owners='CLI' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/ProjectArguments.kt'; Owners='CLI' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelAnalysisCommands.kt'; Owners='CLI' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelVerificationIr.kt'; Owners='CLI' }
+        @{ Path='tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelEvidence.kt'; Owners='CLI' }
+        @{ Path='tooling/keel-gradle-plugin/src/main/kotlin/com/only4/keel/plugin/pipeline/gradle/KeelAgentSnapshotTask.kt'; Owners='AgentFacts,Gradle' }
+        @{ Path='regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/KeelUpdateEngine.kt'; Owners='Regeneration' }
+        @{ Path='generator/plan/keel-generator-plan-design/src/test/kotlin/TypeSymbolRegistryTest.kt'; Owners='' }
+    )) {
+        [IO.File]::WriteAllText($routeDiff, "M`t$($route.Path)`n")
+        $impact = Get-TestImpact $routeDiff
+        if (($impact.Responsibilities -join ',') -ne $route.Owners) { throw "Wrong owners for $($route.Path): $($impact.Responsibilities)" }
+        Assert-ImpactBody $routeDiff (New-UnforecastBody $impact)
+    }
+
+    # 取实际合入差异。浅克隆缺父提交时使用同一 PR 中覆盖关键关系的固定路径，不下载历史。
+    function Get-ImpactSample([string] $Commit, [string[]] $Paths) {
+        $file = Join-Path $tempRoot "$Commit.diff"
+        git -C $repoRoot rev-parse --verify --quiet "$Commit^" | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            git -C $repoRoot -c core.quotePath=false diff --name-status --find-renames "$Commit^" $Commit | Set-Content $file
+            if ($LASTEXITCODE) { throw "无法读取 $Commit 的差异" }
+        } else {
+            $Paths | ForEach-Object { "M`t$_" } | Set-Content $file
+        }
+        return $file
+    }
+    $diff245 = Get-ImpactSample 'a422fda3' @(
+        'docs/comet/archive/2026-12-14-align-conflict-marker-detection/brief.md'
+        'regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/ThreeWayMerger.kt'
+        'tooling/keel-cli/src/test/kotlin/com/only4/keel/cli/CliExitCodeTest.kt'
+        'tooling/keel-gradle-plugin/src/test/kotlin/com/only4/keel/plugin/pipeline/gradle/KeelRegenerationTest.kt'
+    )
+    $sample = Get-TestImpact $diff245
+    if (($sample.Responsibilities -join ',') -ne 'Regeneration' -or $sample.Tests.Count -ne 2 -or
+        'CLI' -notin $sample.Relations[0].Consumers -or 'Gradle' -notin $sample.Relations[0].Consumers) {
+        throw '#245 必须区分再生成产品修改与 CLI、Gradle 消费测试'
+    }
+    $body245 = New-UnforecastBody $sample
+    Assert-ImpactBody $diff245 $body245
+    Assert-ImpactBody $diff245 ($body245 -replace '(?m)^\| Regeneration \| CLI \|.*$', '') 'Missing consumer check: Regeneration -> CLI'
+
+    $diff253 = Get-ImpactSample 'd00ef7f2' @(
+        '.agents/skills/keel-development/scripts/test-capability-contract.ps1'
+        'README.md'
+        'generator/plan/keel-generator-plan-aggregate/src/main/kotlin/com/only4/keel/plugin/pipeline/generator/aggregate/EntityArtifactPlanner.kt'
+        'generator/plan/keel-generator-plan-types/src/main/kotlin/com/only4/keel/plugin/pipeline/generator/types/ValueObjectArtifactPlanner.kt'
+        'model/keel-model-loader/src/main/kotlin/com/only4/keel/model/loader/TypeScope.kt'
+        'regeneration/keel-regeneration/src/main/kotlin/com/only4/keel/regeneration/KeelUpdateEngine.kt'
+        'runtime/keel-runtime-core/src/main/kotlin/com/only4/keel/ddd/core/domain/aggregate/impl/DefaultAggregateFactorySupervisor.kt'
+        'skill/keel-authoring/references/tactical-carriers.md'
+        'tooling/keel-cli/src/main/kotlin/com/only4/keel/cli/KeelCli.kt'
+        'tooling/keel-gradle-plugin/src/main/kotlin/com/only4/keel/plugin/pipeline/gradle/KeelAgentSnapshotTask.kt'
+    )
+    $sample = Get-TestImpact $diff253
+    if (($sample.Responsibilities -join ',') -ne 'AgentFacts,CLI,Generator,Governance,Gradle,Model,Public Docs,Regeneration,Runtime,Skill') {
+        throw "Wrong #253 responsibilities: $($sample.Responsibilities)"
+    }
+    $body253 = (New-UnforecastBody $sample) -replace '(?m)^\| Generator/value-object \| Skill \|.*$', '| Generator/value-object | Skill | unknown | modified | tactical-carriers.md 的金额类型 | |'
+    if ($body253 -notmatch 'Generator/value-object \| Skill \| unknown \| modified') { throw 'Missing value-object -> Skill' }
+    # 模拟独立核实后不用改；与值对象修改可同时成立。删除其中一条则必须定位到具体关系。
+    $body253 = $body253 -replace '(?m)^\| Runtime/entity-creation \| Skill \|.*$', '| Runtime/entity-creation | Skill | unknown | verified-no-change | 模拟已核对实体接纳说明，现有指引适用 | |'
+    Assert-ImpactBody $diff253 $body253
+    foreach ($source in 'Runtime/entity-creation','Generator/entity-creation') {
+        $missing = $body253 -replace "(?m)^\| $source \| Skill \|.*$", ''
+        Assert-ImpactBody $diff253 $missing "Missing consumer check: $source -> Skill"
+    }
+
+    $dryRun = @('-Base','master','-Head','fix/pr-template-guard','-Title','test','-BodyFile',$validBody,'-DryRun','-AllowDirty')
+    Invoke-ScriptProcess $createScript ($dryRun + $pair) 0 'DRY RUN.*PULL_REQUEST_TEMPLATE'
+    Invoke-ScriptProcess $createScript ($dryRun + @('-FactsFile',$factsFile,'-ChangedFilesFile',$diff245)) 1 'No changed path.*Generator'
+    Invoke-ScriptProcess $createScript $dryRun 1 'different Head requires FactsFile'
 
     Invoke-ScriptProcess $validateScript @('-BodyFile', $validBody, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile) 1 'must be provided together'
     Invoke-ScriptProcess $validateScript @('-BodyFile', $validBody, '-Base', 'master', '-RequireChangeType', '-ChangedFilesFile', $generatorChanges) 1 'must be provided together'
-    Invoke-ScriptProcess $validateScript @('-BodyFile', $validBody, '-Base', 'master', '-RequireChangeType', '-FactsFile', $factsFile, '-ChangedFilesFile', $renameChanges) 0 'capability-governance evidence'
-
-    Invoke-ScriptProcess $createScript @('-Base', 'master', '-Head', 'fix/pr-template-guard', '-Title', 'test', '-BodyFile', $validBody, '-DryRun', '-AllowDirty') 0 'DRY RUN.*PULL_REQUEST_TEMPLATE'
     $prepare = Join-Path $PSScriptRoot 'prepare.ps1'
     Invoke-ScriptProcess $prepare @('-NewBranch','fix/entry-check','-Worktree',$detachedWorktree,'-WhatIf') 0 'fix/entry-check'
     Invoke-ScriptProcess $prepare @('-NewBranch','codex/invalid','-Worktree',$detachedWorktree) 1 'short-lived'
@@ -349,7 +411,7 @@ try {
     & git -C $repoRoot worktree add --detach $detachedWorktree HEAD | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Failed to create detached worktree for PR workflow test.' }
     Copy-Item -LiteralPath (Join-Path $repoRoot '.github/PULL_REQUEST_TEMPLATE.md') -Destination (Join-Path $detachedWorktree '.github/PULL_REQUEST_TEMPLATE.md') -Force
-    Invoke-ScriptProcess $createScript @('-Base', 'master', '-Head', 'fix/pr-template-guard', '-Title', 'test', '-BodyFile', $validBody, '-DryRun', '-AllowDirty') 0 'DRY RUN.*PULL_REQUEST_TEMPLATE' $detachedWorktree
+    Invoke-ScriptProcess $createScript ($dryRun + $pair) 0 'DRY RUN.*PULL_REQUEST_TEMPLATE' $detachedWorktree
     Invoke-ScriptProcess $createScript @('-Base', 'master', '-Head', 'fix/pr-template-guard', '-Title', 'test', '-BodyFile', $validBody, '-Template', $customTemplate, '-DryRun', '-AllowDirty') 1 'Template override must reference a tracked PR template'
 } finally {
     if (Test-Path -LiteralPath $detachedWorktree) { & git -C $repoRoot worktree remove --force $detachedWorktree | Out-Null }

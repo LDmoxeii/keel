@@ -177,6 +177,9 @@ class CapabilityContractFactsTest {
                 CapabilityContractNodes.AGENT_FACTS,
                 CapabilityContractNodes.ANALYZER,
                 CapabilityContractNodes.GENERATOR,
+                CapabilityContractNodes.REGENERATION,
+                CapabilityContractNodes.CLI,
+                CapabilityContractNodes.GRADLE,
                 CapabilityContractNodes.PUBLIC_DOCS,
                 CapabilityContractNodes.SKILL,
             ).sorted(),
@@ -184,6 +187,22 @@ class CapabilityContractFactsTest {
                 .filter(CapabilityContractNodes.surfaceNodeIds::contains)
                 .sorted(),
         )
+    }
+
+    @Test
+    fun `each source keeps its own consumers even when other sources also reach them`() {
+        val facts = CapabilityContractFactsFactory.derive(
+            descriptors = listOf(generatorDescriptor()),
+            publicTasks = PipelinePublicTasks.contracts,
+        )
+        val closure = facts.propagationClosure
+        with(CapabilityContractNodes) {
+            assertEquals(setOf(CLI, GRADLE, PUBLIC_DOCS, SKILL), closure.getValue(REGENERATION).toSet())
+            assertTrue(closure.getValue(MODEL).containsAll(listOf(GENERATOR, REGENERATION, SKILL)))
+            assertTrue(closure.getValue(CONTRACT).containsAll(listOf(RUNTIME, GENERATOR, SKILL)))
+            assertTrue(closure.getValue(GENERATOR).contains(SKILL))
+            assertTrue(closure.getValue(RUNTIME).contains(SKILL))
+        }
     }
 
     @Test

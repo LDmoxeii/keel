@@ -5,5 +5,5 @@
   {"task":"runtime","when":"事务、持久化、事件与自动装配模块（Starter）","read":["references/runtime.md"],"verify":[":runtime:keel-runtime-core:test"]},
   {"task":"governance","when":"变更传播、技能维护、拉取请求的影响说明与校验脚本","read":["references/verification.md","docs/comet/specs/capability-contract-governance/spec.md"],"verify":[":keel-development:test"]},
   {"task":"delivery","when":"仓库分支、拉取请求与版本发布","read":["references/delivery.md","docs/comet/specs/repository-pr-finish/spec.md"]},
-  {"task":"change","when":"正式变更、项目记忆去重和纠错、换机恢复、归档检索、历史回执核查与跨拉取请求的依赖","read":["references/change.md"]}
+  {"task":"change","when":"需求讨论、影响预判、正式变更、项目记忆去重和纠错、换机恢复、归档检索、历史回执核查与跨拉取请求的依赖","read":["references/change.md"]}
 ]

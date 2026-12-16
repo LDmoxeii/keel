@@ -108,6 +108,7 @@ data class CapabilityContractPathRule(
     val pattern: String,
     val seedNodes: List<String>,
     val classification: CapabilityContractPathClassification,
+    val topic: String? = null,
 )
 
 data class CapabilityContractFacts(
@@ -131,6 +132,12 @@ data class CapabilityContractFacts(
 )
 
 object CapabilityContractNodes {
+    const val MODEL = "surface.model"
+    const val CONTRACT = "surface.contract"
+    const val REGENERATION = "surface.regeneration"
+    const val CLI = "tooling.cli"
+    const val GRADLE = "tooling.gradle"
+    const val GOVERNANCE = "internal.governance"
     const val RUNTIME = "surface.runtime"
     const val GENERATOR = "surface.generator"
     const val ANALYZER = "surface.analyzer"
@@ -139,6 +146,12 @@ object CapabilityContractNodes {
     const val SKILL = "projection.skill"
 
     val surfaces = listOf(
+        CapabilityContractSurface("Model", MODEL),
+        CapabilityContractSurface("Contract", CONTRACT),
+        CapabilityContractSurface("Regeneration", REGENERATION),
+        CapabilityContractSurface("CLI", CLI),
+        CapabilityContractSurface("Gradle", GRADLE),
+        CapabilityContractSurface("Governance", GOVERNANCE),
         CapabilityContractSurface("Runtime", RUNTIME),
         CapabilityContractSurface("Generator", GENERATOR),
         CapabilityContractSurface("Analyzer", ANALYZER),
@@ -151,6 +164,12 @@ object CapabilityContractNodes {
 }
 
 object CapabilityContractPathCatalog {
+    private fun contract(pattern: String, owner: String, topic: String? = null) =
+        CapabilityContractPathRule(pattern, listOf(owner), CapabilityContractPathClassification.CONTRACT, topic)
+
+    private fun governance(pattern: String) =
+        CapabilityContractPathRule(pattern, listOf(CapabilityContractNodes.GOVERNANCE), CapabilityContractPathClassification.GOVERNANCE)
+
     val rules = listOf(
         // 识别模块自身的测试源码集，不要把随脚手架分发的模板内嵌路径 src/test 误判为测试。
         CapabilityContractPathRule("**/keel-*/src/test/**", emptyList(), CapabilityContractPathClassification.SUPPORT),
@@ -165,25 +184,31 @@ object CapabilityContractPathCatalog {
         CapabilityContractPathRule("analyzer/**", listOf(CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("generator/source/keel-generator-source-ir-analysis/**", listOf(CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
         CapabilityContractPathRule("generator/diagram/**", listOf(CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("runtime/**", listOf(CapabilityContractNodes.RUNTIME), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("model/**", listOf(CapabilityContractNodes.GENERATOR), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("regeneration/**", listOf(CapabilityContractNodes.GENERATOR), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("contract/**", listOf(CapabilityContractNodes.RUNTIME), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("tooling/keel-cli/**/KeelCli.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("tooling/keel-cli/**/ProjectArguments.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("tooling/keel-cli/**/KeelAnalysisCommands.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("tooling/keel-cli/**/KeelVerificationIr.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("tooling/keel-gradle-plugin/**/KeelAgentSnapshotTask.kt", listOf(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.AGENT_FACTS), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("tooling/**", listOf(CapabilityContractNodes.GENERATOR), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule("generator/**", listOf(CapabilityContractNodes.GENERATOR), CapabilityContractPathClassification.CONTRACT),
-        CapabilityContractPathRule(".github/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
-        CapabilityContractPathRule(".agents/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
-        CapabilityContractPathRule("AGENTS.md", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
-        CapabilityContractPathRule("scripts/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
-        CapabilityContractPathRule(".codex/rules/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
-        CapabilityContractPathRule("skill/scripts/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
-        // 公开文档已在上方匹配。其他设计资料与评审不直接改变对外能力。
-        CapabilityContractPathRule("docs/**", emptyList(), CapabilityContractPathClassification.GOVERNANCE),
+        // 已知独立演进的变化分别发起核查；不能用同一职责下的另一项修改抵消。
+        contract("runtime/**/DefaultAggregateFactorySupervisor.kt", CapabilityContractNodes.RUNTIME, "entity-creation"),
+        contract("runtime/**/AggregatePersistenceIntentRecorder.kt", CapabilityContractNodes.RUNTIME, "entity-creation"),
+        contract("generator/**/EntityArtifactPlanner.kt", CapabilityContractNodes.GENERATOR, "entity-creation"),
+        contract("generator/**/aggregate/entity.kt.peb", CapabilityContractNodes.GENERATOR, "entity-creation"),
+        contract("generator/**/ValueObjectArtifactPlanner.kt", CapabilityContractNodes.GENERATOR, "value-object"),
+        contract("runtime/**", CapabilityContractNodes.RUNTIME),
+        contract("model/**", CapabilityContractNodes.MODEL),
+        contract("regeneration/**", CapabilityContractNodes.REGENERATION),
+        contract("contract/**", CapabilityContractNodes.CONTRACT),
+        contract("tooling/keel-cli/**", CapabilityContractNodes.CLI),
+        CapabilityContractPathRule("tooling/keel-gradle-plugin/**/KeelAgentSnapshotTask.kt", listOf(CapabilityContractNodes.GRADLE, CapabilityContractNodes.AGENT_FACTS), CapabilityContractPathClassification.CONTRACT),
+        contract("tooling/keel-gradle-plugin/**", CapabilityContractNodes.GRADLE),
+        contract("generator/**", CapabilityContractNodes.GENERATOR),
+        // 变更回执本身不代表治理规则发生了变化。当前 Spec 与规则仍按治理归属。
+        CapabilityContractPathRule("docs/comet/archive/**", emptyList(), CapabilityContractPathClassification.SUPPORT),
+        CapabilityContractPathRule("docs/comet/changes/**", emptyList(), CapabilityContractPathClassification.SUPPORT),
+        governance(".github/**"),
+        governance(".agents/**"),
+        governance("AGENTS.md"),
+        governance("scripts/**"),
+        governance(".codex/rules/**"),
+        governance(".comet/config.yaml"),
+        governance("skill/scripts/**"),
+        governance("docs/**"),
         CapabilityContractPathRule(".gitattributes", emptyList(), CapabilityContractPathClassification.SUPPORT),
         CapabilityContractPathRule("buildSrc/**", emptyList(), CapabilityContractPathClassification.SUPPORT),
         CapabilityContractPathRule("gradle/**", emptyList(), CapabilityContractPathClassification.SUPPORT),
@@ -344,6 +369,16 @@ object CapabilityContractFactsFactory {
         runtimeProviders: List<AgentRuntimeProviderFact>,
         analyzerPartitions: List<AnalyzerPartitionContract>,
     ): List<CapabilityContractDependency> = buildList {
+        addEdge(CapabilityContractNodes.MODEL, CapabilityContractNodes.GENERATOR)
+        addEdge(CapabilityContractNodes.CONTRACT, CapabilityContractNodes.RUNTIME)
+        addEdge(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.REGENERATION)
+        for (entry in listOf(CapabilityContractNodes.CLI, CapabilityContractNodes.GRADLE)) {
+            addEdge(CapabilityContractNodes.GENERATOR, entry)
+            addEdge(CapabilityContractNodes.REGENERATION, entry)
+            addEdge(CapabilityContractNodes.ANALYZER, entry)
+            addEdge(entry, CapabilityContractNodes.PUBLIC_DOCS)
+            addEdge(entry, CapabilityContractNodes.SKILL)
+        }
         addEdge(CapabilityContractNodes.RUNTIME, CapabilityContractNodes.GENERATOR)
         addEdge(CapabilityContractNodes.RUNTIME, CapabilityContractNodes.ANALYZER)
         addEdge(CapabilityContractNodes.GENERATOR, CapabilityContractNodes.ANALYZER)

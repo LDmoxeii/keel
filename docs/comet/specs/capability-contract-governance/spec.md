@@ -232,3 +232,12 @@ GitHub required `check` 必须在所有 pull request 上执行 capability contra
 - 本契约不拆成多个阶段或后续治理 change。
 - 本契约不强制自动 Agent Review 成为 required approval；可靠接入不可行时允许仅保留静态门禁和审计上下文。
 - 本契约不依赖或修改 `framework-capability-audit`。
+
+## Requirement: design-to-pr-impact 从设计调查到 PR 实际影响对照
+
+本条取代能力契约图、能力面及 PR 审计合同中的旧六面合并与固定填表口径。按 Model、Contract、Generator、Regeneration、Runtime、Analyzer、Tooling（CLI 与 Gradle 可辨）及 AgentFacts、Public Docs、下游 Skill、内部治理区分归属。保留源码集、未归属生产路径、改名复制及传播核查规则。
+
+Shape 讨论时沿具体变化查明现有实现、生成或使用入口及相关消费者，在 brief 保留预期改动和预计不改的判断及可定位依据。不得把调查推迟到 Build，影响范围的关键疑点在确认前解决。新行为的执行验证属于实现之后。
+
+本地分析与 PR 校验共享事实。PR 以实际职责摘要和关键来源到消费者关系对照设计原判。消费者因其他变化被改动不抵消核查责任。新增、减少或判断改变需解释依据与原因，差异本身不是失败；未留原判时如实说明，不倒填。漏报直接影响、缺少已知必要关系、占位证据或偏差无解释应定位失败。文本合规不等于行为验证。
+
