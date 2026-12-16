@@ -62,7 +62,7 @@ function Get-MeaningfulText {
     return (($Text -split "\r?\n") |
         Where-Object { $_ -notmatch '^\s*<!--' -and $_ -notmatch '^\s*Use ' -and $_ -notmatch '^\s*Allowed results:' } |
         ForEach-Object { $_.Trim() } |
-        Where-Object { $_ -and $_ -notin @('-', 'N/A', 'NA', 'None', 'TBD') -and $_ -notmatch '^-?\s*(?:Name the descriptors|Changed contract nodes: N/A - replace|Closure evidence: State how|State cross-module|State what remains|Tell reviewers|If all changed paths)' }) -join "`n"
+        Where-Object { $_ -and $_ -notin @('-', 'N/A', 'NA', 'None', 'TBD') -and $_ -notmatch '^-?\s*(?:Name the descriptors|State cross-module|State what remains|Tell reviewers|If all changed paths)' }) -join "`n"
 }
 
 function Assert-MeaningfulSection {
@@ -115,68 +115,102 @@ function Assert-AcceptanceIds {
     if ($meaningful -notmatch '(?m)^-?\s*N/A\s+-\s+\S.+') { throw 'Acceptance IDs must list at least one A<number> or N/A - <reason>.' }
 }
 
-function Get-CapabilityImpactRows {
-    param([string] $Markdown)
-    $section = Get-MarkdownSection -Markdown $Markdown -Heading '## Capability Impact'
-    $expectedSurfaces = @('Runtime', 'Generator', 'Analyzer', 'AgentFacts', 'Public Docs', 'Skill')
-    $rows = @{}
-    foreach ($line in ($section -split "\r?\n")) {
-        $match = [regex]::Match($line, '^\|\s*(?<surface>Runtime|Generator|Analyzer|AgentFacts|Public Docs|Skill)\s*\|\s*(?<result>modified|verified-no-change|not-applicable)\s*\|\s*(?<evidence>.*?)\s*\|$')
-        if (-not $match.Success) { continue }
-        $surface = $match.Groups['surface'].Value
-        if ($rows.ContainsKey($surface)) { throw "Capability Impact contains duplicate surface row: $surface" }
-        $evidence = $match.Groups['evidence'].Value.Trim()
-        if ($evidence -in @('', '-', 'N/A', 'TBD') -or $evidence -match '^Explain\b|^Link changed\b') { throw "Capability Impact row '$surface' requires concrete evidence or a reason." }
-        $rows[$surface] = [pscustomobject]@{ Status = $match.Groups['result'].Value; Evidence = $evidence }
-    }
-    $missing = @($expectedSurfaces | Where-Object { -not $rows.ContainsKey($_) })
-    if ($missing.Count -gt 0) { throw "Capability Impact must cover every surface. Missing: $($missing -join ', ')." }
-    return $rows
+function Test-ImpactEvidence {
+    param([string] $Text)
+    $value = ($Text -replace '<!--.*?-->', '').Trim('`* ')
+    return $value -match '[\p{L}\p{N}]' -and $value -notmatch '^(?:N/?A|none|TBD|TODO|placeholder|待定|待补充|待查|待验证|占位|证据|原因|略|同上|<[^>]*>)$'
 }
 
-. (Join-Path $PSScriptRoot 'impact.ps1')
+function Read-ImpactTable {
+    param([string] $Section, [string] $Header)
+    $lines = @($Section -split '\r?\n' | ForEach-Object Trim | Where-Object { $_.StartsWith('|') })
+    if ($lines.Count -lt 2 -or ($lines[0] -replace '\s','') -ne ($Header -replace '\s','')) {
+        throw "Missing impact table: $Header"
+    }
+    $width = $Header.Split('|').Count - 2
+    if ($lines[1] -notmatch "^\|(?:\s*:?-+:?\s*\|){$width}$") { throw "Missing separator for $Header" }
+    foreach ($line in ($lines | Select-Object -Skip 2)) {
+        $cells = $line.Substring(1).Split('|').Trim()
+        if ($cells.Count -ne $width + 1 -or $cells[-1]) { throw "Invalid impact row: $line" }
+        [pscustomobject]@{
+            Source = $cells[0]
+            Consumers = if ($width -eq 6) { $cells[1] }
+            Expected = $cells[-5]
+            Actual = $cells[-4]
+            Evidence = $cells[-3]
+            Reason = $cells[-2]
+        }
+    }
+}
 
-function Get-DeclaredChangedNodes {
-    param([string] $Markdown, [string[]] $ExpectedSeeds)
-    $section = Get-MarkdownSection -Markdown $Markdown -Heading '## Propagation Closure'
-    $match = [regex]::Match($section, '(?mi)^\s*-\s*Changed contract nodes:\s*(?<value>.+?)\s*$')
-    if (-not $match.Success) { throw 'Propagation Closure must declare "Changed contract nodes:".' }
-    $value = $match.Groups['value'].Value.Trim()
-    if ($ExpectedSeeds.Count -eq 0) {
-        if (-not (Test-ReasonedNa $value)) { throw 'Changed contract nodes must be N/A - <reason> when the diff has no capability-contract seed.' }
-        return @()
+function Assert-ImpactComparison {
+    param($Row, [string] $Key, [bool] $NoForecast, [bool] $NotRun)
+    if ($NoForecast) {
+        if ($Row.Expected -ne 'unknown') { throw "$Key must use unknown without a forecast." }
+    } elseif ($Row.Expected -notin 'modified','unchanged','unplanned') {
+        throw "$Key requires Expected modified, unchanged or unplanned."
     }
-    if (Test-ReasonedNa $value) { throw "Changed contract nodes must list the diff-derived seeds: $($ExpectedSeeds -join ', ')." }
-    $declared = @([regex]::Matches($value, '`(?<node>[a-z][a-z0-9.-]+)`') | ForEach-Object { $_.Groups['node'].Value } | Sort-Object -Unique)
-    $difference = @(Compare-Object -ReferenceObject @($ExpectedSeeds | Sort-Object -Unique) -DifferenceObject $declared)
-    if ($difference.Count -gt 0) {
-        throw "Changed contract nodes do not match the code-derived diff seeds. expected=[$($ExpectedSeeds -join ', ')] actual=[$($declared -join ', ')]."
+    if ($Row.Actual -notin 'modified','verified-no-change','not-run') {
+        throw "$Key requires Actual modified, verified-no-change or not-run."
     }
-    return $declared
+    if (-not (Test-ImpactEvidence $Row.Evidence)) { throw "$Key requires concrete evidence." }
+    if ($Row.Actual -eq 'verified-no-change' -and
+        ($NotRun -or $Row.Evidence -match '\b(?:not[- ]run|skipped|not executed)\b|未运行|未执行|未验证|未核查|未跑')) {
+        throw "$Key cannot claim verified-no-change for an unexecuted check."
+    }
+    $matchesForecast = ($Row.Expected -eq 'modified' -and $Row.Actual -eq 'modified') -or
+                       ($Row.Expected -eq 'unchanged' -and $Row.Actual -eq 'verified-no-change')
+    if (($Row.Actual -eq 'not-run' -or (-not $NoForecast -and -not $matchesForecast)) -and
+        -not (Test-ImpactEvidence $Row.Reason)) {
+        throw "$Key requires a reason: $($Row.Expected) -> $($Row.Actual)."
+    }
 }
 
 function Assert-CapabilityImpactAlignment {
-    param([string] $Markdown, [object] $Facts, [string] $ChangedFilesPath)
+    param([string] $Markdown, $Impact)
+    $summary = Get-MarkdownSection $Markdown '## Capability Impact'
+    $closure = Get-MarkdownSection $Markdown '## Propagation Closure'
+    $forecast = [regex]::Matches($summary, '(?mi)^-\s*Forecast:[ \t]*(.*)$')
+    $value = if ($forecast.Count -eq 1) { $forecast[0].Groups[1].Value.Trim() }
+    $noForecast = $value -match '^none\s+-\s+(.+)$'
+    if ($noForecast) {
+        if (-not (Test-ImpactEvidence $Matches[1])) { throw 'Forecast: none requires a concrete reason.' }
+    } elseif (-not $value -or $value -notmatch '(?:\bbrief\.md\b|https?://\S+|#\d+)') {
+        throw 'Forecast must reference the original brief or use none - <reason>.'
+    }
+    $notRun = (Get-MarkdownSection $Markdown '## Verification') -match '(?m)^\s*-\s*\[x\]\s*Not run because:'
+    $declared = @{}
+    foreach ($row in (Read-ImpactTable $summary '| Responsibility | Expected | Actual | Evidence | Reason |')) {
+        $owner = $row.Source
+        if (-not $owner) { throw 'Missing responsibility name.' }
+        if ($declared.ContainsKey($owner)) { throw "Duplicate responsibility: $owner" }
+        $declared[$owner] = $true
+        if ($owner -in $Impact.Responsibilities -and $row.Actual -ne 'modified') { throw "$owner must be modified according to the diff." }
+        if ($owner -notin $Impact.Responsibilities -and $row.Actual -eq 'modified') { throw "No changed path for modified responsibility: $owner" }
+        Assert-ImpactComparison $row $owner $noForecast $notRun
+    }
+    foreach ($owner in $Impact.Responsibilities) {
+        if (-not $declared.ContainsKey($owner)) { throw "Missing direct responsibility: $owner" }
+    }
 
-    $rows = Get-CapabilityImpactRows -Markdown $Markdown
-    $impact = Get-KeelImpact -ChangedPaths @(Get-ChangedPaths -Path $ChangedFilesPath) -Facts $Facts
-    $seeds = $impact.Direct
-    [void](Get-DeclaredChangedNodes -Markdown $Markdown -ExpectedSeeds $seeds)
-
-    foreach ($surface in @($Facts.surfaces)) {
-        $name = [string]$surface.name
-        $nodeId = [string]$surface.nodeId
-        $status = [string]$rows[$name].Status
-        $isDirect = $nodeId -in $seeds
-        $isImpacted = $isDirect -or $nodeId -in $impact.Review
-        if ($isDirect -and $status -ne 'modified') {
-            throw "Capability Impact row '$name' must be modified because the diff directly maps to $nodeId."
+    # 单独核对每一对，不根据消费者的直接修改推断传播核查已经发生。
+    $reviewed = @{}
+    foreach ($row in (Read-ImpactTable $closure '| Source | Consumers | Expected | Actual | Evidence | Reason |')) {
+        foreach ($consumer in $row.Consumers.Split(',').Trim()) {
+            $key = "$($row.Source) -> $consumer"
+            if (-not $row.Source -or -not $consumer) { throw "Incomplete relation: $key" }
+            if ($reviewed.ContainsKey($key)) { throw "Duplicate relation: $key" }
+            $reviewed[$key] = $true
+            if ($row.Actual -eq 'modified' -and $consumer -notin $Impact.Responsibilities) {
+                throw "No changed consumer path for $key."
+            }
+            Assert-ImpactComparison $row $key $noForecast $notRun
         }
-        if (-not $isDirect -and $status -eq 'modified') {
-            throw "Capability Impact row '$name' claims modified but no changed path maps directly to $nodeId."
-        }
-        if ($isImpacted -and $status -eq 'not-applicable') {
-            throw "Capability Impact row '$name' cannot be not-applicable because $nodeId is in the direct/transitive propagation closure for seeds [$($seeds -join ', ')]."
+    }
+    foreach ($relation in $Impact.Relations) {
+        foreach ($consumer in $relation.Consumers) {
+            $key = "$($relation.Source) -> $consumer"
+            if (-not $reviewed.ContainsKey($key)) { throw "Missing consumer check: $key" }
         }
     }
 }
@@ -187,7 +221,7 @@ function Assert-NoAuthorPlaceholders {
         $trimmed = $line.Trim()
         if (-not $trimmed -or $trimmed -match '^<!--' -or $trimmed -match '^Use ' -or $trimmed -match '^Allowed results:') { continue }
         if ($trimmed -eq '-') { throw 'PR body contains a standalone placeholder dash.' }
-        if ($trimmed -match '(?i)\b(?:TBD|TODO)\b|<summary>|<reason>|\bExplain the\b|\bLink changed\b|N/A\s+-\s+explain why|^-?\s*(?:Name the descriptors|Changed contract nodes: N/A - replace|Closure evidence: State how|State cross-module|State what remains|Tell reviewers|If all changed paths)') {
+        if ($trimmed -match '(?i)\b(?:TBD|TODO)\b|<summary>|<reason>|\bExplain the\b|\bLink changed\b|N/A\s+-\s+explain why|^-?\s*(?:Name the descriptors|State cross-module|State what remains|Tell reviewers|If all changed paths)') {
             throw "PR body contains an unresolved author placeholder and requires concrete evidence: $trimmed"
         }
     }
@@ -249,7 +283,6 @@ try {
     if ('## Issue Hierarchy' -in $requiredHeadings) {
         Assert-IssueHierarchy -Markdown $bodyText
         Assert-AcceptanceIds -Markdown $bodyText
-        [void](Get-CapabilityImpactRows -Markdown $bodyText)
         foreach ($heading in @('## Summary', '## Shared Contracts', '## Propagation Closure', '## Composition Evidence', '## Sibling Slice Responsibility', '## Audit Focus', '## Full Gradle Skip Reason', '## Related Spec Or Plan', '## Release Note')) {
             Assert-MeaningfulSection -Markdown $bodyText -Heading $heading
         }
@@ -258,11 +291,13 @@ try {
         if ([string]::IsNullOrWhiteSpace($FactsFile) -xor [string]::IsNullOrWhiteSpace($ChangedFilesFile)) {
             throw 'FactsFile and ChangedFilesFile must be provided together for diff-aware capability impact validation.'
         }
-        if (-not [string]::IsNullOrWhiteSpace($FactsFile)) {
-            $facts = Get-Content -LiteralPath (Resolve-Path -LiteralPath $FactsFile -ErrorAction Stop) -Raw -Encoding UTF8 | ConvertFrom-Json
-            $changedFilesPath = (Resolve-Path -LiteralPath $ChangedFilesFile -ErrorAction Stop).Path
-            Assert-CapabilityImpactAlignment -Markdown $bodyText -Facts $facts -ChangedFilesPath $changedFilesPath
+        $analyze = Join-Path $PSScriptRoot 'analyze.ps1'
+        $impact = if ($FactsFile) {
+            & $analyze -FactsFile $FactsFile -ChangedFilesFile $ChangedFilesFile | ConvertFrom-Json
+        } else {
+            & $analyze | ConvertFrom-Json
         }
+        Assert-CapabilityImpactAlignment -Markdown $bodyText -Impact $impact
     }
 
     Write-Output 'OK: PR body includes required headings and capability-governance evidence.'

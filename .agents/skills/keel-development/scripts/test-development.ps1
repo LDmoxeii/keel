@@ -45,17 +45,17 @@ $previous = 'docs/public/concepts/index.md'
 $archived = 'docs/history/public/concepts/index.md'
 $governance = @(
     $archived, 'docs/keel/keel-product-family-positioning.md', 'docs/reviews/previous.md',
-    'skill/scripts/checks/structure-and-routing.ps1', '.codex/rules/comet-workflow-guard.md'
+    'skill/scripts/checks/structure-and-routing.ps1', '.codex/rules/comet-workflow-guard.md', '.comet/config.yaml'
 )
 $internal = Get-KeelImpact -ChangedPaths ($governance + '.gitattributes') -Facts $facts
 foreach ($path in $governance) {
     if ($internal.Matched[$path].Classification -ne 'governance') { throw "未识别的治理文件：$path" }
 }
-if ($internal.Direct.Count -or $internal.Matched['.gitattributes'].Classification -ne 'support') {
+if (($internal.Direct -join ',') -ne 'internal.governance' -or $internal.Relations.Count -or $internal.Matched['.gitattributes'].Classification -ne 'support') {
     throw '治理文件与检出设置不应直接修改产品能力'
 }
 $moved = Get-KeelImpact -ChangedPaths @(Get-ChangedPaths -Lines @("R096`t$previous`t$archived")) -Facts $facts
-if (($moved.Direct -join ',') -ne 'projection.public-docs') { throw "Missing public documentation review: $previous" }
+if (($moved.Direct -join ',') -ne 'internal.governance,projection.public-docs') { throw "Missing public documentation review: $previous" }
 $unknown = 'new/keel-unassigned/src/main/kotlin/Example.kt'
 try {
     $null = Get-KeelImpact -ChangedPaths @($unknown) -Facts $facts
@@ -65,8 +65,9 @@ try {
 }
 $changes = @(Get-ChangedPaths -Lines @("R100`truntime/keel-old/A.kt`tmodel/keel-new/B.kt", "C100`tmodel/keel-new/B.kt`tanalyzer/keel-other/C.kt"))
 $cross = Get-KeelImpact -ChangedPaths $changes -Facts $facts
-if (($cross.Direct -join ',') -ne 'surface.analyzer,surface.generator,surface.runtime' -or
-    'projection.agent-facts' -notin $cross.Review -or 'projection.skill' -notin $cross.Review) {
+$model = $cross.Relations | Where-Object Source -eq 'Model'
+if (($cross.Direct -join ',') -ne 'surface.analyzer,surface.model,surface.runtime' -or
+    'AgentFacts' -notin $model.Consumers -or 'Skill' -notin $model.Consumers -or 'Analyzer' -notin $model.Consumers) {
     throw "Incomplete rename/copy impact: $($cross | ConvertTo-Json -Depth 5)"
 }
 Write-Host "OK: $($routes.Count) routes; $($production.Count) production paths with owners; unknown, rename and copy cases verified."

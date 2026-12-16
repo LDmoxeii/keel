@@ -35,7 +35,12 @@ function Resolve-ChangedContractSeeds {
                 $rule = $entry.Rule
                 $ruleSeeds = @($rule.seedNodes)
                 foreach ($seed in $ruleSeeds) { [void]$seeds.Add([string]$seed) }
-                $matched[$path] = [pscustomobject]@{ Pattern = [string]$rule.pattern; Seeds = $ruleSeeds; Classification = [string]$rule.classification }
+                $matched[$path] = [pscustomobject]@{
+                    Pattern = $rule.pattern
+                    Seeds = $ruleSeeds
+                    Classification = $rule.classification
+                    Topic = $rule.topic
+                }
                 break
             }
         }
@@ -48,23 +53,40 @@ function Get-KeelImpact {
     if ($Facts.schema -ne 'keel.capability-contract-facts.v3') { throw "Capability impact alignment requires facts schema keel.capability-contract-facts.v3; got $($Facts.schema)." }
     if ([string]$Facts.pathMatchPolicy -ne 'first_match') { throw "Unsupported capability path match policy: $($Facts.pathMatchPolicy)" }
     $resolved = Resolve-ChangedContractSeeds -ChangedPaths $ChangedPaths -PathRules @($Facts.pathRules)
-    $seeds = @($resolved.SeedNodes)
-    $impacted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    foreach ($seed in $seeds) {
-        [void]$impacted.Add($seed)
-        $closureProperty = $Facts.propagationClosure.PSObject.Properties[$seed]
-        if ($null -ne $closureProperty) {
-            foreach ($target in @($closureProperty.Value)) { [void]$impacted.Add([string]$target) }
-        }
-    }
-
     $unclassified = @($ChangedPaths | Where-Object {
-        $_ -match '/src/main/' -and -not $resolved.MatchedPaths.ContainsKey($_)
+        $_ -match '(^|/)src/main/' -and -not $resolved.MatchedPaths.ContainsKey($_)
     })
     if ($unclassified.Count) { throw "Unclassified production paths: $($unclassified -join ', ')" }
+    $names = @{}
+    foreach ($surface in $Facts.surfaces) { $names[$surface.nodeId] = $surface.name }
+
+    # 只在单一来源内去重。消费者自身也有差异时，仍保留其他来源到它的核查。
+    $sources = @{}
+    $tests = @()
+    foreach ($entry in $resolved.MatchedPaths.GetEnumerator()) {
+        $match = $entry.Value
+        if ($match.Classification -eq 'support' -and $entry.Key.Contains('/src/test/')) {
+            $tests += $entry.Key
+        }
+        foreach ($seed in $match.Seeds) {
+            $source = $names[$seed]
+            if ($match.Topic) { $source += '/' + $match.Topic }
+            $sources[$source] = $seed
+        }
+    }
+    $relations = foreach ($source in ($sources.Keys | Sort-Object)) {
+        $seed = $sources[$source]
+        $targets = $Facts.propagationClosure.$seed
+        $consumers = @($targets | Where-Object { $_ -in $names.Keys } | ForEach-Object { $names[$_] } | Sort-Object)
+        if ($consumers.Count) {
+            [pscustomobject]@{ Source = $source; Consumers = $consumers }
+        }
+    }
     [pscustomobject]@{
-        Direct = $seeds
-        Review = @($Facts.surfaces.nodeId | Where-Object { $impacted.Contains($_) -and $_ -notin $seeds } | Sort-Object)
+        Direct = $resolved.SeedNodes
+        Responsibilities = @($resolved.SeedNodes | ForEach-Object { $names[$_] } | Sort-Object)
+        Relations = @($relations)
+        Tests = @($tests | Sort-Object)
         Matched = $resolved.MatchedPaths
     }
 }

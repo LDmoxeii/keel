@@ -1,0 +1,14 @@
+schema: comet.capability-association.v1
+status: explicit
+workflow: native
+capability: capability-contract-governance
+current_spec: docs/comet/specs/capability-contract-governance/spec.md
+current_hash: 614174434bd1c8e369bc82069efa892852b50251893e28d72ba917dbe766a8e3
+confidence: high
+query: "[$comet-native](D:\\code\\only-workplace\\keel\\\\.agents\\skills\\come\
+  t-native\\SKILL.md) 但是至少来说，我还是想要优化一下PR里面的影响传播的，确实已经和我们的项目结构对不上了"
+reason: 用户显式指定能力，已直接核对当前总 Spec 路径。
+historical_sources: []
+evidence:
+  - source: docs/comet/specs/capability-contract-governance/spec.md
+    kind: native-spec
