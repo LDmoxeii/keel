@@ -1,0 +1,162 @@
+schema: comet.native.v4
+name: query-isolation
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/query-isolation
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A4
+    source: brief.md
+    text: 合法写入：在真实 JPA 事务中重放事件处理器先读后写，分别覆盖不查询、命令预加载、Query 首载、异步工作线程和饱和回退。嵌套命令预占 70
+      且外层成功后，新 UoW 重读为 70，另一行也存在。核对实例状态、读取可见性、异常与最终提交，不因调度、首次加载顺序或默认只读标志改变结论。
+    result: passed
+    reason:
+      text: QueryIsolationJpaTest 先复现 14 例中 7 例失败，最终
+        18/18。五种路径分别核对线程、实例与实际重读，另一行及可靠登记存在，提交额度均 70。
+      truncated: false
+  - id: A5
+    source: brief.md
+    text: 查询边界：独立、同步嵌套及外层预加载后误调变更行为须可诊断，不能夹带提交或仅靠静默丢弃冒充正确；直接 Command 调 Query
+      仍拒绝，处理器合法查询仍可用。覆盖失败传播、外层回滚、作用域清理、单根及多根命令、事件稳定化与可靠登记；不引入公共 UoW 或跨线程共享
+      Session。
+    result: passed
+    reason:
+      text: 同线程和异步查询对误写、挂载事件和调用政策有诊断；未刷新合法写入保留；处理器失败后变更、另一行和可靠登记均回滚。414 项无跳过。
+      truncated: false
+builder_handoff:
+  candidate_id: ad0cadfb9dc78722c065d8e652d4c371b58ffa3c
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a0d-9fde-7422-9e82-4db9c69e7b0c
+  iteration: 1
+  summary:
+    text: "C3 #221：保持 REQUIRED 只读事务及手动刷新，保留 Hibernate 脏检查快照，按 Query
+      入场状态和首载快照诊断受管实体及集合误写，不将 Query 读取登记成命令根，不允许查询挂载事件。同步处理器仍可先查再写，异步不跨线程共享
+      Session。同步公开说明及真实 JPA 回归。未覆盖任意 Kotlin/原生 SQL 副作用或跨数据源一致性；全量及 C4 组合由父级验收。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A4
+    - A5
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-15T22:45:09+08:00
+blockers: []
+verification:
+  candidate_id: ad0cadfb9dc78722c065d8e652d4c371b58ffa3c
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: D:\code\only-workplace\keel\.worktrees\complete-keel-engineering-foundation-query-isolation
+          | gradlew.bat --max-workers=2 --console=plain
+          :runtime:keel-runtime-core:test
+          :runtime:keel-runtime-domain-repo-jpa:test
+          :runtime:starters:keel-runtime-jpa-starter:test
+          :runtime:starters:keel-runtime-core-starter:test
+          :runtime:starters:keel-runtime-command-jpa-starter:test --tests
+          "*ReliableCommandProductionPathIntegrationTest"
+          :runtime:starters:keel-runtime-domain-event-jpa-starter:test --tests
+          "*JpaEventCoordinatorCompositionIntegrationTest"
+        truncated: false
+      result: passed
+      note:
+        text: 本树 build/qfull.log、build/qfinal.log、build/qc3.log 及各模块
+          build/test-results/test XML：core 200、repo-jpa 115、core-starter
+          12、jpa-starter 81、可靠命令生产路径 3、JPA 事件协调 3，合计 414 项，0
+          失败/错误/跳过。最终增量运行复用未变模块。
+        truncated: false
+      acceptance_ids:
+        - A4
+        - A5
+    - name:
+        text: QueryIsolationJpaTest · H2/JPA 事务与独立重读
+        truncated: false
+      result: passed
+      note:
+        text: 子树 build/qred.log 修复前 14 例 7 失败，首载与饱和回退重读 0；最终 QueryIsolationJpaTest
+          18/18。无查询、预加载、Query
+          首载、异步工作线程、单工作线程加满队列回退：核对作用域、线程、事务、可见性及受管实例，嵌套返回和独立重读均
+          70，另一行与登记均存在。默认只读标志恢复且不污染后续命令。
+        truncated: false
+      acceptance_ids:
+        - A4
+    - name:
+        text: QueryIsolationJpaTest / StrongIdUowRuntimeTest /
+          DefaultRepositorySupervisorTest · 查询误写、回滚与事件
+        truncated: false
+      result: passed
+      note:
+        text: 同一测试运行：独立、嵌套、预加载、已有未刷写修改、异步及回退误写显式失败；根/子/集合变更、事件挂载、捕获违规后回滚、非法直调、单根多根、监听器后续批次失败与登记同回滚、作用域清理均通过。组合夹具使用事务内登记测试提供方，另跑生产可靠命令和领域事件集成测试。
+        truncated: false
+      acceptance_ids:
+        - A5
+    - name:
+        text: analyze.ps1 -Base
+          0398b59480ef94ef6a23c5152c7c21a7fe13cb5e；validate-current-runtime-facts.ps1；validate-keel-skills.ps1；git
+          diff --check 0398b594 HEAD
+        truncated: false
+      result: passed
+      note:
+        text: 子树按基线核查 11 文件：直接影响 Runtime、Public Docs。生成与静态分析形态、AgentFacts 和 Skill
+          不依赖已变动的内部实现，调用政策与公开 API 未改变。运行时事实、技能校验和差异检查通过，提交后工作树干净。
+        truncated: false
+      acceptance_ids:
+        - A4
+        - A5
+    - name:
+        text: 候选 ad0cadfb 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 复核 ad0cadfb 的 Hibernate 持久上下文快照与 dirty 比较、嵌套作用域恢复和写 UoW
+          观察边界，以及先读后写、已有未刷新写入与失败后的独立 Session 断言；git diff --check 通过。
+        truncated: false
+      acceptance_ids:
+        - A4
+        - A5
+  summary:
+    text: 本地事务内查询不再污染后续写入，查询误写被识别并阻止。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-15T22:45:09+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-15T22:45:09+08:00

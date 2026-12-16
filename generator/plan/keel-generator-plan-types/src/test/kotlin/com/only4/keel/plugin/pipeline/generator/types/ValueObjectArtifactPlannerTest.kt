@@ -25,6 +25,36 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class ValueObjectArtifactPlannerTest {
+    @Test
+    fun `decimal imports once and preserves nullability`() {
+        val money = valueObject(fields = listOf(
+            SemanticValueField("amount", SemanticBuiltinTypeRef(SemanticBuiltinType.BIG_DECIMAL)),
+            SemanticValueField("discount", SemanticBuiltinTypeRef(SemanticBuiltinType.BIG_DECIMAL, nullable = true)),
+        ))
+        val plan = ValueObjectArtifactPlanner().plan(config(), CanonicalModel(valueObjects = listOf(money))).single()
+
+        assertEquals(listOf("java.math.BigDecimal"), plan.context["imports"])
+        val fields = plan.context["fields"] as List<*>
+        assertEquals(listOf("BigDecimal", "BigDecimal?"), fields.map { (it as Map<*, *>)["renderedType"] })
+    }
+
+    @Test
+    fun `decimal in a collection and unrelated BigDecimal stay unambiguous`() {
+        val decimal = SemanticBuiltinTypeRef(SemanticBuiltinType.BIG_DECIMAL, nullable = true)
+        val money = valueObject(fields = listOf(
+            SemanticValueField("other", named("com.external", "BigDecimal")),
+            SemanticValueField("amounts", SemanticListTypeRef(decimal)),
+        ))
+        val plan = ValueObjectArtifactPlanner().plan(config(), CanonicalModel(valueObjects = listOf(money))).single()
+
+        assertEquals(emptyList<String>(), plan.context["imports"])
+        val fields = plan.context["fields"] as List<*>
+        assertEquals(
+            listOf("com.external.BigDecimal", "List<java.math.BigDecimal?>"),
+            fields.map { (it as Map<*, *>)["renderedType"] },
+        )
+    }
+
 
     @Test
     fun `empty model returns empty without requiring domain module`() {
@@ -241,6 +271,24 @@ class ValueObjectArtifactPlannerTest {
             )
         }
         assertEquals("domain module is required", moduleError.message)
+    }
+
+    @Test
+    fun `module validation preserves value paths and rejects nonportable roots only on demand`() {
+        val planner = ValueObjectArtifactPlanner()
+        val model = CanonicalModel(valueObjects = listOf(valueObject()))
+        val single = planner.plan(config(emptyMap()).copy(layout = ProjectLayout.SINGLE_MODULE), model).single()
+        val nested = planner.plan(config(mapOf("domain" to "libs/domain")), model).single()
+        assertEquals("domain", single.moduleRole)
+        assertEquals("src/main/kotlin/com/acme/demo/domain/shared/values/Money.kt", single.outputPath)
+        assertEquals("libs/domain/${single.outputPath}", nested.outputPath)
+        assertEquals(single.ownership, nested.ownership)
+        for (root in listOf("", ":domain", "/absolute", "D:/absolute", "D:drive", "../out", "a\\..\\..\\out")) {
+            val config = config(mapOf("domain" to root))
+            assertEquals(emptyList<Any>(), planner.plan(config, CanonicalModel()))
+            val error = assertThrows<IllegalArgumentException> { planner.plan(config, model) }
+            assertEquals("domain module must be a valid relative filesystem path: $root", error.message)
+        }
     }
 
     private fun valueObject(

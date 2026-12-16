@@ -1,0 +1,155 @@
+schema: comet.native.v4
+name: input-ownership
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/input-ownership
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A1
+    source: brief.md
+    text: 扩展本地输入：用真实消费夹具仅修改、移除和恢复已声明文件，核对 Gradle 任务、CLI 计划身份、旧计划与 Agent
+      新鲜度。变化不能误报最新，缺少必需输入须指出扩展和文件，未变输入保留增量收益。发现及只读检查不执行规划或访问在线服务。
+    result: passed
+    reason:
+      text: 真实扩展修改、移除、恢复 local.txt，增量命中与强制结果、CLI 身份、历史重放、Agent 新鲜度相互印证；缺失时定位
+        first/alpha 与文件。
+      truncated: false
+  - id: A2
+    source: brief.md
+    text: 确定性与唯一归属：用真实 ServiceLoader
+      对调扩展与贡献顺序，等价输入的有效计划、诊断及渲染不变。不同声明者命中同一规范化输出路径时，即使采用 OVERWRITE
+      也要在写盘前报告路径及双方身份；计划、执行、Agent 结论一致。保留已有显式顺序、SPI 版本、命名空间及重复 ID 检查。
+    result: passed
+    reason:
+      text: 真实双向 ServiceLoader 与贡献顺序对照计划、渲染和诊断；OVERWRITE 同路径不写入，Agent 拒绝旧冲突计划。SPI 与重复
+        ID 检查保留。
+      truncated: false
+builder_handoff:
+  candidate_id: 72d82f6d8d5c111b9d89be0e0c4787ce5765677f
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a279fe-cbd0-70f2-823b-7265ce034785
+  iteration: 1
+  summary:
+    text: "C1 #207/#205：可选 LocalInputArtifactAddonProvider 保持 SPI
+      v1，按贡献声明并提供项目内必需文件字节；Gradle 增量、计划与 Agent、CLI 锁指纹及历史重放均纳入。按扩展和贡献 ID
+      稳定绑定，共享运行器在渲染和清理前拒绝规范化路径竞争，报告路径与双方，Agent
+      拒绝冲突旧计划。更新公开说明与下游技能。只覆盖声明的本地文件，不推断未声明 I/O；中途写入恢复交 C5，组合验收和全量检查交父级。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A1
+    - A2
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-15T22:28:35+08:00
+blockers: []
+verification:
+  candidate_id: 72d82f6d8d5c111b9d89be0e0c4787ce5765677f
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: gradlew.bat --max-workers=2 --offline --console=plain
+          :generator:keel-generator-api:test
+          :generator:keel-generator-agent:test
+          :generator:keel-generator-core:test --tests
+          "*DefaultPipelineRunnerTest" --tests
+          "*OnlyEngineValidatorAddonProviderTest"
+          :regeneration:keel-regeneration:test --tests
+          "*ModelAddonRegenerationTest" :tooling:keel-cli:test --tests
+          "*CliPluginLoadingTest" --tests "*CliRenderTest" --tests
+          "*CliDeterminismTest" :tooling:keel-gradle-plugin:test --tests
+          "*AddonInputOwnershipFunctionalTest" --tests
+          "*PipelineExtensionLoaderTest" --tests "*PipelinePluginTest" --tests
+          "*KeelAgentSnapshotFunctionalTest" --tests "*LocalInputStateTest"
+          --tests "*KeelGenerateParityTest" --tests "*KeelRegenerationTest.clean
+          replay*" --tests "*KeelRegenerationTest.CLI and Gradle replay*"
+          --tests "*KeelRegenerationTest.regeneration fixture*" --tests
+          "*KeelRegenerationTest.render is deterministic*" --tests
+          "*KeelRegenerationTest.preflight*"
+        truncated: false
+      result: passed
+      note:
+        text: cwd=D:/code/only-workplace/keel/.worktrees/complete-keel-engineering-foundation-input-ownership。六模块
+          build/test-results/test/TEST-*.xml 合计 204 项，失败、错误、跳过均为
+          0。修复前真实消费夹具复现改文件仍 UP_TO_DATE、服务换序改变计划；修复后
+          AddonInputOwnershipFunctionalTest 4 项覆盖增量、缺失与恢复、禁止只读 plan、旧计划新鲜度、CLI
+          render 与 GenerationInputs 指纹、拒绝错误 accept 和 HEAD 重放、真实 ServiceLoader
+          双向换序、OVERWRITE 规范化冲突、旧计划重复目标、Agent
+          invalid/unknown。DefaultPipelineRunnerTest 覆盖变换后 SKIP
+          冲突和命名空间，PipelineExtensionLoaderTest 保留重复 ID、SPI 校验。
+        truncated: false
+      acceptance_ids:
+        - A1
+        - A2
+    - name:
+        text: analyze.ps1; validate-capability-contract.ps1; validate-keel-skills.ps1;
+          git diff --cached --check
+        truncated: false
+      result: passed
+      note:
+        text: cwd=D:/code/only-workplace/keel/.worktrees/complete-keel-engineering-foundation-input-ownership。基于
+          build/keel/capability-contract-facts.json 检查
+          Generator、Analyzer、AgentFacts、Public
+          Docs、Skill，无剩余传递项；能力契约、下游技能及候选差异检查通过。
+        truncated: false
+      acceptance_ids:
+        - A1
+        - A2
+    - name:
+        text: 候选 72d82f6d 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 检查实际候选 19 文件差异和 git diff --check，复核 DefaultPipelineRunner 变换过滤后、渲染前的路径校验及
+          PlanInputs 与 CLI 本地输入采集、只读快照不调用 plan 的反例；对照六模块 204 项通过。
+        truncated: false
+      acceptance_ids:
+        - A1
+        - A2
+  summary:
+    text: 声明文件参与增量、计划与历史基线，输出在渲染前检查唯一归属。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-15T22:28:35+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-15T22:28:35+08:00

@@ -3,6 +3,7 @@ package com.only4.keel.regeneration
 import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
+import com.only4.keel.plugin.pipeline.core.OutputBatch
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -54,6 +55,37 @@ class ModelAddonRegenerationTest {
         assertEquals(0, Git.run(root, "-c", "user.name=Test", "-c", "user.email=test@example.org",
             "commit", "--allow-empty", "-qm", "base").exitCode)
         assertEquals(0, update())
+    }
+
+    @Test
+    fun failedPublicationRestoresPureBaseBeforeChangedInputAndHandwrittenRetry() {
+        adopt()
+        val pointer = root.resolve("build/keel/regeneration/pending/current")
+        val before = listOf(output, lock, pointer).associateWith(Files::readString)
+        val parent = KeelLockCodec.read(lock)!!
+        declare("interrupted")
+        val inputs = GenerationInputs(KeelConfigLoader.load(root), emptyList())
+        val candidate = inputs.identity("test")
+        val artifact = inputs.plan.renderedArtifacts.single { it.outputPath.endsWith("ValidAccount.kt") }
+        val batch = OutputBatch(root).apply { write(artifact.outputPath, artifact.content) }
+        val pending = Pending(root)
+        val error = assertThrows<KeelPreconditionException> {
+            pending.publish(parent, candidate, mapOf(artifact.outputPath to artifact.content), batch = batch) {
+                assertEquals(artifact.content, Files.readString(output))
+                assertNotEquals(before[pointer], Files.readString(pointer))
+                Files.writeString(root, "not a writable file")
+            }
+        }
+        assertTrue(error.message!!.contains("lock unchanged") && error.message!!.contains("rolled back"))
+        before.forEach { (path, content) -> assertEquals(content, Files.readString(path)) }
+        assertEquals(before[output], pending.read(parent)!!.tree[artifact.outputPath])
+        declare("third")
+        Files.writeString(output, before.getValue(output) + "// handwritten\n")
+        assertEquals(0, update())
+        assertTrue(Files.readString(output).endsWith("// handwritten\n"))
+        assertEquals(Digests.sha256File(output), KeelLockCodec.read(lock)!!.outputsByPath[artifact.outputPath])
+        assertTrue(Files.readString(output).contains("third"))
+        assertFalse(Files.readString(output).contains("interrupted"))
     }
 
     @Test

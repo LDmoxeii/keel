@@ -22,7 +22,9 @@ class DesignIntegrationEventArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val contractRoot = requireRelativeModuleRoot(config, "contract")
+        val contractRoot = config.requireModuleRoot("contract") {
+            blocks.map { it.integrationEventTypeName() }.sorted().joinToString()
+        }
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return blocks.map { block ->

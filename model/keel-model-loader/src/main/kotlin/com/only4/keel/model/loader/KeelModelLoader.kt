@@ -24,7 +24,7 @@ object KeelModelLoader {
     private const val DEFAULT_INCLUDE = "*.model.yaml"
     private val MODEL_KEYS = setOf("dir", "include")
 
-    private val MAP_KEYS = listOf("contexts", "aggregates", "operations", "events", "endpoints", "types")
+    private val MAP_KEYS = listOf("contexts", "aggregates", "operations", "events", "endpoints", "types", "persistence")
 
     private val yamlMapper: ObjectMapper = ObjectMapper(YAMLFactory()).apply {
         enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
@@ -290,7 +290,8 @@ object KeelModelLoader {
 
         val typesNode = assembled.get("types") ?: JsonNodeFactory.instance.objectNode()
         val typeNames = typesNode.sortedFieldNames()
-        val typeKinds = typeNames.associateWith { TypeKind.fromWire(typesNode.get(it).get("kind").asText()) }
+        val kinds = typeNames.associateWith { TypeKind.fromWire(typesNode.get(it).get("kind").asText()) }
+        val scope = TypeScope(kinds, ::fileOf)
 
         val contexts = linkedMapOf<String, ContextSpec>()
         val contextsNode = assembled.get("contexts")
@@ -309,6 +310,28 @@ object KeelModelLoader {
         val project = ProjectSpec(projectName, optionalText(projectNode!!, "description"))
 
         val aggregateNames = assembled.get("aggregates").sortedFieldNames()
+        for (key in typeNames.filter { "::" in it }) {
+            val owner = key.substringBefore("::")
+            val path = "types.$key"
+            if (owner == "shared" || kinds[key] != TypeKind.VALUE_OBJECT) {
+                throw ModelException(
+                    ErrorCode.MODEL_SHAPE, fileOf(path), path,
+                    "仅 value-object 可使用聚合限定名；共享定义直接使用短名",
+                )
+            }
+            if (owner !in aggregateNames) throw unresolved(fileOf(path), path, "aggregates", owner, aggregateNames)
+        }
+        val mappings = assembled.get("persistence")
+        val persistence = mappings.sortedFieldNames().associateWith { key ->
+            val path = "persistence.$key"
+            if (kinds[key] != TypeKind.VALUE_OBJECT) {
+                throw ModelException(
+                    ErrorCode.UNRESOLVED_REFERENCE, fileOf(path), path,
+                    "持久化映射须引用 value-object 声明键；未找到 types.$key",
+                )
+            }
+            ValueStorage.entries.single { it.wire == mappings.get(key).get("kind").asText() }
+        }
 
         val aggregates = linkedMapOf<String, AggregateSpec>()
         val aggregatesNode = assembled.get("aggregates") ?: JsonNodeFactory.instance.objectNode()
@@ -328,9 +351,10 @@ object KeelModelLoader {
                 )
             }
             val fields = linkedMapOf<String, FieldSpec>()
+            val aggregateScope = scope.within(name)
             for (fieldName in fieldsNode.fieldNames().asSequence().toList()) {
                 fields[fieldName] = buildField(
-                    fieldName, fieldsNode.get(fieldName), "$path.fields.$fieldName", file, typeKinds,
+                    fieldName, fieldsNode.get(fieldName), "$path.fields.$fieldName", file, aggregateScope,
                 )
             }
             val idType = fields.getValue("id").type
@@ -394,12 +418,12 @@ object KeelModelLoader {
                     "期望 paging 仅用于 query；实际 kind=${kind.wire}",
                 )
             }
-            val input = buildValueFields(node.get("input"), "$path.input", file, typeKinds, aggregateNames)
+            val input = buildValueFields(node.get("input"), "$path.input", file, scope, aggregateNames)
             val element = optionalText(node, "pageElement")
             val output = if (element != null) {
-                standardPage(element, kind == OperationKind.QUERY, input, node, file, path, typeKinds)
+                standardPage(element, kind == OperationKind.QUERY, input, node, file, path, scope)
             } else {
-                buildValueFields(node.get("output"), "$path.output", file, typeKinds, aggregateNames)
+                buildValueFields(node.get("output"), "$path.output", file, scope, aggregateNames)
             }
             operations[name] = OperationSpec(
                 name = name,
@@ -452,7 +476,7 @@ object KeelModelLoader {
                 aggregate = aggregate,
                 eventName = eventName,
                 description = optionalText(node, "description"),
-                fields = buildValueFields(node.get("fields"), "$path.fields", file, typeKinds),
+                fields = buildValueFields(node.get("fields"), "$path.fields", file, scope.within(aggregate)),
             )
         }
 
@@ -512,12 +536,12 @@ object KeelModelLoader {
                     "期望 入口声明 context；实际 缺少",
                 )
             }
-            val input = buildValueFields(node.get("input"), "$path.input", file, typeKinds)
+            val input = buildValueFields(node.get("input"), "$path.input", file, scope)
             val element = optionalText(node, "pageElement")
             val output = if (element != null) {
-                standardPage(element, transport == Transport.HTTP, input, node, file, path, typeKinds)
+                standardPage(element, transport == Transport.HTTP, input, node, file, path, scope)
             } else {
-                buildValueFields(node.get("output"), "$path.output", file, typeKinds)
+                buildValueFields(node.get("output"), "$path.output", file, scope)
             }
             val noResponseBody = optionalText(node, "responseBody") == "none"
             if (noResponseBody && (transport != Transport.HTTP || output.isNotEmpty())) {
@@ -547,7 +571,7 @@ object KeelModelLoader {
             val node = typesNode.get(name)
             val file = fileOf("types.$name")
             val path = "types.$name"
-            val kind = typeKinds.getValue(name)
+            val kind = kinds.getValue(name)
             val storage = optionalText(node, "storage")?.let { EnumStorage.fromWire(it) } ?: EnumStorage.STRING
             val valuesNode = node.get("values")
             val fieldsNode = node.get("fields")
@@ -603,7 +627,7 @@ object KeelModelLoader {
                 storage = storage,
                 values = values,
                 description = optionalText(node, "description"),
-                fields = buildValueFields(fieldsNode, "$path.fields", file, typeKinds),
+                fields = buildValueFields(fieldsNode, "$path.fields", file, scope.within(name.typeOwner())),
             )
         }
 
@@ -617,6 +641,7 @@ object KeelModelLoader {
             types = types,
             sources = files,
             extensions = extensions,
+            persistence = persistence,
         )
     }
 
@@ -625,10 +650,10 @@ object KeelModelLoader {
         node: JsonNode,
         path: String,
         file: String,
-        typeKinds: Map<String, TypeKind>,
+        scope: TypeScope,
     ): FieldSpec {
-        val type = parseType(node.get("type").asText(), "$path.type", file)
-        resolveColumnType(type, "$path.type", file, typeKinds)
+        val raw = parseType(node.get("type").asText(), "$path.type", file)
+        val type = scope.resolve(raw, file, "$path.type", column = true)
         if (type == FieldType.Named("decimal") && (node.get("precision") == null || node.get("scale") == null)) {
             throw ModelException(
                 ErrorCode.MODEL_SHAPE, file, path,
@@ -661,6 +686,7 @@ object KeelModelLoader {
             references = references,
             onDelete = onDelete,
             defaultValue = optionalText(node, "default"),
+            sourceFile = file,
         )
     }
 
@@ -671,7 +697,7 @@ object KeelModelLoader {
         node: JsonNode,
         file: String,
         path: String,
-        typeKinds: Map<String, TypeKind>,
+        scope: TypeScope,
     ): Map<String, ValueFieldSpec> {
         if (!supported || node.has("output") || node.get("paging")?.asBoolean() == false ||
             standardPageParameters.keys.any { it in input }
@@ -681,8 +707,7 @@ object KeelModelLoader {
                 "pageElement 仅用于 query 或 HTTP 入口，不与 output、paging: false 或手写分页参数并用",
             )
         }
-        val items = FieldType.ListOf(FieldType.Named(element))
-        resolveValueType(items, "$path.pageElement", file, typeKinds)
+        val items = scope.resolve(FieldType.ListOf(FieldType.Named(element)), file, "$path.pageElement")
         return standardPageParameters + mapOf(
             "totalCount" to ValueFieldSpec("totalCount", FieldType.Named("long"), required = true),
             "items" to ValueFieldSpec("items", items, required = true),
@@ -694,16 +719,17 @@ object KeelModelLoader {
         node: JsonNode,
         path: String,
         file: String,
-        typeKinds: Map<String, TypeKind>,
+        scope: TypeScope,
         operationAggregates: Collection<String>? = null,
     ): ValueFieldSpec {
-        val type = parseType(node.get("type").asText(), "$path.type", file)
-        if (type is FieldType.AggregateId && operationAggregates != null) {
-            if (type.aggregate !in operationAggregates) {
-                throw unresolved(file, "$path.type", "aggregates", type.aggregate, operationAggregates)
+        val raw = parseType(node.get("type").asText(), "$path.type", file)
+        val type = if (raw is FieldType.AggregateId && operationAggregates != null) {
+            if (raw.aggregate !in operationAggregates) {
+                throw unresolved(file, "$path.type", "aggregates", raw.aggregate, operationAggregates)
             }
+            raw
         } else {
-            resolveValueType(type, "$path.type", file, typeKinds)
+            scope.resolve(raw, file, "$path.type")
         }
         if (type == FieldType.Named("decimal") && (node.get("precision") == null || node.get("scale") == null)) {
             throw ModelException(
@@ -727,13 +753,13 @@ object KeelModelLoader {
         node: JsonNode?,
         path: String,
         file: String,
-        typeKinds: Map<String, TypeKind>,
+        scope: TypeScope,
         operationAggregates: Collection<String>? = null,
     ): Map<String, ValueFieldSpec> {
         if (node == null) return emptyMap()
         val fields = linkedMapOf<String, ValueFieldSpec>()
         for (name in node.fieldNames().asSequence().toList()) {
-            fields[name] = buildValueField(name, node.get(name), "$path.$name", file, typeKinds, operationAggregates)
+            fields[name] = buildValueField(name, node.get(name), "$path.$name", file, scope, operationAggregates)
         }
         return fields
     }
@@ -755,57 +781,6 @@ object KeelModelLoader {
                 "期望 合法字段类型；实际 ${e.message}", e,
             )
         }
-
-    private fun resolveColumnType(
-        type: FieldType,
-        path: String,
-        file: String,
-        typeKinds: Map<String, TypeKind>,
-    ) {
-        when (type) {
-            is FieldType.ListOf, is FieldType.MapOf, is FieldType.AggregateId -> throw ModelException(
-                ErrorCode.MODEL_SHAPE, file, path,
-                "期望 物理列类型为标量或 types 中的 enum / value-object；实际 ${type.text}",
-            )
-
-            is FieldType.Named -> {
-                val name = type.name
-                if (name in FieldTypeParser.SCALARS) return
-                val kind = typeKinds[name] ?: throw unresolved(file, path, "types", name, typeKinds.keys)
-                if (kind == TypeKind.READ_MODEL) {
-                    throw ModelException(
-                        ErrorCode.MODEL_SHAPE, file, path,
-                        "期望 物理列引用 enum 或 value-object；实际 $name 是 read-model",
-                    )
-                }
-            }
-        }
-    }
-
-    private fun resolveValueType(
-        type: FieldType,
-        path: String,
-        file: String,
-        typeKinds: Map<String, TypeKind>,
-    ) {
-        when (type) {
-            is FieldType.AggregateId -> throw ModelException(
-                ErrorCode.MODEL_SHAPE, file, path,
-                "${type.text} 仅用于 Application 操作的直接输入或输出字段",
-            )
-            is FieldType.ListOf -> resolveValueType(type.element, path, file, typeKinds)
-            is FieldType.MapOf -> {
-                resolveValueType(type.key, path, file, typeKinds)
-                resolveValueType(type.value, path, file, typeKinds)
-            }
-
-            is FieldType.Named -> {
-                val name = type.name
-                if (name in FieldTypeParser.SCALARS) return
-                if (name !in typeKinds) throw unresolved(file, path, "types", name, typeKinds.keys)
-            }
-        }
-    }
 
     private fun buildColumnEntry(
         node: JsonNode,

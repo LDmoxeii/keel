@@ -3,9 +3,19 @@ package com.only4.keel.cli
 import com.only4.keel.model.loader.KeelModelLoader
 import com.only4.keel.model.loader.ModelException
 import com.only4.keel.model.view.ddl.DdlRenderer
+import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
+import com.only4.keel.plugin.pipeline.api.ConflictPolicy
+import com.only4.keel.plugin.pipeline.api.ModuleBoundaryException
+import com.only4.keel.plugin.pipeline.api.RenderedArtifact
+import com.only4.keel.plugin.pipeline.api.TemplateRenderException
 import com.only4.keel.plugin.pipeline.config.KeelConfigException
 import com.only4.keel.plugin.pipeline.config.KeelConfigLoader
+import com.only4.keel.plugin.pipeline.core.DDL_VIEW_PATH
+import com.only4.keel.plugin.pipeline.core.FilesystemArtifactExporter
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
+import com.only4.keel.plugin.pipeline.core.OutputBoundaryException
+import com.only4.keel.plugin.pipeline.core.OutputOwnershipConflict
+import com.only4.keel.plugin.pipeline.core.OutputWriteException
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoadException
 import com.only4.keel.regeneration.KeelAcceptEngine
 import com.only4.keel.regeneration.KeelConflictException
@@ -13,7 +23,6 @@ import com.only4.keel.regeneration.KeelLockException
 import com.only4.keel.regeneration.KeelPreconditionException
 import com.only4.keel.regeneration.KeelUpdateEngine
 import java.io.PrintStream
-import java.nio.file.Files
 import java.nio.file.Path
 
 const val EXIT_SUCCESS = 0
@@ -50,12 +59,27 @@ fun runCli(args: Array<String>, out: PrintStream, err: PrintStream): Int =
     } catch (failure: KeelConfigException) {
         err.println(failure.message)
         EXIT_CONFIG_ERROR
+    } catch (failure: ModuleBoundaryException) {
+        err.println(failure.message)
+        EXIT_CONFIG_ERROR
     } catch (failure: ModelException) {
         err.println(failure.message)
         EXIT_CONFIG_ERROR
     } catch (failure: PipelineExtensionLoadException) {
         err.println("[keel --plugin] ${failure.message}")
         EXIT_CONFIG_ERROR
+    } catch (failure: TemplateRenderException) {
+        err.println("keel: internal error: ${args.first()}: ${failure.message}")
+        EXIT_INTERNAL_ERROR
+    } catch (failure: OutputBoundaryException) {
+        err.println("keel ${args.first()}: ${failure.message}")
+        EXIT_CONFLICT
+    } catch (failure: OutputWriteException) {
+        err.println("keel ${args.first()}: ${failure.message}")
+        EXIT_PRECONDITION
+    } catch (failure: OutputOwnershipConflict) {
+        err.println(failure.message)
+        EXIT_CONFLICT
     } catch (failure: KeelConflictException) {
         err.println(failure.message)
         EXIT_CONFLICT
@@ -159,12 +183,10 @@ private fun render(arguments: List<String>, out: PrintStream, err: PrintStream):
     val model = KeelModelLoader.load(loaded.yamlTree, projectDir)
     val ddl = DdlRenderer.render(model)
 
-    Files.createDirectories(outDir)
-    val result = KeelRenderer(projectDir, model).render(loaded.config, parsed.pluginJars, outDir)
+    val result = KeelRenderer(projectDir, model).plan(loaded.config, parsed.pluginJars)
     result.warnings.forEach(err::println)
-    val schema = outDir.resolve("build/keel/views/schema.sql")
-    Files.createDirectories(schema.parent)
-    Files.writeString(schema, ddl)
+    val schema = RenderedArtifact(DDL_VIEW_PATH, ddl, ConflictPolicy.OVERWRITE, ArtifactOutputKind.OUTPUT_ARTIFACT)
+    val written = FilesystemArtifactExporter(outDir).export(result.renderedArtifacts + schema)
 
     if (parsed.verbose) {
         result.planItems
@@ -172,7 +194,7 @@ private fun render(arguments: List<String>, out: PrintStream, err: PrintStream):
             .sorted()
             .forEach { path -> out.println("plan $path") }
     }
-    out.println("rendered ${result.writtenPaths.size + 1} artifacts into $outDir")
+    out.println("rendered ${written.size} artifacts into $outDir")
     return EXIT_SUCCESS
 }
 

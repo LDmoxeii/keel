@@ -12,5 +12,5 @@ class ModelSchemaSourceProvider(model: KeelModel) : ModelSourceProvider(model, C
     val hasAggregates: Boolean get() = model.aggregates.isNotEmpty()
 
     override fun collect(config: ProjectConfig): SourceSnapshot =
-        ModelSchemaProjection.project(model)
+        ModelSchemaProjection.project(model, config)
 }

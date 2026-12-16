@@ -64,7 +64,8 @@ object PipelineExtensionLoader {
             ?: "[unavailable:${classLoader.javaClass.name}]"
 
     fun validateAndBind(providers: List<PipelineExtensionProvider>): LoadedPipelineExtensions {
-        providers.forEach { provider ->
+        val ordered = providers.sortedWith(compareBy({ it.descriptor.id }, { it.javaClass.name }))
+        ordered.forEach { provider ->
             val descriptor = provider.descriptor
             require(descriptor.id.isNotBlank() && descriptor.id == descriptor.id.trim()) {
                 "pipeline extension id must be non-blank and trimmed"
@@ -78,7 +79,7 @@ object PipelineExtensionLoader {
             }
         }
 
-        val duplicateExtensionId = providers
+        val duplicateExtensionId = ordered
             .groupingBy { it.descriptor.id }
             .eachCount()
             .entries
@@ -88,10 +89,10 @@ object PipelineExtensionLoader {
             "duplicate pipeline extension id: $duplicateExtensionId"
         }
 
-        val bindings = providers.flatMap { provider ->
+        val bindings = ordered.flatMap { provider ->
             val extensionId = provider.descriptor.id
             val contributions = try {
-                provider.contributions
+                provider.contributions.sortedBy { contributionId(it, extensionId) }
             } catch (failure: LinkageError) {
                 throw IllegalArgumentException(
                     "Cannot link pipeline contributions in extension $extensionId: ${failure.message}", failure,
@@ -136,7 +137,7 @@ object PipelineExtensionLoader {
         }
 
         return LoadedPipelineExtensions(
-            providers = providers,
+            providers = ordered,
             contributions = bindings,
             artifactAddons = artifactAddons,
         )

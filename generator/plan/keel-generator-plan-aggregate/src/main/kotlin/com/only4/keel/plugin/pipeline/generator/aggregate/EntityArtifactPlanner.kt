@@ -54,6 +54,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                     )
                 }
             }
+            val qualified = model.qualifiedValues(entity.fields)
             val fieldContexts = entity.fields
                 .mapNotNull { field ->
                     val jpa = requireNotNull(scalarJpaByField[field.name]) {
@@ -67,7 +68,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                         val renderedType = if (strongId != null) {
                             AggregateRenderedType(strongId.typeName, listOf(strongId.fqn()))
                         } else {
-                            aggregateRenderedType(fieldType)
+                            aggregateRenderedType(fieldType, qualified)
                         }
                         val typeRef = strongId?.fqn()
                         val embeddedId = strongId != null && isOwnIdField(entity, field, strongId)
@@ -121,6 +122,7 @@ internal class EntityArtifactPlanner : AggregateArtifactFamilyPlanner {
                                 jpaIdentifierKotlinStringLiteral(jpa.columnName),
                             "isId" to jpa.isId,
                             "converterTypeRef" to jpa.converterTypeFqn,
+                            "qualifiedConverter" to (fieldType in qualified),
                             "converterClassRef" to jpa.converterClassFqn,
                             "generatedValueStrategy" to generatedValueStrategy,
                             "providerAssignedIdentity" to providerAssignedIdentity,

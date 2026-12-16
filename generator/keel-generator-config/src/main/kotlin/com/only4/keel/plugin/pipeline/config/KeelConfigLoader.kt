@@ -882,14 +882,18 @@ object KeelConfigLoader {
     }
 
     private fun normalizeRelativePath(raw: String, path: String): String {
+        fun invalid(detail: String): Nothing {
+            val affected = if (path == "modules.contract") "；影响 Endpoint / 集成事件载荷" else ""
+            throw KeelConfigException(path, detail + affected)
+        }
         val value = raw.trim()
         if (value.isEmpty()) {
-            throw KeelConfigException(path, "期望 非空仓库相对路径；实际 空白")
+            invalid("期望 非空仓库相对路径；实际 空白")
         }
         val normalized = value.replace('\\', '/').trim('/')
         val segments = normalized.split('/')
         if (segments.any { it == ".." }) {
-            throw KeelConfigException(path, "期望 不包含 .. 的仓库相对路径；实际 $raw")
+            invalid("期望 不包含 .. 的仓库相对路径；实际 $raw")
         }
         val absolute = try {
             val parsed = Path.of(value)
@@ -900,10 +904,10 @@ object KeelConfigLoader {
             false
         }
         if (absolute) {
-            throw KeelConfigException(path, "期望 仓库相对路径；实际 绝对路径 $raw")
+            invalid("期望 仓库相对路径；实际 绝对路径 $raw")
         }
         if (segments.any { it.isEmpty() }) {
-            throw KeelConfigException(path, "期望 规范化的仓库相对路径；实际 $raw")
+            invalid("期望 规范化的仓库相对路径；实际 $raw")
         }
         return normalized
     }

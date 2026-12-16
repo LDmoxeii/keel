@@ -1,0 +1,39 @@
+project:
+  name: billing
+contexts:
+  billing: {}
+aggregates:
+  Bill:
+    context: billing
+    table: bill
+    fields:
+      id: { type: long, allocation: database-identity }
+      total: { type: Bill::Money, required: true }
+      tax: { type: shared::Money }
+  Refund:
+    context: billing
+    table: refund
+    fields:
+      id: { type: long, allocation: database-identity }
+      total: { type: Refund::Money, required: true }
+      tax: { type: shared::Money }
+types:
+  Bill::Money:
+    kind: value-object
+    fields:
+      amount: { type: decimal, precision: 18, scale: 2, required: true }
+      currency: { type: string, required: true }
+  Refund::Money:
+    kind: value-object
+    fields:
+      cents: { type: long, required: true }
+  Money:
+    kind: value-object
+    fields:
+      minorUnits: { type: int, required: true }
+  Bill::Quote:
+    kind: value-object
+    fields:
+      price: { type: Bill::Money, required: true }
+      discount: { type: example.billing.Discount, required: true }
+      expires: { type: java.time.Instant }

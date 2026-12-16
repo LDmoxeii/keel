@@ -22,7 +22,7 @@ class DesignQueryHandlerArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val adapterRoot = requireRelativeModuleRoot(config, "adapter")
+        val adapterRoot = config.requireModuleRoot("adapter")
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return blocks

@@ -213,6 +213,7 @@ data class ValueObjectDeclarationSnapshot(
     val persistence: ValueObjectPersistenceSnapshot? = null,
     val fields: List<SemanticFieldSnapshot> = emptyList(),
     val description: String? = null,
+    val modelElementId: String? = null,
 )
 
 data class AggregateCreationRelationModel(

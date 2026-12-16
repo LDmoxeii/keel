@@ -17,7 +17,7 @@ internal fun generatedKotlinArtifact(
     context: Map<String, Any?>,
     generatorId: String = "aggregate",
 ): ArtifactPlanItem {
-    val moduleRoot = requireRelativeModule(config, moduleRole)
+    val moduleRoot = config.requireModuleRoot(moduleRole)
     return ArtifactPlanItem(
         generatorId = generatorId,
         moduleRole = moduleRole,
@@ -42,7 +42,7 @@ internal fun checkedInKotlinArtifact(
     generatorId: String = "aggregate",
     origin: ArtifactOrigin? = null,
 ): ArtifactPlanItem {
-    val moduleRoot = requireRelativeModule(config, moduleRole)
+    val moduleRoot = config.requireModuleRoot(moduleRole)
     return ArtifactPlanItem(
         generatorId = generatorId,
         moduleRole = moduleRole,

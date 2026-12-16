@@ -5,15 +5,15 @@ import com.only4.keel.plugin.pipeline.api.ArtifactAddonId
 import com.only4.keel.plugin.pipeline.api.PipelineResult
 import com.only4.keel.plugin.pipeline.config.KeelProjectConfig
 import com.only4.keel.plugin.pipeline.core.KeelRenderer
+import com.only4.keel.plugin.pipeline.core.OutputBoundaryException
 import com.only4.keel.plugin.pipeline.core.PipelineExtensionLoader
+import com.only4.keel.plugin.pipeline.core.checkOutputPaths
+import com.only4.keel.plugin.pipeline.core.declaredAddonInputs
 import com.only4.keel.plugin.pipeline.core.safeTemplateId
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.nio.file.attribute.BasicFileAttributes
 
 // Only checked-in source outputs reserve the build directory.
 internal fun safeSourcePath(path: String): Boolean =
@@ -28,33 +28,10 @@ internal fun preflightRegeneration(
 ) {
     // Validate the plan even when the project contains none of its outputs yet.
     val outputs = sources.toList() + generated + lockFile + "build/keel/regeneration/pending/current"
-    val files = linkedMapOf<Path, String>()
-    val directories = linkedMapOf<Path, String>()
-    for (path in outputs) {
-        val relative = Path.of(path).normalize()
-        if (relative.isAbsolute || relative.startsWith("..") || files.put(relative, path) != null) {
-            throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path")
-        }
-        for (depth in 1 until relative.nameCount) {
-            directories.putIfAbsent(relative.subpath(0, depth), path)
-        }
-    }
-    files.keys.firstOrNull { it in directories }?.let {
-        throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: ${files[it]} is a directory for ${directories[it]}")
-    }
-
-    // Parents precede descendants so a link is rejected before accessing its target.
-    for ((relative, path) in directories + files) {
-        val entry = try {
-            Files.readAttributes(root.resolve(relative), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-        } catch (_: NoSuchFileException) {
-            continue
-        }
-        // Windows junctions are reparse points (isOther), not symbolic links.
-        val validType = if (relative in files) entry.isRegularFile else entry.isDirectory
-        if (!validType || entry.isSymbolicLink || entry.isOther) {
-            throw KeelConflictException("UNMANAGED_PATH_OCCUPIED: $path (blocked by $relative)")
-        }
+    try {
+        checkOutputPaths(root, outputs)
+    } catch (failure: OutputBoundaryException) {
+        throw KeelConflictException(requireNotNull(failure.message))
     }
     val unresolved = sources.filter { ConflictMarkerScanner.hasMarkers(root.resolve(it)) }
     if (unresolved.isNotEmpty()) {
@@ -144,8 +121,15 @@ class GenerationInputs(private val loaded: KeelProjectConfig, private val plugin
             plugins.map(Digests::sha256File).toSortedSet().forEach { fields.addAll(listOf("plugin", it)) }
             val parent = PipelineExtensionLoader::class.java.classLoader
             PipelineExtensionLoader.classLoader(plugins.map(Path::toFile), parent).use { loader ->
-                PipelineExtensionLoader.load(loader).providers.map { it.descriptor }.sortedBy { it.id }.forEach {
+                val extensions = PipelineExtensionLoader.load(loader)
+                extensions.providers.map { it.descriptor }.forEach {
                     fields.addAll(listOf("extension", it.id, it.spiVersion.toString()))
+                }
+                declaredAddonInputs(loaded.config, extensions.artifactAddons).forEach { input ->
+                    fields.addAll(listOf(
+                        "addon-input", input.owner.extensionId, input.owner.contributionId,
+                        input.path, Digests.sha256(input.read(root)),
+                    ))
                 }
             }
         }

@@ -1,14 +1,14 @@
 # Gradle Plugin
 
-pipeline plugin id：
+新工程用 [`keel new`](../commands/new.md) 创建。Gradle 插件不提供初始化任务。生成的根 `build.gradle.kts` 已通过版本目录应用插件，不要重复声明：
 
 ```kotlin
 plugins {
-    id("io.github.ldmoxeii.keel.pipeline")
+    alias(libs.plugins.keel.pipeline)
 }
 ```
 
-如果项目通过 version catalog 管理 plugin，也可以用别名；公开合同仍是 plugin id `io.github.ldmoxeii.keel.pipeline`。
+别名对应 `gradle/libs.versions.toml` 中的 `keel-pipeline`，插件 ID 为 `io.github.ldmoxeii.keel.pipeline`。接入已有项目时，在 `settings.gradle.kts` 的插件仓库（`pluginManagement.repositories`）和依赖仓库中都加入 `mavenCentral()`，并为插件和运行时指定同一已发布版本。
 
 <!-- CAPABILITY_CONTRACT:PUBLIC_TASKS -->
 ## 公开任务
@@ -29,35 +29,35 @@ plugins {
 
 ## 最小 Source Generation 入口
 
-构建脚本只声明 plugin，配置全部来自项目根的 `keel.yaml`：
-
-```kotlin
-plugins {
-    id("io.github.ldmoxeii.keel.pipeline")
-}
-```
+以 `keel new --project shop-api` 为例，根目录的 `keel.yaml` 如下。插件和 CLI 都从这里读取配置：
 
 ```yaml
 project:
-  basePackage: com.acme.demo
+  basePackage: com.shop_api
   layout: multi-module
+
 modules:
-  domain: demo-domain
-  application: demo-application
-  adapter: demo-adapter
-types:
-  enumManifests: [design/enums.json]
-  valueObjectManifests: [design/value-objects.json]
+  contract: contract
+  domain: domain
+  application: application
+  adapter: adapter
+  start: start
+
 model:
   dir: model
   include: ["*.model.yaml"]
-analysis:
-  inputDirs: [build/cap4k-code-analysis]
+
 regeneration:
   lockFile: keel.lock
+
+templates:
+  preset: ddd-default
+  conflictPolicy: skip
 ```
 
-`sources` 已从 `keel.yaml` 移除：模型是唯一生成输入，写 `sources` 会得到 `CONFIG` 错误。
+在业务工程根目录执行 `.\gradlew.bat keelPlan`（Unix：`sh ./gradlew keelPlan`），检查 [`build/keel/plan.json`](plan-json.md) 中的目标路径和归属。分析任务另从 `analysis.inputDirs` 读取[编译器产物](analysis-outputs.md)，多模块工程按模块填写，例如 `domain/build/cap4k-code-analysis`。
+
+`sources` 已从 `keel.yaml` 移除：模型是唯一结构声明来源，写 `sources` 会得到 `CONFIG` 错误。
 
 同一份 `keel.yaml` 也是 CLI `keel render` 的输入。构建期扩展 jar 通过 `keelPipeline` 配置声明：
 
@@ -69,6 +69,24 @@ dependencies {
 
 `keel.yaml` 的完整键集见 [keel.yaml reference](keel-yaml.md)。
 
+### 可选读模型
+
+普通 Query 的输入和结果在 application，QueryHandler 在 adapter，可直接复用仓储或组合读取。需要独立读模型时，由项目通过 `keelPipeline` 选择产物扩展，运行依赖仍由项目声明。不要为联表读取改变写聚合的引用和生命周期。
+
+`generators.aggregate-projection` 不再是内置选项。移除该项；若需独立生成，可让扩展从 `ArtifactAddonContext.model` 读取规范模型，在 adapter 中规划 `GENERATED_SOURCE`，模板放在 `keel/addons/<贡献 ID>/` 下。停用时移除对应依赖和扩展配置，重跑 `keelGenerateSources`、`keelPlan` 和 `keelAgentSnapshot`，按[产物归属](outputs.md#generated-source)检查旧文件。
+
+### 扩展使用本地文件
+
+需要额外文件的产物扩展可在 SPI v1 实现 `LocalInputArtifactAddonProvider`。例如在贡献的 `options` 中配置 `file: rules/labels.txt`，用以下方法声明必需输入：
+
+```kotlin
+override fun localInputPaths(options: Map<String, String>) = listOf(options.getValue("file"))
+```
+
+路径相对于项目根，以 `/` 分隔；使用可入库、非敏感的普通文件。声明只根据选项返回路径，不做 I/O。规划时用 `context.localInputs.getValue(context.options.getValue("file") as String)` 读取该贡献的字节。发现与 Agent 检查不调用扩展的 `plan`，也不连接在线服务。
+
+只改文件内容也会触发 `keelGenerateSources` 重算，使旧计划证据过期；缺文件时按诊断中的扩展、贡献和路径恢复。未声明的文件访问不在跟踪范围内。扩展和贡献按各自 ID 排序，不改变模板覆盖目录等显式顺序。同一规范化输出路径只能有一个声明者，`OVERWRITE` 只决定如何处理磁盘上的已有文件。
+
 ## 任务边界
 
 | Boundary | 说明 |
@@ -78,5 +96,3 @@ dependencies {
 | `keelGenerateSources` | 输出 `GENERATED_SOURCE` 与 `GENERATED_RESOURCE`，roots 分别在 `<module>/build/generated/keel/main/kotlin` 与 `<module>/build/generated/keel/main/resources`。 |
 | `keelUpdate` / `keelAccept` | 再生成与显式确认：按 lock 重渲染后三方合并 `SHARED`、核对 `ANNOTATED` 消息结构和 `OWNED` 文件，冲突解决后由 `keelAccept` 推进 lock。 |
 | `keelAnalysisPlan` / `keelAnalysisGenerate` | analysis/observation path，使用 source id `ir-analysis` 和 generator id `flow`；输出固定在 `build/keel/views/flows/`。 |
-
-新项目结构由官方 GitHub Template 或团队自己的模板/人工流程建立；pipeline plugin 不提供项目初始化 task。

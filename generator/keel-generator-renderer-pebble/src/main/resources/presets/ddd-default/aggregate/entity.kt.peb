@@ -36,7 +36,7 @@ package {{ packageName }}
 {{ use(import) -}}
 {% endfor -%}
 {% for field in scalarFields -%}
-{% if field.converterClassRef -%}
+{% if field.converterClassRef and not field.qualifiedConverter -%}
 {% if field.converterTypeRef and field.converterClassRef == field.converterTypeRef ~ ".Converter" -%}
 {{ use(field.converterTypeRef) -}}
 {% else -%}
@@ -72,6 +72,7 @@ class {{ typeName }} internal constructor(
 {% endif %}{% if field.embeddedId or field.strongId -%}
 {% else %}    @Column(name = {% if field.columnNameKotlinStringLiteral is not null %}{{ field.columnNameKotlinStringLiteral | raw }}{% else %}"{{ field.columnName }}"{% endif %}{% if not field.isId and field.nullable is not null %}, nullable = {{ field.nullable }}{% endif %}{% if field.columnSize is not null %}, length = {{ field.columnSize }}{% endif %}{% if field.insertable is not null %}, insertable = {{ field.insertable }}{% endif %}{% if field.updatable is not null %}, updatable = {{ field.updatable }}{% endif %})
 {% endif %}{% if field.converterClassRef %}{% if field.converterTypeRef and field.converterClassRef == field.converterTypeRef ~ ".Converter" %}    @Convert(converter = {{ type(field.converterTypeRef) | raw }}.Converter::class)
+{% elseif field.qualifiedConverter %}    @Convert(converter = {{ field.converterClassRef | raw }}::class)
 {% else %}    @Convert(converter = {{ type(field.converterClassRef) | raw }}::class)
 {% endif -%}
 {% endif %}{% if field.generatedOwnId %}    lateinit var {{ field.name }}: {{ type(field) | raw }}

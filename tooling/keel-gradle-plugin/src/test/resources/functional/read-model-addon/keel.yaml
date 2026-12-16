@@ -1,0 +1,12 @@
+project:
+  basePackage: demo
+  layout: multi-module
+modules:
+  domain: domain
+  application: application
+  adapter: adapter
+model:
+  dir: model
+  include: ["*.model.yaml"]
+templates:
+  preset: ddd-default

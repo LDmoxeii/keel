@@ -1,6 +1,6 @@
 # `keel new`
 
-`keel new` 从发行版内置 archetype 创建一个可编译的 Keel 多模块工程。目标目录必须为空；命令不会覆盖已有文件。
+`keel new` 用 CLI 内置模板创建 Keel 多模块工程。目标目录必须不存在或为空。命令只创建文件，不解析 Gradle 依赖，也不执行编译。
 
 ## 获取 CLI
 
@@ -53,6 +53,12 @@ keel new --project <dir> [--group <group>] [--artifact <artifact>] [--package <p
 五模块布局固定。`keel.yaml` 的 `project.layout` 和 `modules` 描述工程结构，修改它们不会移动源码、改写 Gradle 模块或生成单模块工程。
 
 业务工程版本统一在根 `build.gradle.kts` 的 `allprojects { version = "0.1.0-SNAPSHOT" }` 中设置。它不是 `--version` 打印的 CLI 版本，也不是 `new` 参数。
+
+## 检查生成的工程
+
+`gradle/libs.versions.toml` 的 `[versions].keel` 来自 CLI 构建版本，供插件和运行时共用。使用正式制品时，请选用对应发布版本的 CLI，确认该版本的插件标记和依赖已在 Maven Central 发布。`installDist` 只构建本地发行目录，不会发布制品。若当前源码是未发布版本，可运行[源码示例](../../../generator/examples/first-web-jpa/check.ps1)验证本地候选，不要把示例的临时仓库配置复制到业务工程。
+
+依赖可用后，进入 `shop-api`，运行 `.\gradlew.bat keelPlan`（Unix：`sh ./gradlew keelPlan`），查看[生成计划](../reference/plan-json.md) `build/keel/plan.json`。初始模型尚未定义业务元素，`outcome` 为 `SUCCEEDED` 且 `items` 为空是正常结果。这一步不写业务源码。首次更新前按[命令行操作](index.md)保存 Git 基线。
 
 ## 退出码
 

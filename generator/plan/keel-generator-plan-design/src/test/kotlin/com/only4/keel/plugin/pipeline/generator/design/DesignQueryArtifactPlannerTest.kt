@@ -95,7 +95,7 @@ class DesignQueryArtifactPlannerTest {
     fun `fails when application module is missing`() {
         val planner = DesignQueryArtifactPlanner()
 
-        val error = assertThrows(IllegalStateException::class.java) {
+        val error = assertThrows(IllegalArgumentException::class.java) {
             planner.plan(
                 config = projectConfig(modules = emptyMap()),
                 model = CanonicalModel(designBlocks = listOf(queryModel())),

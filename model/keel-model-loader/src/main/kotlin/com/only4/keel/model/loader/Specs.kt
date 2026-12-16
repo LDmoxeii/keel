@@ -104,6 +104,7 @@ data class FieldSpec(
     val references: String? = null,
     val onDelete: OnDelete = OnDelete.RESTRICT,
     val defaultValue: String? = null,
+    val sourceFile: String? = null,
 )
 
 /**
@@ -217,4 +218,13 @@ data class TypeSpec(
     val values: List<EnumValueSpec> = emptyList(),
     val description: String? = null,
     val fields: Map<String, ValueFieldSpec> = emptyMap(),
-)
+) {
+    val owner: String? get() = name.typeOwner()
+    val simpleName: String get() = name.substringAfter("::")
+}
+
+internal fun String.typeOwner(): String? = substringBefore("::", "").ifEmpty { null }
+
+enum class ValueStorage(val wire: String, val columnLength: Int) {
+    JSON("json", 1_000_000),
+}

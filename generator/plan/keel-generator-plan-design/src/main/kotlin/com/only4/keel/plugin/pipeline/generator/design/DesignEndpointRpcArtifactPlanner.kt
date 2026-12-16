@@ -37,9 +37,9 @@ class DesignEndpointRpcArtifactPlanner : GeneratorProvider {
             "generators.endpointRpc.operationNames contains unknown Endpoint operations: ${unknown.joinToString(", ")}"
         }
         val selected = selectedNames.map(endpointsByName::getValue)
-        val adapterRoot = requireRelativeModuleRoot(config, "adapter")
-        val clientRoot = requireRelativeModuleRoot(config, "endpoint-client")
-        requireRelativeModuleRoot(config, "contract")
+        val adapterRoot = config.requireModuleRoot("adapter") { "EndpointRpcProviderBindings" }
+        val clientRoot = config.requireModuleRoot("endpoint-client") { "RPC clients: ${selectedNames.sorted()}" }
+        config.requireModuleRoot("contract") { "RPC endpoints: ${selectedNames.sorted()}" }
         val layout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
         val packageName = config.basePackage.trim('.').let { if (it.isEmpty()) "endpoint.rpc.generated" else "$it.endpoint.rpc.generated" }
         val operations = selected.map { endpoint -> endpoint.toRpcOperationContext() }

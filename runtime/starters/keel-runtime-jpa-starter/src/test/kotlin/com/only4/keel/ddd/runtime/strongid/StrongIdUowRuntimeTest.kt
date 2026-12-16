@@ -17,6 +17,7 @@ import org.hibernate.Hibernate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -46,6 +47,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Import(StrongIdUowRuntimeTest.TestConfig::class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class StrongIdUowRuntimeTest {
+    @Autowired
+    lateinit var testConfig: TestConfig
+
     @Autowired
     lateinit var entityManager: EntityManager
 
@@ -150,8 +154,8 @@ class StrongIdUowRuntimeTest {
         val content = StrongContent.unassigned("create-remove-none")
 
         unitOfWork.execute {
-            admitGraph(content)
-            unitOfWork.registerNew(content)
+            create(content)
+            create(content)
             domainEvents.attachFor(content)
             unitOfWork.registerDelete(content)
         }
@@ -159,6 +163,7 @@ class StrongIdUowRuntimeTest {
         entityManager.clear()
         assertFalse(repository.existsById(content.id))
         assertEquals(listOf(content), domainEvents.discarded)
+        assertEquals(1, content.creationCount)
         assertEquals(0, domainEvents.releaseCalls)
     }
 
@@ -292,7 +297,7 @@ class StrongIdUowRuntimeTest {
     }
 
     @Test
-    fun `query transaction supports lazy navigation and discards accidental mutation`() {
+    fun `query transaction supports lazy navigation and reports root child and collection mutations`() {
         val content = StrongContent.unassigned("query-read-only").also {
             it.items += StrongContentItem.unassigned("query-lazy-child")
         }
@@ -306,17 +311,54 @@ class StrongIdUowRuntimeTest {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
             val loaded = repository.findById(content.id).orElseThrow()
             assertFalse(Hibernate.isInitialized(loaded.items))
-            loaded.rename("query-accidental-mutation")
             loaded.items.map { it.label }
         }
 
         assertEquals(listOf("query-lazy-child"), labels)
+        val mutations = listOf<(StrongContent) -> Unit>(
+            { it.rename("query-accidental-mutation") },
+            { it.items.single().relabel("child-mutation") },
+            { it.items.clear() },
+        )
+        mutations.forEach { mutate ->
+            val error = assertThrows(IllegalStateException::class.java) {
+                queryExecution.execute { mutate(repository.findById(content.id).orElseThrow()) }
+            }
+            assertTrue(error.message.orEmpty().contains("Read-only Query"), error.message)
+            assertFalse(queryExecution.active)
+        }
+        assertEquals(labels, queryExecution.execute {
+            repository.findById(content.id).orElseThrow().items.map { it.label }
+        })
         assertFalse(queryExecution.active)
         entityManager.clear()
         assertEquals(
             "query-read-only",
             repository.findById(content.id).orElseThrow().title,
         )
+    }
+
+    @Test
+    fun `query distinguishes an existing pending removal from another edit to that collection`() {
+        val content = StrongContent.unassigned("query-pending").apply {
+            items += StrongContentItem.unassigned("first")
+            items += StrongContentItem.unassigned("second")
+        }
+        unitOfWork.execute {
+            admitGraph(content)
+            unitOfWork.registerNew(content)
+        }
+        val error = assertThrows(IllegalStateException::class.java) {
+            unitOfWork.execute {
+                val root = repository.findById(content.id).orElseThrow()
+                unitOfWork.observeRepositoryLoad(root)
+                root.items.removeAt(0)
+                assertEquals(1, queryExecution.execute { root.items.size })
+                queryExecution.execute { root.items.clear() }
+            }
+        }
+        assertTrue(error.message.orEmpty().contains("Read-only Query modified collection"), error.message)
+        assertEquals(2, queryExecution.execute { repository.findById(content.id).orElseThrow().items.size })
     }
 
     @Test
@@ -482,6 +524,104 @@ class StrongIdUowRuntimeTest {
         assertFalse(content.hasAssignedId())
     }
 
+    private class ExistingInstanceFactory : AggregateFactory<ExistingInstanceFactory.Payload, StrongContent> {
+        data class Payload(val root: StrongContent) : AggregatePayload<StrongContent>
+
+        override fun create(entityPayload: Payload): StrongContent = entityPayload.root
+    }
+
+    private val supervisor by lazy {
+        DefaultAggregateFactorySupervisor(
+            factories = listOf(ExistingInstanceFactory()),
+            persistenceIntents = unitOfWork,
+            invocationScopeAccessor = InvocationScopeAccessor { InvocationKind.COMMAND },
+            identityAdmissionCoordinator = admissionCoordinator,
+        )
+    }
+
+    private fun create(root: StrongContent): StrongContent =
+        supervisor.create(ExistingInstanceFactory.Payload(root))
+
+    @Test
+    fun `same instance across nested query has one allocation callback and committed row`() {
+        val root = StrongContent.unassigned("first-admission")
+        val before = testConfig.rootSequence
+        unitOfWork.execute {
+            assertSame(root, create(root))
+            queryExecution.execute { repository.count() }
+            assertSame(root, create(root))
+        }
+        assertEquals(before + 1, testConfig.rootSequence)
+        assertEquals(1, root.creationCount)
+        unitOfWork.execute {
+            val rows = jdbcTemplate.queryForObject(
+                """select count(*) from "strong_content" where "id" = ?""",
+                Int::class.java,
+                root.id.value,
+            )
+            assertEquals(1, rows)
+            assertEquals(0, repository.findById(root.id).orElseThrow().creationCount)
+        }
+    }
+
+    @Test
+    fun `explicit registration after cancellation restores intent without a second birth`() {
+        val root = StrongContent.unassigned("restored")
+        unitOfWork.execute {
+            create(root)
+            unitOfWork.registerDelete(root)
+            create(root)
+        }
+        assertEquals(1, root.creationCount)
+        assertTrue(repository.existsById(root.id))
+    }
+
+    @Test
+    fun `independent roots each get their own creation callback`() {
+        val first = StrongContent.unassigned("first")
+        val second = StrongContent.unassigned("second")
+        unitOfWork.execute {
+            create(first)
+            create(second)
+        }
+        assertEquals(1, first.creationCount)
+        assertEquals(1, second.creationCount)
+        assertEquals(2, repository.findAllById(listOf(first.id, second.id)).size)
+    }
+
+    @Test
+    fun `equal ids on distinct instances still conflict at synchronization`() {
+        val first = StrongContent.unassigned("original")
+        val second = StrongContent.unassigned("duplicate")
+        val failure = assertThrows(IllegalStateException::class.java) {
+            unitOfWork.execute {
+                create(first)
+                second.id = first.id
+                create(second)
+            }
+        }
+        assertTrue(failure.message.orEmpty().contains("conflicting UnitOfWork registrations"))
+        assertFalse(repository.existsById(first.id))
+    }
+
+    @Test
+    fun `callback failure rolls back and admission does not leak into a later command`() {
+        val valid = StrongContent.unassigned("valid")
+        val invalid = StrongContent.unassigned("")
+        val failure = assertThrows(IllegalStateException::class.java) {
+            unitOfWork.execute {
+                create(valid)
+                create(invalid)
+            }
+        }
+        assertEquals("Blank content title", failure.message)
+        assertFalse(repository.existsById(valid.id))
+        assertFalse(repository.existsById(invalid.id))
+        unitOfWork.execute { create(valid) }
+        assertEquals(2, valid.creationCount)
+        assertTrue(repository.existsById(valid.id))
+    }
+
     private fun admitGraph(content: StrongContent) {
         admissionCoordinator.admit(content, IdentityAdmissionKind.AGGREGATE_ROOT)
         content.items.forEach { child ->
@@ -525,7 +665,8 @@ class StrongIdUowRuntimeTest {
         @Bean
         fun jpaQueryExecution(): JpaQueryExecution = JpaQueryExecution()
 
-        private var rootSequence = 0L
+        var rootSequence = 0L
+            private set
         private var childSequence = 0L
     }
 }

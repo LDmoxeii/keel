@@ -1,0 +1,19 @@
+project:
+  name: read-model-consumer
+contexts:
+  sales:
+    description: Sales
+aggregates:
+  Order:
+    context: sales
+    table: order
+    fields:
+      id: { type: uuid }
+      title: { type: string, required: true }
+      reference: { type: string, required: true }
+operations:
+  FindOrder:
+    kind: query
+    context: sales
+    output:
+      title: { type: string, required: true }

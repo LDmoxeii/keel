@@ -91,11 +91,15 @@ class KeelAcceptEngine(
             throw KeelPreconditionException("INPUTS_CHANGED_AFTER_RENDER: run keel update first: ${unrendered.sorted()}")
         }
         suppressed += planned - outputs.map { it.path }.toSet()
+        val candidate = identity.copy(outputs = outputs, suppressed = suppressed.sorted())
         if (conflict != null) {
             // Retain the pure tree for further edits, but finish the parent-lock continuation.
-            Pending(projectDir).publish(lock, identity, artifacts.mapValues { it.value.content })
+            Pending(projectDir).publish(lock, identity, artifacts.mapValues { it.value.content }) {
+                KeelLockCodec.write(lockPath, candidate)
+            }
+        } else {
+            KeelLockCodec.write(lockPath, candidate)
         }
-        KeelLockCodec.write(lockPath, identity.copy(outputs = outputs, suppressed = suppressed.sorted()))
         if (verbose) {
             outputs.forEach { output -> out.println("accept ${output.path}") }
         }

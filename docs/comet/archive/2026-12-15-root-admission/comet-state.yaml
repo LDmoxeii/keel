@@ -1,0 +1,128 @@
+schema: comet.native.v4
+name: root-admission
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/root-admission
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A6
+    source: brief.md
+    text: 首次接纳：自定义工厂在一个写 UoW 内两次返回同一新根，验证身份分配、有效 onCreate、实际入库各一次。对照不同新根、同 ID
+      不同实例、可选回调、异常回滚、取消新建和重新加载，不用按 ID 全局去重，不把工厂调用当成业务出生。
+    result: passed
+    reason:
+      text: 实际 JPA 复现两次 onCreate，修复后跨嵌套查询同一实例分配、回调和行数都是 1；重新加载、不同根、同 ID
+        冲突、取消重登与异常回滚重试覆盖，六类 59 项无跳过。
+      truncated: false
+builder_handoff:
+  candidate_id: 602e6a4255958e48bd22956a1008e7df2904922e
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a1b-1ebd-7f71-8abc-d5dafd57a91d
+  iteration: 1
+  summary:
+    text: JPA 写 UoW 按实例记录首次新建登记，工厂仅首次调用可选 onCreate；保留身份校验、意图合并、取消、冲突检测和回滚。
+    truncated: false
+  addressed_acceptance_ids:
+    - A6
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-15T22:39:58+08:00
+blockers: []
+verification:
+  candidate_id: 602e6a4255958e48bd22956a1008e7df2904922e
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: A6 Runtime targeted regression
+        truncated: false
+      result: passed
+      note:
+        text: "D:/code/only-workplace/keel/.worktrees/complete-keel-engineering-foundat\
+          ion-root-admission : &
+          'D:/code/only-workplace/keel/.worktrees/complete-keel-engineering-fou\
+          ndation-root-admission/gradlew.bat' --max-workers=2
+          :runtime:starters:keel-runtime-jpa-starter:test --tests
+          '*StrongIdUowRuntimeTest' --tests '*StrongIdJpaRuntimeTest'
+          :runtime:keel-runtime-core:test --tests
+          '*DefaultAggregateFactorySupervisorTest' --tests
+          '*LifecycleInvokerTest' :runtime:keel-runtime-domain-repo-jpa:test
+          --tests '*JpaUnitOfWorkTest' --tests
+          '*DefaultRepositorySupervisorTest' ; BUILD SUCCESSFUL，6 类 59 项通过，0
+          跳过。报告见各模块 build/test-results/test/TEST-*.xml。基线复现回调 2
+          次，修复后嵌套查询前后同实例身份分配、有效回调、提交后行数各 1，覆盖回载、不同实例、同 ID
+          冲突、可选回调、异常回滚重试、取消及重新登记。"
+        truncated: false
+      acceptance_ids:
+        - A6
+    - name:
+        text: Runtime impact and diff
+        truncated: false
+      result: passed
+      note:
+        text: "D:/code/only-workplace/keel/.worktrees/complete-keel-engineering-foundat\
+          ion-root-admission :
+          .agents/skills/keel-development/scripts/analyze.ps1 -Base
+          95f60d9bb5c7b6e0a52d7bf566e9bbf4bb252ac0 ; git diff --cached --check
+          通过。直接影响 Runtime，内部登记返回值仅工厂消费，核对 Generator、Analyzer、AgentFacts、公开文档和
+          Skill 无需改动。"
+        truncated: false
+      acceptance_ids:
+        - A6
+    - name:
+        text: 候选 602e6a42 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 核对 602e6a42 的 registerNew 接口和全部实现、回调调用点及强类型 ID 回归。登记历史独立于待写队列、随写 UoW
+          释放，保留冲突验证；git diff --check 通过。
+        truncated: false
+      acceptance_ids:
+        - A6
+  summary:
+    text: 聚合出生按写 UoW 和实例确定，重复接纳不触发第二次回调。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-15T22:39:58+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-15T22:39:58+08:00

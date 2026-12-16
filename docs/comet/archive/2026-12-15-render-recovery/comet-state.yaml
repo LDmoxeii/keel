@@ -1,0 +1,165 @@
+schema: comet.native.v4
+name: render-recovery
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/render-recovery
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A7
+    source: brief.md
+    text: 模板诊断：在内置及扩展模板的解析、导入收集和最终求值环节构造失败，定位到可得的操作、来源、模板、模块角色、产物及原因，不回显模板正文、敏感值或无关绝对路径。明确必填值缺失不得静默生成残缺源码；可选缺省与
+      use(FQN) 仍正常。
+    result: passed
+    reason:
+      text: 内置与扩展的解析、导入收集及最终求值均有正反测试，空必填拒绝，正常可选和 use 保持可用。
+      truncated: false
+  - id: A8
+    source: brief.md
+    text: 可恢复写入：规划、渲染或边界检查失败不先清除上轮有效结果。注入中途写盘失败，核对产物、清单、锁和诊断；同输入恢复重试等价于正常执行，变更输入或手写代码后不把半成品当基线。保留显式合并冲突、路径保护及手写内容，失败不误推进锁。
+    result: passed
+    reason:
+      text: 以清单和锁被占用触发真实中途失败，与规划、路径失败分别核验产物、pending 指针与锁；同输入、改输入和手写保护、冲突与历史重放通过。五组 500
+        项无跳过。
+      truncated: false
+builder_handoff:
+  candidate_id: c43cb6c8d9ee62c4fff9632913270137a67f67c0
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a25-8b88-7ab1-92c1-94f2e9447e25
+  iteration: 1
+  summary:
+    text: "C5 #203/#204：模板失败按来源、阶段、角色和产物安全定位，保留显式 required、可选缺省与 use(FQN)，拒绝缺失的
+      Kotlin 声明名。CLI 将 DDL 一并预检；Gradle
+      将清理、写入和清单发布纳入同一可回滚批次；再生成在锁成功后才退役旧快照，显式合并冲突仍保留候选且不推进锁。针对运行中可捕获的写盘失败，不承诺断电或\
+      强杀进程时跨目录原子性。父级 A16 与全量检查未代执行。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A7
+    - A8
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-15T23:15:21+08:00
+blockers: []
+verification:
+  candidate_id: c43cb6c8d9ee62c4fff9632913270137a67f67c0
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: ./gradlew.bat --max-workers=2 --offline
+          :generator:keel-generator-renderer-pebble:test
+          :generator:keel-generator-core:test
+          :regeneration:keel-regeneration:test
+        truncated: false
+      result: passed
+      note:
+        text: 子树根目录；各模块 build/test-results/test/：123 + 229 + 16，0 失败、0
+          跳过。RenderFailureTest 在基线上两项失败，候选覆盖 design 与 addons 模板语法、use
+          导入、第二遍求值、脱敏、必填与可选；FilesystemArtifactExporterTest 及
+          ModelAddonRegenerationTest 覆盖预检、实际 I/O
+          故障、增删改与清单回滚、保留并发手改、旧纯基线恢复和输入/手写变化后重试。
+        truncated: false
+      acceptance_ids:
+        - A7
+        - A8
+    - name:
+        text: ./gradlew.bat --max-workers=2 --offline :tooling:keel-cli:test --tests
+          "*Cli*Test" --tests "*TemplateOverrideTest" --tests "*ScaffoldTest"
+        truncated: false
+      result: passed
+      note:
+        text: 子树根目录；tooling/keel-cli/build/test-results/test/：28 项通过，0 跳过。parity 覆盖
+          --verbose 诊断和退出码、缺类名不落盘、普通文件阻断 views 和目录占用
+          schema.sql、换模板重试与干净生成哈希一致，未创建锁。
+        truncated: false
+      acceptance_ids:
+        - A7
+        - A8
+    - name:
+        text: ./gradlew.bat --max-workers=2 --offline :tooling:keel-gradle-plugin:test
+          --tests "*PipelinePluginTest" --tests "*KeelRegenerationTest" --tests
+          "*KeelGenerateParityTest" --tests "*AddonInputOwnershipFunctionalTest"
+          --tests "*KeelAgentSnapshotFunctionalTest" --tests
+          "*EndpointHandlerCompileFunctionalTest.model route changes*"
+        truncated: false
+      result: passed
+      note:
+        text: 子树根目录；tooling/keel-gradle-plugin/build/test-results/test/：104 项通过，0 跳过。复用
+          C1 AddonInputOwnershipFunctionalTest：规划与模板失败不清除前次结果，Agent 失败计划不报
+          fresh；Windows 拒绝替换受管根清单和 keel.lock，核对产物、清单、pending 指针、锁字节不变，解除占用后
+          CLI、Gradle、Agent 与 update 成功。覆盖显式冲突/接纳、路径保护、重放和过期路由清理。
+        truncated: false
+      acceptance_ids:
+        - A7
+        - A8
+    - name:
+        text: 子树根目录：:keel-development:exportCapabilityContractFacts；.agents/skills/keel-development/scripts/analyze.ps1
+          -Base 2f5866d533552cf9f0b8d310170a1f131359758b 与
+          validate-capability-contract.ps1；git diff --check
+          2f5866d533552cf9f0b8d310170a1f131359758b HEAD
+        truncated: false
+      result: passed
+      note:
+        text: build/keel/capability-contract-facts.json 校验通过。Generator、AgentFacts
+          和公开文档已同步；分析计划复用渲染诊断，不改变分析器语义及下游 Skill 操作。差异检查通过，子树干净。
+        truncated: false
+      acceptance_ids:
+        - A7
+        - A8
+    - name:
+        text: 候选 c43cb6c8 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 核对 c43cb6c8，检查 OutputBatch 的预检、暂存、逆序恢复和保留修改，Pending 与 lock 的发布顺序、Gradle
+          旧目录延迟处理及 Pebble 异常投影，git diff --check 通过。不承诺强杀、断电时的跨目录原子性。
+        truncated: false
+      acceptance_ids:
+        - A7
+        - A8
+  summary:
+    text: 渲染错误有定位且不回显正文，捕获到的写盘故障保留上一轮有效状态。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-15T23:15:21+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-15T23:15:21+08:00

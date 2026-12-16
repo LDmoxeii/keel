@@ -1,0 +1,4 @@
+persistence:
+  Bill::Money: { kind: json }
+  Refund::Money: { kind: json }
+  Money: { kind: json }

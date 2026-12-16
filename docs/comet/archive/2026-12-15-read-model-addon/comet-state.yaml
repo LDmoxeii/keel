@@ -1,0 +1,156 @@
+schema: comet.native.v4
+name: read-model-addon
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/read-model-addon
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A13
+    source: brief.md
+    text: 独立读模型：移除核心对 AggregateProjection 的专用注册、模板、任务和依赖注入。用外置 Addon 通过公开接缝在 adapter
+      生成并编译读模型；核对未启用、启用、输入变化和停用时的依赖、计划、Agent 证据、旧产物处理及手写保护；不改变普通 Query、仓储和写聚合。
+    result: passed
+    reason:
+      text: 检查独立 TestKit 消费夹具全生命周期。按文件证据清理，未知、已跟踪或被改动文件保留并提示；普通查询与写聚合无变化。旧参数明确失败。相关
+        531 项通过。
+      truncated: false
+builder_handoff:
+  candidate_id: b6a3a246e26ae0edbe8719dc78a762d69e6b0f53
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a45-ec5b-7a03-9b96-18933a3d9daa
+  iteration: 1
+  summary:
+    text: "C8 #206：移除内置 AggregateProjection 注册、规划、模板、任务裁剪及 adapter JPA
+      注入。按真实提供方在任务裁剪前拒绝不可用配置。通过独立消费夹具验证公开产物扩展，不新增 SPI。Gradle
+      在同批次记录生成文件模板与摘要，保护手改、Git 跟踪和归属不明文件，阻止增量编译漏收旧文件，释放外置模板 JAR。仅验证 Child 候选，未合并
+      C6；集成时投影规划器与专用模板保持删除。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A13
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-15T23:53:45+08:00
+blockers: []
+verification:
+  candidate_id: b6a3a246e26ae0edbe8719dc78a762d69e6b0f53
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: ./gradlew.bat --max-workers=2 --offline :tooling:keel-gradle-plugin:test
+          --tests '*ReadModelAddonFunctionalTest' --tests '*PipelinePluginTest'
+          --tests
+          '*KeelRegenerationTest.sharedEntityMigratesFromGeneratedV2WithGradleAndCli'
+          --tests '*AddonInputOwnershipFunctionalTest' --tests
+          '*KeelAgentSnapshotFunctionalTest' --tests
+          '*PipelineExtensionLoaderTest' --tests
+          '*EndpointHandlerCompileFunctionalTest'
+        truncated: false
+      result: passed
+      note:
+        text: Child 根目录，tooling/keel-gradle-plugin/build/test-results/test：70 通过、0 跳过。独立
+          TestKit 工程
+          tooling/keel-gradle-plugin/src/test/resources/functional/read-model-addon
+          通过 ServiceLoader、keelPipeline、内置公开 SPI 编译 adapter OrderCard；未启用→启用→未变
+          UP_TO_DATE→仅改 read-field.txt→停用。核对 class、源码集、编译依赖不变、计划、Agent
+          过期/刷新及能力、Query/Handler/仓储/写聚合原文、编辑/入库/未知文件保护、交错生成、旧配置 CLI 退出 2 和
+          Gradle/Agent 诊断、Windows 释放 JAR、历史重放/回滚、端点注册移除。
+        truncated: false
+      acceptance_ids:
+        - A13
+    - name:
+        text: ./gradlew.bat --max-workers=2 --offline
+          :generator:keel-generator-core:test
+          :generator:plan:keel-generator-plan-aggregate:test
+          :generator:keel-generator-renderer-pebble:test :tooling:keel-cli:test
+          --tests '*CliPluginLoadingTest'
+        truncated: false
+      result: passed
+      note:
+        text: Child 根目录，相关模块 build/test-results/test：core 229、plan-aggregate
+          104、renderer-pebble 121、CLI 插件加载 7 全通过，0 跳过，含 Validator 和外置扩展渲染。
+        truncated: false
+      acceptance_ids:
+        - A13
+    - name:
+        text: ./gradlew.bat --max-workers=2 --offline
+          :keel-development:exportCapabilityContractFacts
+          -PcapabilityContractFactsOutput=build/keel/capability-contract-facts.json；analyze.ps1
+          -Base
+          1ce16ce84634209683f76bf9c325ca047bc0d4d4；validate-capability-contract.ps1、validate-current-runtime-facts.ps1、skill/scripts/validate-keel-skills.ps1
+        truncated: false
+      result: passed
+      note:
+        text: Child 根目录，以 build/keel/capability-contract-facts.json 为输入；能力、当前运行时和下游
+          Skill 校验通过。生产源码和导出事实无内置读投影 ID，直接影响 Generator、AgentFacts、Public Docs，复查
+          Analyzer、Skill。
+        truncated: false
+      acceptance_ids:
+        - A13
+    - name:
+        text: git diff --check 1ce16ce84634209683f76bf9c325ca047bc0d4d4 HEAD；git status
+          --short --branch
+        truncated: false
+      result: passed
+      note:
+        text: Child 根目录，候选差异检查通过，工作区干净。
+        truncated: false
+      acceptance_ids:
+        - A13
+    - name:
+        text: 候选 b6a3a246 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 核对 b6a3a246 的规划器、模板、任务及依赖注入删除，核对输入变化和停用后 class、Agent、依赖及保护断言；git diff
+          --check 通过。手动搬入但无归属记录的旧源改为明确保留，不再默认按目录删除。
+        truncated: false
+      acceptance_ids:
+        - A13
+  summary:
+    text: 内置读模型专用链路退出，外部 Addon 通过公开机制在 adapter 生成可编译产物。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-15T23:53:45+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-15T23:53:45+08:00

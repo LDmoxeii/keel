@@ -145,7 +145,7 @@ class DesignCommandArtifactPlannerTest {
 
     @Test
     fun `fails when application module is missing`() {
-        val error = assertThrows(IllegalStateException::class.java) {
+        val error = assertThrows(IllegalArgumentException::class.java) {
             DesignCommandArtifactPlanner().plan(
                 config(modules = emptyMap()),
                 CanonicalModel(designBlocks = listOf(designBlock("command", "command", name = "SubmitOrder"))),

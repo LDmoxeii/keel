@@ -1,5 +1,6 @@
 package com.only4.keel.plugin.pipeline.core
 
+import com.only4.keel.plugin.pipeline.api.AggregateNaming
 import com.only4.keel.plugin.pipeline.api.AggregateCascadeType
 import com.only4.keel.plugin.pipeline.api.AggregateFetchType
 import com.only4.keel.plugin.pipeline.api.AggregateRelationModel

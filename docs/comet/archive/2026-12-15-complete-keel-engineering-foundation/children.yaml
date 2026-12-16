@@ -1,0 +1,33 @@
+schema: comet.native.children.v2
+# A16–A19 由父任务在同一个集成版本上验证。
+children:
+  - name: input-ownership
+    depends_on: []
+    covers: [A1, A2]
+  - name: value-decimal
+    depends_on: []
+    covers: [A3]
+  - name: query-isolation
+    depends_on: []
+    covers: [A4, A5]
+  - name: root-admission
+    depends_on: []
+    covers: [A6]
+  - name: render-recovery
+    depends_on: [input-ownership]
+    covers: [A7, A8]
+  - name: value-binding
+    depends_on: [value-decimal]
+    covers: [A9, A10]
+  - name: module-boundaries
+    depends_on: [value-binding, render-recovery]
+    covers: [A11, A12]
+  - name: read-model-addon
+    depends_on: [render-recovery]
+    covers: [A13]
+  - name: flow-contract
+    depends_on: []
+    covers: [A14]
+  - name: usage-guides
+    depends_on: [flow-contract, read-model-addon, module-boundaries]
+    covers: [A15]

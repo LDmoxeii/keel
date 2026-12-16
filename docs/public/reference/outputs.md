@@ -28,7 +28,11 @@
 <module>/build/generated/keel/main/kotlin
 ```
 
-这个 root 由 build 拥有。source generation 会在完整重建前清理受控的 `build/generated/keel/main/kotlin` root，再 materialize 当前计划，因此已经移除的 projection 不会留下 stale source。典型 conflict policy 是 `OVERWRITE`。不要把它作为长期 handwritten business area。
+这个目录由构建维护，不放手写源码。`keelGenerateSources` 和 `keelGenerate` 先规划、渲染并检查路径，再一起写入当前产物、移除已确认归属的过期文件并更新 `build/keel/generated-source-managed-roots.json`。模板或路径错误不会先清空上轮结果。
+
+受管目录只限定搜索范围。过期文件必须与清单中上次发布的路径和内容摘要一致，并且未被 Git 跟踪，才会自动删除。停用扩展后重新生成；若遇到手改、入库或无归属记录的旧文件，任务会指出路径并在写入前停止。先将需要保留的内容移出生成目录，或恢复已记录的生成版本，再重试。不要清空整个目录来解决冲突。
+
+如果写入报 `rolled back`，排除存储故障后重试原命令。报 `restore before retry` 时，先按列出的相对路径比对保留的原件和当前文件，保留手改后再恢复、重试。不要强制覆盖源码。此恢复针对运行中报告的写入故障，不保证断电或进程被终止时跨目录原子提交。`keel update` 的显式合并冲突仍保留冲突标记和纯候选，锁不推进；解决后再接纳或更新。
 
 强 ID、身份元数据、标准仓储、`S*`、独立转换器、字段派生的局部枚举、自动 HTTP 绑定与 RPC 基础设施由构建重建，不进入 `keel.lock`。模型唯一键落实在入库实体的 `@Table(uniqueConstraints = …)` 与模型 DDL 中，不另生成 `Unique*` 类。清单枚举及其嵌套 `Converter` 则随入库源码维护。
 
@@ -42,7 +46,7 @@ Generated resource root：
 <module>/build/generated/keel/main/resources
 ```
 
-`GENERATED_RESOURCE` 与 generated Kotlin 一样由 build 拥有，并在完整重建前清理受控 root。Gradle 会把它注册进 `main` resources，并让资源消费任务依赖 `keelGenerateSources`。Endpoint RPC 的 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 属于这类输出；不要把生成的 metadata 复制到 checked-in resources 或直接手改。
+`GENERATED_RESOURCE` 与 generated Kotlin 一样由 build 拥有，按同一批次更新和清理。Gradle 会把它注册进 `main` resources，并让资源消费任务依赖 `keelGenerateSources`。Endpoint RPC 的 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 属于这类输出；不要把生成的 metadata 复制到 checked-in resources 或直接手改。
 
 ## Output Artifact
 

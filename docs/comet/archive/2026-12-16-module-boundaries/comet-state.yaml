@@ -1,0 +1,184 @@
+schema: comet.native.v4
+name: module-boundaries
+language: zh-CN
+phase: archive
+status: done
+state_version: 1
+brief: brief.md
+spec_changes: []
+workspace:
+  isolation: worktree
+  change_branch: comet/supervisor/complete-keel-engineering-foundation/module-boundaries
+  target_branch: feature/complete-keel-engineering-foundation
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A11
+    source: brief.md
+    text: 模块根：比较
+      SchemaArtifactPlanner、DesignModuleRootResolver、ValueObjectArtifactPlanner，收敛相同规则，保留必要差异。验证单模块空根、多模块合法路径、缺角色、绝对与越界路径；同语义诊断一致，合法产物路径、归属和编译结果不变。
+    result: passed
+    reason:
+      text: 三个规划器族复用同一校验。单模块、缺角色、绝对和越界路径均有对照；正反斜杠与点段按实际输出路径比较，金额样例及结构漂移对照通过。
+      truncated: false
+  - id: A12
+    source: brief.md
+    text: 契约边界：对照独立 contract、契约与实现混用、单模块、无契约产物、缺必要角色及反向依赖。普通生成和独立消费分开判断；核实 Gradle
+      依赖及独立消费端编译，不引入提供方实现，保留轻量 API。CLI、Gradle、Agent 对未验证项不得报通过。
+    result: passed
+    reason:
+      text: 独立 TestKit 消费方编译并检查编译和运行类路径；提供方反向依赖、混用、隐藏轻量 API 和无契约场景对照通过。普通计划不冒充独立发布。
+      truncated: false
+builder_handoff:
+  candidate_id: b5b9f8c0a9cab88e2118c8a2d0f740783aaa8da7
+  identity_provider: skill-coordinated
+  builder_execution_ref: 01a27a4c-8fe7-7d20-8fb7-dc0391b2ac07
+  iteration: 1
+  summary:
+    text: "C7 #202/#210：统一 ProjectConfig 按需校验模块根及错误，保留产物归属与路径，按
+      ArtifactLayoutResolver 同一口径比较分隔符。区分普通源码生成、Gradle 契约依赖检查与独立消费编译，补齐
+      CLI、计划、Agent、文档与技能。仅在 Windows 验证；未实跑 Linux、未正式发布、非通用依赖纯度求解。未触及 Projection
+      专用逻辑。"
+    truncated: false
+  addressed_acceptance_ids:
+    - A11
+    - A12
+  checks: []
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-12-16T00:03:16+08:00
+blockers: []
+verification:
+  candidate_id: b5b9f8c0a9cab88e2118c8a2d0f740783aaa8da7
+  identity_provider: skill-coordinated
+  verifier_execution_ref: 01a27241-6cf4-7d23-a88a-2fe3d011a68e
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  reported_checks:
+    - name:
+        text: 子树根 ./gradlew.bat --max-workers=2 --console=plain
+          :generator:plan:keel-generator-plan-aggregate:test
+          :generator:plan:keel-generator-plan-types:test
+          :generator:plan:keel-generator-plan-design:test
+          :generator:keel-generator-config:test
+          :generator:keel-generator-core:test
+          :generator:keel-generator-agent:test :tooling:keel-cli:test --tests
+          "*CliRenderTest" --tests "*CliExitCodeTest" --tests
+          "*WebJpaScaffoldTest" :tooling:keel-gradle-plugin:test --tests
+          "*ContractBoundaryFunctionalTest" --tests
+          "*EndpointHandlerCompileFunctionalTest" --tests "*PipelinePluginTest"
+          --tests "*KeelAgentSnapshotFunctionalTest" --continue
+        truncated: false
+      result: passed
+      note:
+        text: BUILD SUCCESSFUL。三个规划器族、配置、核心、CLI、Agent 与 Gradle
+          入口。DefaultPipelineRunnerTest 直接传入异向分隔符、点段和相邻不同目录；CliRenderTest
+          核对合法输出及越界、缺角色和混用。插件四类 52 个测试无跳过，含 EndpointHandlerCompileFunctionalTest
+          契约和适配器编译。
+        truncated: false
+      acceptance_ids:
+        - A11
+        - A12
+    - name:
+        text: 子树根 :tooling:keel-gradle-plugin:test --tests
+          "*ContractBoundaryFunctionalTest"（上述 Gradle 执行中的 TestKit 检查）
+        truncated: false
+      result: passed
+      note:
+        text: ContractBoundaryFunctionalTest 两例通过。keelPlan --check-contract-dependencies
+          按实际目录 nested/api 定位 :contract，检查
+          java-api/java-runtime；拒绝单模块、混用、未映射、隐藏轻量 API 以及
+          implementation/runtimeOnly 反向依赖，无契约不追加门槛。:contract:publish 仅写测试临时
+          Maven
+          仓库，tooling/keel-gradle-plugin/src/test/resources/functional/contract-consumer
+          单独 :compileKotlin 与 :checkConsumption 成功，编译、运行类路径含契约和
+          keel-contract-api，不含提供方实现。普通计划和 Agent 未报告独立消费通过。
+        truncated: false
+      acceptance_ids:
+        - A12
+    - name:
+        text: 子树根 generator/examples/value-binding/check.ps1
+        truncated: false
+      result: passed
+      note:
+        text: 通过。build/billing-d1e04c36 中 CLI 与 Gradle
+          计划及路径、值对象与聚合、转换器归属、:domain:compileKotlin、BillingTest、JPA、再生成和结构漂移对照通过。
+        truncated: false
+      acceptance_ids:
+        - A11
+    - name:
+        text: 子树根 ./gradlew.bat --max-workers=2 --console=plain :tooling:keel-cli:test
+          --tests "*ContractVerificationTest" :tooling:keel-gradle-plugin:test
+          --tests "*KeelRegenerationTest" --tests
+          "*EndpointHttpBindingFlowFunctionalTest" --continue
+        truncated: false
+      result: passed
+      note:
+        text: BUILD SUCCESSFUL。ContractVerificationTest；KeelRegenerationTest 48 项及
+          EndpointHttpBindingFlowFunctionalTest 1 项无跳过，核对再生成、HTTP 绑定运行和分析投影。
+        truncated: false
+      acceptance_ids:
+        - A11
+        - A12
+    - name:
+        text: 子树根
+          .agents/skills/keel-development/scripts/{export-capability-contract-facts,analyze,validate-capability-contract}.ps1；skill/scripts/validate-keel-skills.ps1；git
+          diff 5d672461 HEAD --check
+        truncated: false
+      result: passed
+      note:
+        text: analyze -Base 5d6724611378b13d04097c3aba5eca384c078694，直接涉及
+          Generator、Analyzer、AgentFacts、Public
+          Docs、Skill，无额外传递项。能力与技能验证、差异检查均通过。Runtime/Analyzer 逻辑未改，实际编译、HTTP 运行与
+          Flow 用例复核。
+        truncated: false
+      acceptance_ids:
+        - A11
+        - A12
+    - name:
+        text: 候选 b5b9f8c0 独立复核
+        truncated: false
+      result: passed
+      note:
+        text: 检查 b5b9f8c0 模块根及角色映射、Gradle API/runtime 变体与独立消费测试，确认 nested/api
+          不是按模块目录名猜测。git diff --check 通过。实测 Windows 和测试 Maven 仓库。
+        truncated: false
+      acceptance_ids:
+        - A11
+        - A12
+  summary:
+    text: 统一按需校验模块根；本地可生成与独立制品可消费分别取证。
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-12-16T00:03:16+08:00
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-12-16T00:03:16+08:00

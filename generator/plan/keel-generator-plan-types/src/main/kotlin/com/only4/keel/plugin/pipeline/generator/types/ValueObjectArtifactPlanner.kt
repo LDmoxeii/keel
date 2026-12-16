@@ -1,9 +1,12 @@
 package com.only4.keel.plugin.pipeline.generator.types
 
 import com.only4.keel.plugin.pipeline.api.ArtifactLayoutResolver
+import com.only4.keel.plugin.pipeline.api.ArtifactOrigin
 import com.only4.keel.plugin.pipeline.api.ArtifactOutputKind
 import com.only4.keel.plugin.pipeline.api.ArtifactPlanItem
 import com.only4.keel.plugin.pipeline.api.CanonicalModel
+import com.only4.keel.plugin.pipeline.api.CanonicalTypeIdentity
+import com.only4.keel.plugin.pipeline.api.CanonicalTypeKind
 import com.only4.keel.plugin.pipeline.api.ConflictPolicy
 import com.only4.keel.plugin.pipeline.api.GeneratorProvider
 import com.only4.keel.plugin.pipeline.api.PipelineBoundaryAuthorities
@@ -17,8 +20,8 @@ import com.only4.keel.plugin.pipeline.api.PipelineInputRequirement
 import com.only4.keel.plugin.pipeline.api.PipelinePublicTasks
 import com.only4.keel.plugin.pipeline.api.JsonValuePersistenceProjection
 import com.only4.keel.plugin.pipeline.api.ProjectConfig
-import com.only4.keel.plugin.pipeline.api.ProjectLayout
 import com.only4.keel.plugin.pipeline.api.SemanticArrayTypeRef
+import com.only4.keel.plugin.pipeline.api.SemanticBuiltinType
 import com.only4.keel.plugin.pipeline.api.SemanticBuiltinTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticListTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticMapTypeRef
@@ -27,8 +30,6 @@ import com.only4.keel.plugin.pipeline.api.SemanticSetTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticTypeRef
 import com.only4.keel.plugin.pipeline.api.SemanticValueField
 import com.only4.keel.plugin.pipeline.api.ValueObjectModel
-import java.nio.file.InvalidPathException
-import java.nio.file.Path
 
 class ValueObjectArtifactPlanner : GeneratorProvider {
     override val id: String = "types-value-object"
@@ -59,7 +60,7 @@ class ValueObjectArtifactPlanner : GeneratorProvider {
             return emptyList()
         }
 
-        val domainRoot = requireRelativeModuleRoot(config, "domain")
+        val domainRoot = config.requireModuleRoot("domain")
         val artifactLayout = ArtifactLayoutResolver(config.basePackage, config.artifactLayout)
 
         return model.valueObjects.flatMap { valueObject ->
@@ -77,6 +78,7 @@ class ValueObjectArtifactPlanner : GeneratorProvider {
                         context = renderModel.toContextMap(),
                         conflictPolicy = config.templates.conflictPolicy,
                         outputKind = ArtifactOutputKind.CHECKED_IN_SOURCE,
+                        origin = valueObject.modelElementId?.let { ArtifactOrigin.ModelElement(it) },
                         resolvedOutputRoot = artifactLayout.kotlinSourceRoot(domainRoot),
                     )
                 )
@@ -129,6 +131,7 @@ class ValueObjectArtifactPlanner : GeneratorProvider {
             ),
             conflictPolicy = ConflictPolicy.OVERWRITE,
             outputKind = ArtifactOutputKind.GENERATED_SOURCE,
+            origin = valueObject.modelElementId?.let { ArtifactOrigin.ModelElement(it) },
             resolvedOutputRoot = artifactLayout.generatedKotlinSourceRoot(domainRoot),
         )
     }
@@ -201,6 +204,15 @@ private data class ValueObjectFieldRenderModel(
 }
 
 private object ValueObjectRenderModelFactory {
+    private val bigDecimal = CanonicalTypeIdentity("java.math", listOf("BigDecimal"), CanonicalTypeKind.EXTERNAL)
+
+    private fun SemanticTypeRef.kotlinType(): SemanticTypeRef =
+        if (this is SemanticBuiltinTypeRef && kind == SemanticBuiltinType.BIG_DECIMAL) {
+            SemanticNamedTypeRef(bigDecimal, nullable = nullable)
+        } else {
+            this
+        }
+
     fun create(valueObject: ValueObjectModel): ValueObjectRenderModel {
         val nestedDefinitions = flattenNestedDefinitions(valueObject.definition)
         nestedDefinitions
@@ -263,7 +275,7 @@ private object ValueObjectRenderModelFactory {
         localNestedTypeFqns: Set<String>,
         collidingNamedTypeFqns: Set<String>,
     ): RenderedSemanticType {
-        val rendered = when (type) {
+        val rendered = when (val type = type.kotlinType()) {
             is SemanticBuiltinTypeRef -> RenderedSemanticType(type.kind.name.toKotlinTypeName())
             is SemanticNamedTypeRef -> {
                 val fqn = type.symbol.fqn
@@ -331,7 +343,7 @@ private object ValueObjectRenderModelFactory {
         )
     }
 
-    private fun collectNamedTypeFqns(type: SemanticTypeRef): List<String> = when (type) {
+    private fun collectNamedTypeFqns(type: SemanticTypeRef): List<String> = when (val type = type.kotlinType()) {
         is SemanticBuiltinTypeRef -> emptyList()
         is SemanticNamedTypeRef -> listOf(type.symbol.fqn)
         is SemanticArrayTypeRef -> collectNamedTypeFqns(type.elementType)
@@ -352,27 +364,3 @@ private data class RenderedSemanticType(
 )
 
 private fun String.toKotlinTypeName(): String = lowercase().replaceFirstChar { it.uppercase() }
-
-private fun requireRelativeModuleRoot(config: ProjectConfig, role: String): String {
-    val moduleRoot = config.moduleRootOrNull(role)
-        ?: throw IllegalArgumentException("$role module is required")
-    if (moduleRoot.isBlank()) {
-        if (config.layout == ProjectLayout.SINGLE_MODULE) {
-            return ""
-        }
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot")
-    }
-    if (moduleRoot.startsWith(":")) {
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot")
-    }
-    val path = try {
-        Path.of(moduleRoot)
-    } catch (ex: InvalidPathException) {
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot", ex)
-    }
-    val normalized = path.normalize()
-    if (path.isAbsolute || path.root != null || (normalized.nameCount > 0 && normalized.getName(0).toString() == "..")) {
-        throw IllegalArgumentException("$role module must be a valid relative filesystem path: $moduleRoot")
-    }
-    return moduleRoot
-}
